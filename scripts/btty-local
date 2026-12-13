@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+BTTY_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$BTTY_ROOT"
+BTTY_ACTION=${1:-status}
+if [ "$#" -gt 0 ]; then shift; fi
+if [ "$BTTY_ACTION" = init ]; then
+  exec python3 infra/local/init-secrets.py
+fi
+if [ ! -f .secrets/dev.env ]; then
+  echo 'Run ./scripts/btty-local init first' >&2
+  exit 1
+fi
+btty_compose() {
+  docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml "$@"
+}
+case "$BTTY_ACTION" in
+  config) btty_compose config --quiet ;;
+  status) btty_compose ps ;;
+  pull) btty_compose pull postgres redis temporal-db elasticsearch temporal ;;
+  build)
+    python3 infra/local/build-network.py
+    docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml -f .local/build-network.compose.json config --quiet
+    docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml -f .local/build-network.compose.json build app
+    ;;
+  up) btty_compose up -d --wait --wait-timeout 300 ;;
+  logs) btty_compose logs --tail 100 ;;
+  stop|down|restart|exec) btty_compose "$BTTY_ACTION" "$@" ;;
+  *) echo 'Usage: scripts/btty-local {init|config|pull|build|up|status|logs|stop|down|restart|exec ...}' >&2; exit 2 ;;
+esac

@@ -1,5 +1,13 @@
 # История изменений Бэтти
 
+## 2026-12-14 — первый локальный исходный Postiz
+
+- Настроены Docker 4 CPU/6 GiB, изолированный btty-dev Compose, pinned linux/amd64 images, source build Node22/pnpm10, named volumes и приватные секреты. Код Postiz/lockfile сохранён.
+- Устранены BuildKit DNS, адрес healthcheck Temporal, Nginx stdout под PM2 и публикация loopback через отдельный gateway без секретов.
+- Созданы локальный владелец/workspace, проверены upload, DRAFT create/edit, API авторизация/календарь и сохранность после down/up. Семь сервисов healthy, 11 повторных проверок прошли.
+- Визуальный browser test заблокирован политикой доступа и остаётся невыполненным. Реальных подключений/публикаций нет.
+- Ресурсы: около 1,97 GiB контейнерной RAM, 63 GiB свободно, VM 4 CPU/6 GiB. Команды/протоколы/ограничения — FIRST_LOCAL_RUN/PROJECT_STATUS. Дальнейшая разработка ждёт владельца.
+
 ## 2026-12-13 — исследование
 
 - Изучена текущая рабочая папка WordPress; отдельного приложения Postiz не обнаружено.

@@ -1,0 +1,172 @@
+# BTTY local foundation. Start through scripts/btty-local; no host ports here.
+x-local-logging: &local-logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: btty
+      POSTGRES_DB: btty
+      POSTGRES_PASSWORD: ${BTTY_POSTGRES_PASSWORD:?Run scripts/btty-local init}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U btty -d btty']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 384m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *local-logging
+    networks: [btty]
+  redis:
+    user: redis
+    image: redis:7.2@sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc
+    platform: linux/amd64
+    environment:
+      REDIS_PASSWORD: ${BTTY_REDIS_PASSWORD:?Run scripts/btty-local init}
+    command: [sh, -c, 'exec redis-server --appendonly yes --appendfsync everysec --maxmemory 128mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 192m
+    cpus: 0.25
+    restart: unless-stopped
+    logging: *local-logging
+    networks: [btty]
+  temporal-db:
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${BTTY_TEMPORAL_PASSWORD:?Run scripts/btty-local init}
+    volumes:
+      - temporal-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U temporal']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 384m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *local-logging
+    networks: [btty]
+  elasticsearch:
+    image: elasticsearch:7.17.27@sha256:9a6443f55243f6acbfeb4a112d15eb3b9aac74bf25e0e39fa19b3ddd3a6879d0
+    platform: linux/amd64
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: -Xms256m -Xmx256m
+      xpack.security.enabled: 'false'
+      cluster.routing.allocation.disk.threshold_enabled: 'true'
+      cluster.routing.allocation.disk.watermark.low: 512mb
+      cluster.routing.allocation.disk.watermark.high: 256mb
+      cluster.routing.allocation.disk.watermark.flood_stage: 128mb
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s" >/dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    mem_limit: 768m
+    cpus: 0.75
+    restart: unless-stopped
+    logging: *local-logging
+    networks: [btty]
+  temporal:
+    image: temporalio/auto-setup:1.28.1@sha256:607d68caa111338d754771efb876c92dfcdae06d056e4530bb31cd0f37406e6a
+    platform: linux/amd64
+    environment:
+      DB: postgres12
+      DB_PORT: '5432'
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${BTTY_TEMPORAL_PASSWORD:?Run scripts/btty-local init}
+      POSTGRES_SEEDS: temporal-db
+      ENABLE_ES: 'true'
+      ES_SEEDS: elasticsearch
+      ES_VERSION: v7
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+      TEMPORAL_NAMESPACE: default
+    volumes:
+      - ./dynamicconfig/development-sql.yaml:/etc/temporal/config/dynamicconfig/development-sql.yaml:ro
+    depends_on:
+      temporal-db: {condition: service_healthy}
+      elasticsearch: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'temporal operator namespace describe --namespace default --address temporal:7233 >/dev/null 2>&1']
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    mem_limit: 1024m
+    cpus: 1.0
+    restart: unless-stopped
+    logging: *local-logging
+    networks: [btty]
+  app:
+    image: btty/postiz-local:v2.26.4
+    platform: linux/amd64
+    environment:
+      DATABASE_URL: postgresql://btty:${BTTY_POSTGRES_PASSWORD}@postgres:5432/btty
+      REDIS_URL: redis://:${BTTY_REDIS_PASSWORD}@redis:6379
+      JWT_SECRET: ${BTTY_JWT_SECRET:?Run scripts/btty-local init}
+      ENCRYPTION_PROVIDER: local
+      ENCRYPTION_KEY: ${BTTY_ENCRYPTION_KEY:?Run scripts/btty-local init}
+      FRONTEND_URL: ${BTTY_ORIGIN:?Run scripts/btty-local init}
+      MAIN_URL: ${BTTY_ORIGIN}
+      NEXT_PUBLIC_BACKEND_URL: ${BTTY_ORIGIN}/api
+      BACKEND_INTERNAL_URL: http://127.0.0.1:3000
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY: /uploads
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      IS_GENERAL: 'true'
+      POSTIZ_GENERIC_OAUTH: 'false'
+      DISABLE_REGISTRATION: 'true'
+      # Upstream HTTP development mode; never reuse this setting for public HTTPS.
+      NOT_SECURED: 'true'
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=1024
+      NEXT_TELEMETRY_DISABLED: '1'
+      NX_DAEMON: 'false'
+    volumes:
+      - uploads:/uploads
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      temporal: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, /app/infra/local/healthcheck.cjs]
+      interval: 30s
+      timeout: 15s
+      retries: 15
+      start_period: 120s
+    mem_limit: 3072m
+    cpus: 3.0
+    stop_grace_period: 45s
+    restart: unless-stopped
+    logging: *local-logging
+    networks: [btty]
+networks:
+  btty:
+    # First smoke test has no external channels. Runtime egress is blocked.
+    internal: true
+volumes:
+  postgres-data:
+  redis-data:
+  temporal-db-data:
+  elasticsearch-data:
+  uploads:

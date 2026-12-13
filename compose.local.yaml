@@ -1,0 +1,37 @@
+# Local-only overlay; the application remains on its egress-blocked network.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: infra/local/Dockerfile
+      args:
+        BTTY_PUBLIC_ORIGIN: ${BTTY_ORIGIN:?Run scripts/btty-local init}
+    volumes:
+      - ./infra/local/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/local/healthcheck.cjs:/app/infra/local/healthcheck.cjs:ro
+  gateway:
+    # Reuse installed Nginx; no extra image download and no app secrets here.
+    image: btty/postiz-local:v2.26.4
+    pull_policy: never
+    platform: linux/amd64
+    entrypoint: [/usr/sbin/nginx, -c, /etc/nginx/btty-gateway.conf, -g, 'daemon off;']
+    volumes:
+      - ./infra/local/gateway.conf:/etc/nginx/btty-gateway.conf:ro
+    ports:
+      - '127.0.0.1:${BTTY_HTTP_PORT:-14007}:5000'
+    depends_on:
+      app: {condition: service_healthy}
+    networks: [ingress, btty]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: [CMD, bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/5000']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: '3'}
+networks:
+  ingress: {}

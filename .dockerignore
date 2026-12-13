@@ -21,3 +21,12 @@ dist
 .git
 .github
 reports
+
+# BTTY local-only data: never send secrets or private reports to a builder
+.local
+.secrets
+.env
+.env.*
+!.env.example
+**/*.log
+**/__pycache__

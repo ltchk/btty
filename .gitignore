@@ -70,3 +70,6 @@ apps/frontend/public/l.js
 # BTTY local reports and private machine data
 /.local/
 /.secrets/
+
+# Local tooling bytecode
+__pycache__/

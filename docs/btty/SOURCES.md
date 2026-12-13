@@ -86,3 +86,11 @@ GitHub: только чтение дерева, файлов, release, commit и
 ## Очистка и Docker.raw — 13.12.2026
 
 Официальная [Docker Desktop Mac FAQ](https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/) проверена для различия логического/занятого размера Docker.raw, read-only docker system df -v и механизма возврата блоков хосту. Команды prune и privileged reclaim helper из справки не исполнялись. Детальная диагностика хоста хранится приватно, не в GitHub.
+
+## Третий этап очистки и уточнение бюджета — 13.12.2026
+
+- [Graphisoft Uninstall Archicad](https://help.graphisoft.com/AC/27/INT/_AC27_Help/003_InstallGuide/003_InstallGuide-8.htm) и [Unattended Uninstall](https://help.graphisoft.com/AC/27/INT/_AC27_Help/004_BIMManager_InstallGuide/004_BIMManager_InstallGuide-5.htm) — штатный путь и сохранение пользовательских файлов/CodeMeter; локальные попытки потребовали admin rights.
+- [Docker buildx prune](https://docs.docker.com/reference/cli/docker/buildx/prune/) и [du](https://docs.docker.com/reference/cli/docker/buildx/du/) — точная фильтрация кэша, shared/private и frontend entries; фильтр проверен read-only перед удалением.
+- [Postiz System Requirements](https://docs.postiz.com/self-host/installation/system-requirements) перечитаны: floor 20 GB disk / 2 GB RAM для лёгкой установки и рекомендованные 50 GB плюс uploads / 8 GB RAM. Эти значения не являются ресурсами source dev на Mac. Собственный бюджет — DISK_BUDGET.md.
+
+Поведение Resolve подтверждено установленным vendor uninstall.sh, его копия и результаты сохранены приватно. Это локальное наблюдение частичной деинсталляции, не заявка о полном удалении всех Blackmagic-компонентов.

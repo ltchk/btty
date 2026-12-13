@@ -1,0 +1,10 @@
+{
+  "upstream": "https://github.com/gitroomhq/postiz-app",
+  "fork": "https://github.com/ltchk/btty",
+  "tag": "v2.26.4",
+  "commit": "2174aebd2a17663f7617c6e84d481e81a67130d0",
+  "local_branch": "btty/main",
+  "local_history": "shallow depth=1; full upstream history remains in GitHub; unshallow before historical merge analysis",
+  "dependencies_installed": false,
+  "containers_started": false
+}

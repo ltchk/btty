@@ -1,0 +1,87 @@
+{
+  "checked_date": "2026-12-13",
+  "method": "Anonymous HTTPS registry manifests using system curl with TLS verification; no image layers downloaded",
+  "scope": "Image-index architecture metadata, not runtime tests or security approval",
+  "images": [
+    {
+      "image": "ghcr.io/gitroomhq/postiz-app:v2.26.4",
+      "index_digest": "sha256:cf0d1bb5be39dc5bbebbae9ba054045df4d78ac74504d7fd49812c144859d230",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "node:22.23.4-bookworm-slim",
+      "index_digest": "sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "postgres:17-alpine",
+      "index_digest": "sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "redis:7.2",
+      "index_digest": "sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "temporalio/auto-setup:1.28.1",
+      "index_digest": "sha256:607d68caa111338d754771efb876c92dfcdae06d056e4530bb31cd0f37406e6a",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "postgres:16",
+      "index_digest": "sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "elasticsearch:7.17.27",
+      "index_digest": "sha256:9a6443f55243f6acbfeb4a112d15eb3b9aac74bf25e0e39fa19b3ddd3a6879d0",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "temporalio/ui:2.34.0",
+      "index_digest": "sha256:cb17ea423d76a8a19a269d0bcd81fc12eee1f6365acd2a56b590dafb35696a95",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "temporalio/admin-tools:1.28.1-tctl-1.18.4-cli-1.4.1",
+      "index_digest": "sha256:01537b62d995f27a0f0d33a01ac4caa6779622f454fb2eb36fed0dccd45c6244",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    },
+    {
+      "image": "nginx:1.28-alpine",
+      "index_digest": "sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
+    }
+  ]
+}

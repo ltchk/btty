@@ -196,3 +196,7 @@ This repository's source code is available under the [AGPL-3.0 license](LICENSE)
 <p align="center">
   <img src="https://github.com/snyk-labs/secure-developer-sample-repo/raw/main/badge_full.svg" alt="Secure Developer Badge Full" width="150">
 </p>
+
+## Бэтти / BTTY
+
+Собственный форк Postiz. Требования, архитектура и текущий этап: [docs/btty/README.md](docs/btty/README.md). Постоянные инструкции: [AGENTS.md](AGENTS.md).

@@ -82,3 +82,7 @@ GitHub: только чтение дерева, файлов, release, commit и
 - [pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html), [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html) — логический перенос PostgreSQL.
 - Манифесты десяти образов прочитаны напрямую через anonymous GHCR/Docker Hub registry HTTPS с обычной TLS verification системного curl; [IMAGE_MANIFESTS.json](IMAGE_MANIFESTS.json) фиксирует image index digests и проверенные CPU platforms. Слои образов не скачивались. Первичные Docker CLI тайм-ауты и Python CA failure описаны в LOCAL_DEVELOPMENT; они не являются окончательным выводом об отсутствии образов.
 - Ресурсные бюджеты/дисковые пороги/схема будущих файлов и migration runbook — инженерный план, а не проведённый benchmark или уже созданные scripts/configs. Серверы, DNS и внешние публикации не затрагивались.
+
+## Очистка и Docker.raw — 13.12.2026
+
+Официальная [Docker Desktop Mac FAQ](https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/) проверена для различия логического/занятого размера Docker.raw, read-only docker system df -v и механизма возврата блоков хосту. Команды prune и privileged reclaim helper из справки не исполнялись. Детальная диагностика хоста хранится приватно, не в GitHub.

@@ -12,7 +12,7 @@ import Link from '@tiptap/extension-link';
 import {History} from '@tiptap/extension-history';
 import {BulletList,ListItem,OrderedList} from '@tiptap/extension-list';
 import {Action,Field} from './ui';
-import {frozenImage} from './content';
+import {frozenImage,imageId} from './content';
 const Emphasis=Mark.create({name:'emphasis',parseHTML:()=>[{tag:'em'},{tag:'i'}],renderHTML:()=>['em',0]});
 const Strike=Mark.create({name:'strike',parseHTML:()=>[{tag:'s'}],renderHTML:()=>['s',0]});
 const Code=Mark.create({name:'code',code:true,parseHTML:()=>[{tag:'code'}],renderHTML:()=>['code',0]});
@@ -23,15 +23,15 @@ const ArticleImage=TiptapNode.create({name:'articleImage',group:'block',atom:tru
  parseHTML(){return [{tag:'img'}];},renderHTML({HTMLAttributes}){return ['img',mergeAttributes(HTMLAttributes)];},
  addNodeView(){return ({node})=>{const dom=document.createElement('div');dom.className='b-alert';dom.textContent='Изображение · '+(node.attrs.alt||'без подписи');dom.setAttribute('contenteditable','false');return {dom};};}
 });
-export function articleExtensions(){return [Document,Paragraph,Text,Bold,Underline,Emphasis,Strike,Code,Quote,Rule,Heading.configure({levels:[1,2,3,4,5,6]}),HardBreak,History,BulletList,OrderedList,ListItem,ArticleImage,Link.configure({openOnClick:false,autolink:false,protocols:['http','https','mailto'],isAllowedUri:url=>/^(https?:|mailto:|#)/i.test(url)})];}
+export function articleExtensions(assetUrl?:(id:string)=>string){const image=ArticleImage.extend({addNodeView(){return ({node})=>{const dom=document.createElement('figure'),id=imageId(node.attrs.src||'');dom.setAttribute('contenteditable','false');if(id&&assetUrl){const img=document.createElement('img');img.src=assetUrl(id);img.alt=node.attrs.alt||'Изображение статьи';img.loading='lazy';img.style.maxHeight='320px';img.style.objectFit='contain';dom.append(img);}else{dom.className='b-alert';dom.textContent='Изображение · '+(node.attrs.alt||'внешняя ссылка сохранена');}return {dom};};}});return [Document,Paragraph,Text,Bold,Underline,Emphasis,Strike,Code,Quote,Rule,Heading.configure({levels:[1,2,3,4,5,6]}),HardBreak,History,BulletList,OrderedList,ListItem,image,Link.configure({openOnClick:false,autolink:false,protocols:['http','https','mailto'],isAllowedUri:url=>/^(https?:|mailto:|#)/i.test(url)})];}
 export function visualSafe(body:string){
  if(typeof DOMParser==='undefined')return false;
  const doc=new DOMParser().parseFromString(body,'text/html');const tags=new Set(['P','BR','STRONG','B','EM','I','U','S','CODE','BLOCKQUOTE','HR','H1','H2','H3','H4','H5','H6','UL','OL','LI','IMG','A']);
  return Array.from(doc.body.querySelectorAll('*')).every(e=>tags.has(e.tagName)&&Array.from(e.attributes).every(a=>['src','alt','href','target','rel','start','data-btty-asset-version'].includes(a.name)));
 }
-export function ArticleEditor({body,format,onChange,disabled=false,onReady}:{body:string;format:string;onChange:(body:string)=>void;disabled?:boolean;onReady?:(editor:Editor|null)=>void}){
+export function ArticleEditor({body,format,onChange,disabled=false,onReady,label='Текст основной статьи',assetUrl}:{body:string;format:string;label?:string;assetUrl?:(id:string)=>string;onChange:(body:string)=>void;disabled?:boolean;onReady?:(editor:Editor|null)=>void}){
  const [source,setSource]=useState(false),[link,setLink]=useState(''),[linkOpen,setLinkOpen]=useState(false),[mounted,setMounted]=useState(false);const current=useRef(onChange);current.current=onChange;
- const editor=useEditor({extensions:articleExtensions(),content:body,immediatelyRender:false,editable:!disabled,editorProps:{attributes:{role:'textbox','aria-label':'Текст основной статьи','aria-multiline':'true'}},onUpdate:({editor})=>current.current(editor.getHTML())});
+ const editor=useEditor({extensions:articleExtensions(assetUrl),content:body,immediatelyRender:false,editable:!disabled,editorProps:{attributes:{role:'textbox','aria-label':label,'aria-multiline':'true'}},onUpdate:({editor})=>current.current(editor.getHTML())});
  useEffect(()=>{setMounted(true);},[]);
  useEffect(()=>{onReady?.(editor);return()=>onReady?.(null);},[editor,onReady]);
  useEffect(()=>{if(editor&&editor.getHTML()!==body)editor.commands.setContent(body,{emitUpdate:false});},[body,editor]);

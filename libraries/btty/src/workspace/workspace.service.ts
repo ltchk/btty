@@ -72,12 +72,12 @@ export class BttyWorkspaceService {
   async workbench(org:string,id:string) {
     return this.db.$transaction(async tx=>{
       const card=await tx.bttyCase.findFirst({where:{id,organizationId:org}});if(!card)throw new NotFoundException();
-      const publications=await tx.$queryRaw<any[]>(Prisma.sql`WITH pubs AS (${projection(org)}) SELECT * FROM pubs WHERE "caseId"=${id} ORDER BY kind DESC,"createdAt",id`);
+      const publications=await tx.$queryRaw<any[]>(Prisma.sql`WITH pubs AS (${projection(org)}) SELECT pubs.*,r.content AS "revisionContent" FROM pubs JOIN btty_revisions r ON r.id=pubs."revisionId" AND r."organizationId"=pubs."organizationId" WHERE pubs."caseId"=${id} ORDER BY pubs.kind DESC,pubs."createdAt",pubs.id`);
       return {card,publications};
     },{isolationLevel:'RepeatableRead'});
   }
   async revision(org:string,caseId:string,id:string) {
-    const revision=await this.db.bttyRevision.findFirst({where:{id,organizationId:org,caseId},include:{assets:{orderBy:{position:'asc'},select:{assetVersionId:true,position:true,cover:true,assetVersion:{select:{mime:true,sha256:true,byteSize:true}}}}}});
+    const revision=await this.db.bttyRevision.findFirst({where:{id,organizationId:org,caseId},include:{sourceMasterRevision:{select:{id:true,number:true,title:true}},publication:{select:{kind:true,platformKey:true,formatKey:true,case:{select:{title:true}}}},assets:{orderBy:{position:'asc'},select:{assetVersionId:true,position:true,cover:true,assetVersion:{select:{mime:true,sha256:true,byteSize:true}}}}}});
     if(!revision)throw new NotFoundException();return revision;
   }
   async assetUsage(org:string,caseId:string) {

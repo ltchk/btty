@@ -37,3 +37,4 @@ export const importSchema = z.object({ sourceSystem: key.refine(v => v !== 'manu
 }).strict().refine(x => new Set(x.publications.map(p => p.externalId)).size === x.publications.length
   && new Set(x.publications.map(p => p.variantKey)).size === x.publications.length);
 export const expectedSchema = z.object({ expectedVersion: z.number().int().positive() }).strict();
+export const syncStartSchema=expectedSchema.extend({expectedMasterRevisionId:z.string().uuid().optional()}).strict();

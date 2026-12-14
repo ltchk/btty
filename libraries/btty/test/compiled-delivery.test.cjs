@@ -166,6 +166,11 @@ test('D approval/dispatch real database, races and fake external effects',async 
   try{await delivery.execute(claim);assert.equal((await delivery.command(org.id,cmd.id)).status,'BLOCKED');assert.equal(fake.calls.get(cmd.id)||0,0);}finally{await fs.writeFile(file,png);await fs.chmod(file,0o400);}
   const m=await cases.master(org.id,c.id);const saved=await cases.updateMaster(org.id,actor.id,c.id,{expectedVersion:m.version,media:[{assetVersionId:asset.revision.id,cover:true}]});assert.equal(saved.revision.content.media[0].assetVersionId,asset.revision.id);
   await approve([saved.id]);const ar=await db.bttyApproval.findUniqueOrThrow({where:{id:(await cases.master(org.id,c.id)).activeApprovalId}});assert.equal(ar.snapshot.media[0].sha256,asset.revision.sha256);
+  const markup='<p>Immutable inline</p><img src="https://btty-assets.invalid/'+asset.revision.id+'" data-btty-asset-version="'+asset.revision.id+'" alt="Demo">';
+  const inlineSaved=await cases.updateMaster(org.id,actor.id,c.id,{expectedVersion:saved.version,body:markup});await approve([inlineSaved.id]);
+  let inlinePub=await variant(c,'inline-approved');inlinePub=await ed.edit(org.id,actor.id,c.id,inlinePub.id,{expectedVersion:1,content:{body:markup,format:'html',media:[{assetVersionId:asset.revision.id,cover:false}]}});
+  await approve([inlinePub.id]);const inlineCommand=(await request([inlinePub.id])).commands[0];await claimAndRun(inlineCommand.id);assert.equal(fake.effects.get(inlineCommand.id),1);
+
  });
  await t.test('expired view and unfrozen embedded media fail closed',async()=>{
   const p=await variant(c,'expired'),v=await preview('APPROVE',[p.id]);now+=600001;await assert.rejects(review.confirm(org.id,actor.id,{token:v.token,key:randomUUID()}),denied(409));now-=600001;

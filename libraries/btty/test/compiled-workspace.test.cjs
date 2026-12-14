@@ -23,6 +23,8 @@ test('workspace projections use real tenant data and strict bounded filters',asy
   await assert.rejects(workspace.revision(other,c.id,master.revision.id),e=>e.getStatus()===404);
   await cases.updateMaster(org,actor,c.id,{expectedVersion:1,body:'Новый факт'});
   overview=await workspace.overview(org);assert.equal(overview.counts.stale,1);
+  await assert.rejects(ed.startSync(org,actor,c.id,p.id,{expectedVersion:1,expectedMasterRevisionId:master.revision.id}),e=>e.getStatus()===409);
+  assert.equal(await db.bttySyncJob.count({where:{publicationId:p.id}}),0);
   assert.equal((await workspace.cases(org,{filter:'attention'})).rows[0].attention,1);
   const publications=await workspace.publications(org,{filter:'attention'});assert.equal(publications.total,1);assert.equal(publications.rows[0].id,p.id);assert.equal(publications.rows[0].fresh,false);
  }finally{await db.$disconnect();}

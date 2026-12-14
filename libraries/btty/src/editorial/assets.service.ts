@@ -85,7 +85,7 @@ export class BttyAssetsService {
   }
   async list(org: string, caseId: string) {
     if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();
-    return this.db.bttyAsset.findMany({ where: { organizationId: org, caseId }, include: { versions: { orderBy: { number: 'desc' } } }, take: 100 });
+    return this.db.bttyAsset.findMany({ where: { organizationId: org, caseId }, include: { versions: { orderBy: { number: 'desc' }, include:{media:{select:{originalName:true,alt:true}}} } }, take: 100 });
   }
   async archive(org: string, caseId: string, id: string, expectedVersion: number) {
     return this.db.$transaction(async tx => {
@@ -111,6 +111,7 @@ export class BttyAssetsService {
     if (!v) throw new NotFoundException();
     const file = path.join(this.root(), v.storageKey);
     if (await this.digest(file) !== v.sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' });
-    return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256 };
+    const ext:Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
+    return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256,filename:id+'.'+(ext[v.mime]||'bin') };
   }
 }

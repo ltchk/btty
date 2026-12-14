@@ -14,4 +14,4 @@ printf '%s\n' 'Compiling backend'
 cd apps/backend
 /app/node_modules/.bin/nest build
 cd /app
-exec node --experimental-require-module --test libraries/btty/test/compiled-workspace.test.cjs libraries/btty/test/compiled-canonical.test.cjs
+exec node --experimental-require-module --test libraries/btty/test/compiled-workspace.test.cjs libraries/btty/test/compiled-canonical.test.cjs libraries/btty/test/compiled-master.test.cjs libraries/btty/test/compiled-editorial.test.cjs libraries/btty/test/compiled-delivery.test.cjs libraries/btty/test/compiled-safety.test.cjs

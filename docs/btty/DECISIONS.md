@@ -137,3 +137,8 @@ D принят владельцем. E разрешён последовател
 ## ADR-027 — канонический rich content без потери текста
 
 Социальный Postiz Editor связан с каналом/store и его sanitizer намеренно ограничивает formatting. Для master переиспользуем Tiptap/extensions с отдельной article schema и BTTY canonical sanitizer; native социальный sanitizer/редактор не меняются. Unsupported visual HTML хранится/редактируется как source без молчаливого преобразования. History diff линейный по Unicode points (bounded100000), restore append-only. Preview собирает безопасные React nodes, не исполняет active markup/не загружает external media. Связанные с revision immutable media остаются отдельными refs; real transport A запрещён. Проверки round-trip/lists/links/images/long Cyrillic/XSS и live UI acceptance — STAGE_E.
+
+
+## ADR-028 — защищённые inline media и ручная проверка актуальности
+
+E media UI использует существующие Postiz storage/upload/Media и C immutable assets. Inline image marker btty-assets.invalid/assetVersionId связывается с тем же immutable RevisionAsset; renderer никогда не fetch marker как внешний URL, только scoped authenticated bytes. D snapshot gate разрешает лишь exact marker/data-attr/ref и checksum; unbound media и реальные провайдеры закрыты. Это не транспортный URL будущей WordPress публикации: real adapter/export mapping — отдельная реализация. Manual no-change UI требует человеческого сравнения и expectedMasterRevisionId, проверяемого сервером под case lock до job creation; это не ИИ и не approve/dispatch. История файлов и старые refs не заменяются новой версией. Модели/миграции не дублируются.

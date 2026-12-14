@@ -31,7 +31,7 @@ export class BttyEditorialController {
   @Post('/cases/:caseId/assets/:id/archive') archive(@Req() r: any, @Param('caseId') c: string, @Param('id') id: string, @Body() b: unknown) { return this.assets.archive(r.org.id, uuid(c), uuid(id), parse(expectedSchema,b).expectedVersion); }
   @Get('/cases/:caseId/asset-versions/:id/download') async download(@Req() r: any, @Param('caseId') c: string, @Param('id') id: string, @Res({passthrough:true}) res: any) {
     const f = await this.assets.download(r.org.id, uuid(c), uuid(id));
-    res.set({ 'Content-Type': f.mime, 'Content-Length': f.size, 'Content-Disposition': 'attachment; filename="'+uuid(id)+'"', 'X-Content-Type-Options':'nosniff', 'Cache-Control':'private, no-store', 'ETag':'"'+f.sha256+'"' });
+    res.set({ 'Content-Type': f.mime, 'Content-Length': f.size, 'Content-Disposition': 'attachment; filename="'+f.filename+'"', 'X-Content-Type-Options':'nosniff', 'Cache-Control':'private, no-store', 'ETag':'"'+f.sha256+'"' });
     return new StreamableFile(f.stream);
   }
 }

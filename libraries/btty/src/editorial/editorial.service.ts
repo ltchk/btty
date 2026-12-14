@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { canonicalArticle } from '../cases/article-content';
 import { fingerprint, normalizeMaterials, parse, restoreSchema } from '../cases/contracts';
-import { contentSchema, derivedSchema, editSchema, expectedSchema, importSchema, proposalSchema } from './contracts';
+import { contentSchema, derivedSchema, editSchema, expectedSchema, importSchema, proposalSchema, syncStartSchema } from './contracts';
 import { rulesFor } from './platforms';
 type Tx = Prisma.TransactionClient;
 export const versionConflict = () => new ConflictException({ code: 'BTTY_VERSION_CONFLICT' });
@@ -115,11 +115,12 @@ export class BttyEditorialService {
     return this.db.bttyRevision.findMany({ where: { organizationId: org, publicationId: id }, orderBy: { number: 'desc' }, take: limit, skip: offset });
   }
   async startSync(org: string, actor: string, caseId: string, id: string, input: unknown) {
-    const data = parse(expectedSchema, input);
+    const data = parse(syncStartSchema, input);
     return this.db.$transaction(async tx => {
       await this.lock(tx, org, caseId); await assertCaseEditable(tx,org,caseId); const p = await this.publication(tx, org, caseId, id);
       if (p.version !== data.expectedVersion) throw versionConflict();
       const current = await this.head(tx, org, id, p.version), target = await this.master(tx, org, caseId);
+      if(data.expectedMasterRevisionId && target.id!==data.expectedMasterRevisionId)throw versionConflict();
       const previous = current.sourceMasterRevisionId ? await this.source(tx, org, caseId, current.sourceMasterRevisionId) : null;
       const rules = rulesFor(p.platformKey!, p.formatKey!);
       const inputHash = fingerprint({ current: current.id, target: target.id, generation: p.syncGeneration, rules });

@@ -5,7 +5,7 @@
 | Этап | Статус | Результат |
 | --- | --- | --- |
 | A | Принят владельцем | Backup/restore, migrations, полный серверный запрет отправки |
-| B | Разрешён, в работе | Cases/history/master/history/source pointers/API/tenant isolation |
+| B | Код подготовлен; сборка ожидает ресурсного решения | Cases/history/master/history/source pointers/API/tenant isolation |
 | C | Не начат | Derivatives/версии/provenance/manual changes/Postiz links/media/import compatibility |
 | D | Не начат | Content Sync Agent, prompts/rules, CAS/dedup/freshness, approvals/dispatch/fake tests |
 | E | Не начат | Master-centric UI, Save and Sync, diff, review, история |

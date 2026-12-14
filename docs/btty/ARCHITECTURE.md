@@ -25,6 +25,12 @@ CURRENT (актуальна), NEEDS_SYNC, SYNCING, SYNCED, NEEDS_REVIEW, CONFLIC
 
 lastCheckedMasterRevisionId позволяет зафиксировать проверку «изменения не влияют» без новой текстовой редакции. sourceMasterRevisionId остаётся источником создания текста, checked reference показывает, по какой более новой статье проверена актуальность. Непроверенные импортированные версии получают NEEDS_REVIEW: наличие общего Make execution не доказывает одинаковую редакцию источника.
 
+## Расширение C–D без дублирования
+
+На C BttyPublication получает providerKey/channelKey и отдельную nullable техническую Postiz/WordPress binding (Integration, Post, settings/date/result). MASTER body остаётся в BttyRevision; provider settings не становятся частью канонического текста. На D BttyApproval и BttyDispatchCommand ссылаются на конкретные revision/hash; publishedRevision фиксируется в результате доставки, incoming не заменяет working.
+
+Для Content Sync нужен durable BttySyncJob: org/publication, old/new master revision, base derivative revision, syncGeneration, prompt/rules hash, input/result hashes, outcome/attempts/errors и proposal revision. Unique input identity предотвращает одинаковые задачи. Надёжный запуск — через общий outbox; SyncJob хранит результат проверки/конфликта, outbox только доставку команды. Эти сущности не создаются на B. Versioned prompts/rules и их digest входят в provenance, mutable текст промпта не является ключом выполненной задачи.
+
 ## BTTY Content Sync Agent — фундаментальная будущая функция
 
 Agent получает old/new master snapshots, текущую derivative revision, происхождение, manualChanges, prompt/rules version, ограничения формата, выбранные материалы и подтверждённые источники. Выполняет точечное обновление, не обязательную полную перегенерацию. Возможные результаты: no_change, proposed_patch, manual_review, conflict, failed. Новые факты без источника запрещены; схема результата и provenance проверяются сервером, предположения возвращаются владельцу для проверки.

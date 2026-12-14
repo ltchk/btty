@@ -9,6 +9,7 @@ datasource db {
 }
 
 model Organization {
+  bttyCases BttyCase[]
   id                  String               @id @default(uuid())
   name                String
   description         String?
@@ -1946,4 +1947,124 @@ model Announcement {
   description String
   color       AnnouncementColor @default(INFO)
   createdAt   DateTime          @default(now())
+}
+
+// BTTY domain: canonical content is independent of Integration/Post.
+enum BttyPublicationKind {
+  MASTER
+  DERIVED
+}
+enum BttyEditorialStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+}
+enum BttySyncStatus {
+  CURRENT
+  NEEDS_SYNC
+  SYNCING
+  SYNCED
+  NEEDS_REVIEW
+  CONFLICT
+  ERROR
+}
+enum BttyRevisionOrigin {
+  MANUAL
+  IMPORT
+  SYNC
+  RESTORE
+}
+enum BttyRevisionDisposition {
+  WORKING
+  INCOMING
+}
+model BttyCase {
+  id String @id @default(uuid())
+  organizationId String
+  title String
+  workDate DateTime? @db.Date
+  address String?
+  sourceDescription String?
+  sourceMaterials Json @default("[]")
+  sourceSystem String @default("manual")
+  externalCaseId String
+  creationHash String
+  version Int @default(1)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  revisions BttyCaseRevision[]
+  publications BttyPublication[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, sourceSystem, externalCaseId])
+  @@index([organizationId, updatedAt, id])
+  @@map("btty_cases")
+}
+model BttyCaseRevision {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  number Int
+  snapshot Json
+  contentHash String
+  origin BttyRevisionOrigin @default(MANUAL)
+  restoredFromNumber Int?
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  case BttyCase @relation(fields: [organizationId, caseId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, caseId, number])
+  @@map("btty_case_revisions")
+}
+model BttyPublication {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  kind BttyPublicationKind
+  variantKey String
+  version Int @default(1)
+  editorialStatus BttyEditorialStatus @default(DRAFT)
+  syncStatus BttySyncStatus @default(CURRENT)
+  syncGeneration Int @default(0)
+  lastCheckedMasterRevisionId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  case BttyCase @relation(fields: [organizationId, caseId], references: [organizationId, id], onDelete: Restrict)
+  revisions BttyRevision[] @relation("publicationRevisions")
+  lastCheckedMasterRevision BttyRevision? @relation("checkedMaster", fields: [organizationId, caseId, lastCheckedMasterRevisionId], references: [organizationId, caseId, id], onDelete: Restrict)
+  @@unique([organizationId, caseId, variantKey])
+  @@unique([organizationId, id])
+  @@unique([organizationId, caseId, id])
+  @@index([organizationId, caseId, kind])
+  @@map("btty_publications")
+}
+model BttyRevision {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  publicationId String
+  number Int
+  title String
+  body String
+  format String
+  contentHash String
+  origin BttyRevisionOrigin @default(MANUAL)
+  disposition BttyRevisionDisposition @default(WORKING)
+  sourceMasterRevisionId String?
+  restoredFromRevisionId String?
+  provenance Json @default("{}")
+  manualChanges Json @default("{}")
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  publication BttyPublication @relation("publicationRevisions", fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
+  sourceMasterRevision BttyRevision? @relation("sourceMaster", fields: [organizationId, caseId, sourceMasterRevisionId], references: [organizationId, caseId, id], onDelete: Restrict)
+  derivedRevisions BttyRevision[] @relation("sourceMaster")
+  restoredFromRevision BttyRevision? @relation("restoredRevision", fields: [organizationId, publicationId, restoredFromRevisionId], references: [organizationId, publicationId, id], onDelete: Restrict)
+  restoredRevisions BttyRevision[] @relation("restoredRevision")
+  checkedPublications BttyPublication[] @relation("checkedMaster")
+  @@unique([organizationId, publicationId, number])
+  @@unique([organizationId, publicationId, id])
+  @@unique([organizationId, caseId, id])
+  @@map("btty_revisions")
 }

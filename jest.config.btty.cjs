@@ -5,6 +5,6 @@ module.exports = {
   // Production type checking remains part of the full Nest/Next build. These
   // isolated policy tests must not load the entire monorepo's type graph.
   transform: { '^.+\\.tsx?$': ['ts-jest', { tsconfig: { module: 'commonjs', target: 'ES2021', esModuleInterop: true, isolatedModules: true } }] },
-  moduleNameMapper: { '^@btty/(.*)$': '<rootDir>/libraries/btty/src/$1' },
+  moduleNameMapper: { '^@gitroom/helpers/(.*)$': '<rootDir>/libraries/helpers/src/$1', '^@btty/(.*)$': '<rootDir>/libraries/btty/src/$1' },
   clearMocks: true,
 };

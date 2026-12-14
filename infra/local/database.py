@@ -283,23 +283,28 @@ if((r.status===0)!==%s){process.stderr.write(r.stdout||'');process.stderr.write(
     print('Startup gate verified: valid history accepted; edited migration and unexpected schema rejected.')
 
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('action', choices=['backup', 'restore-check', 'prepare-baseline', 'migration-check', 'gate-check', 'adopt-baseline', 'verify'])
-parser.add_argument('directory', help='New/existing directory under .local/backups/')
-args = parser.parse_args()
-backup_dir = (ROOT / args.directory).resolve()
-if backup_dir.parent != (ROOT / '.local/backups').resolve():
-    raise SystemExit('Backup directory must be a direct child of .local/backups/')
-try:
-    if args.action == 'backup': backup()
-    elif args.action == 'restore-check': restore_check()
-    elif args.action == 'migration-check': migration_check()
-    elif args.action == 'prepare-baseline': prepare_baseline()
-    elif args.action == 'gate-check': gate_check()
-    elif args.action == 'adopt-baseline': adopt()
-    else:
-        load()
-        schema_diff('btty')
-        print('Backup checksums valid; live schema drift=0.')
-except (RuntimeError, subprocess.SubprocessError) as error:
-    raise SystemExit(str(error))
+def main():
+    global backup_dir
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['backup', 'restore-check', 'prepare-baseline', 'migration-check', 'gate-check', 'adopt-baseline', 'verify'])
+    parser.add_argument('directory', help='New/existing directory under .local/backups/')
+    args = parser.parse_args()
+    backup_dir = (ROOT / args.directory).resolve()
+    if backup_dir.parent != (ROOT / '.local/backups').resolve():
+        raise SystemExit('Backup directory must be a direct child of .local/backups/')
+    try:
+        if args.action == 'backup': backup()
+        elif args.action == 'restore-check': restore_check()
+        elif args.action == 'migration-check': migration_check()
+        elif args.action == 'prepare-baseline': prepare_baseline()
+        elif args.action == 'gate-check': gate_check()
+        elif args.action == 'adopt-baseline': adopt()
+        else:
+            load()
+            schema_diff('btty')
+            print('Backup checksums valid; live schema drift=0.')
+    except (RuntimeError, subprocess.SubprocessError) as error:
+        raise SystemExit(str(error))
+
+if __name__ == '__main__':
+    main()

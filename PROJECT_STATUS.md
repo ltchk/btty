@@ -1,19 +1,13 @@
 # Текущее состояние Бэтти
 
-Обновлено: **14.12.2026**. **Этап A редакционного ядра завершён** в ветке `btty/editorial-core`. Приложение доступно на **http://127.0.0.1:14007**; образ `btty/postiz-local:editorial-a`, база Postiz v2.26.4.
+14.12.2026. **Этап A принят владельцем. Этап B с Master Article подготовлен, но не завершён: повторная сборка ожидает ресурсного решения.** Ветка `btty/editorial-core`, база Postiz v2.26.4.
 
-Сделаны приватные backup БД приложения/медиа и проверка восстановления: 91 таблица, один файл, все отпечатки/checksum совпали. Ключи отдельно. Baseline проверен на пустой/восстановленной БД, принят рабочей БД без изменения прежних данных. Startup использует версионированные миграции, проверяет checksum истории и drift, блокирует worker при ошибке. Db push/reset через package scripts запрещены.
+Владелец утвердил новую концепцию: одна каноническая статья объекта — Single Source of Truth, производные площадок актуализируются будущим Content Sync Agent. AGENTS/PRODUCT/ARCHITECTURE/ROADMAP/BACKLOG/DECISIONS/EDITORIAL_CORE_PLAN обновлены. Архитектурный коммит: cafac20.
 
-Сервер запрещает внешние публикации во всех организациях: HTTP/API, сервисы/очередь, activities, автоматизация, plugs и экземпляры провайдеров. Утверждённой отправки пока нет. Временно закрыты и remote provider helpers до read-only allowlist. Черновики, редактор, локальные медиа и календарь сохранены. Реальных аккаунтов/публикаций нет; internal-сеть сохранена.
+Подготовлены четыре BTTY модели, история карточки и master, независимые версии, source pointers, session API, tenant/role/CSRF checks, optimistic locks/idempotency/restore. Миграция прошла на восстановленной копии и пустой БД, включая repeat deploy; 91 прежняя таблица не изменена. Свежий backup БД/медиа проверен восстановлением. Unit 15/15 проходят.
 
-Проверки: unit 11/11; compiled 15/15 (35 провайдеров/235 методов); HTTP 12/12; regression smoke 11/11; полная сборка успешна; семь сервисов healthy. Протоколы — .local/reports/stage-a. Данные/секреты/backup не входят в Git/образ. Temporal workflow и schema.prisma не изменены. Визуальный UI новых изменений не проверялся, нагрузочная/production приёмка не заявляется.
+**Рабочая БД остаётся на схеме A, новая миграция ещё не применена.** Полная сборка текущего B, compiled integration, HTTP/регрессия и финальная приёмка не завершены. Локальный контур временно остановлен для сборки; volumes и прежние образы сохранены. Повторный запуск требует минимум 60 GiB из AGENTS, сейчас около 59,83 GiB. Порог не понижен, данные/кэши не удалялись. Запрошено разовое разрешение владельца на продолжение под прежним ресурсным контролем.
 
-Известные ограничения и исправленные проблемы (SQL stdout truncation, первый Jest exit137, Docker Hub timeout и локальный build workaround) — [STAGE_A.md](docs/btty/STAGE_A.md). Это локальный backup на том же Mac; off-host backup и полный Temporal restore не выполнены. Чистая установка зависимостей заново не проверялась: используется прежний verified image с полной пересборкой исходников.
+Серверный запрет A в коде не менялся. Реальные соцсети/публикации, Make/WordPress/DNS/production не затронуты. Сам Agent/OpenAI/расход токенов, UI и derivative CRUD не реализуются на B.
 
-Подробный отчёт: [STAGE_A.md](docs/btty/STAGE_A.md). Изменения Postiz: [UPSTREAM_TOUCHPOINTS.md](docs/btty/UPSTREAM_TOUCHPOINTS.md). Следующие этапы: [BACKLOG.md](BACKLOG.md). **Остановиться и ждать подтверждения этапа B.** Merge в btty/main, реальные каналы, Make/WordPress/DNS/production не разрешены.
-
-Финальный restart app/gateway проверен повторными 11 smoke tests; новый synthetic draft сохранён. Ресурсы: около 60.77 GiB свободно, 2.11 GiB контейнерной RAM, pressure normal; VM 4 CPU/6 GiB.
-
-## Актуальное разрешение — B / Master Article
-
-A принят владельцем. B разрешён после пересмотра архитектуры, сейчас в работе: cases/master/history/source pointers/API. После B остановка. Прежний запрет перехода к B выше заменён прямым разрешением владельца. Agent/OpenAI/реальные сети/Make/WordPress/production не входят.
+Промежуточный отчёт: [STAGE_B.md](docs/btty/STAGE_B.md). Принятый A: [STAGE_A.md](docs/btty/STAGE_A.md). Следующий шаг после решения ресурса: build → integration на копии → live migration → HTTP/regression/restart verification → окончательный отчёт и остановка до нового подтверждения. До production: clean dependency install после восстановления Docker Hub и off-Mac backup/restore. Merge в btty/main запрещён.

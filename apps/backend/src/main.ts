@@ -27,6 +27,8 @@ async function start() {
       ...(!process.env.NOT_SECURED ? { credentials: true } : {}),
       allowedHeaders: [
         'Content-Type',
+        'X-BTTY-CSRF',
+        'Idempotency-Key',
         'Authorization',
         'auth',
         'showorg',
@@ -93,6 +95,10 @@ async function start() {
       }
       next(err);
     });
+  });
+
+  app.use('/btty', (req: any, res: any, next: any) => {
+    json({ limit: '2mb' })(req, res, next);
   });
 
   app.use(cookieParser());

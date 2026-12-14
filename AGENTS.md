@@ -125,3 +125,9 @@ Master Article и session API реализованы, SQL migration примен
 ## Разрешение 14.12.2026 — этап C
 
 Владелец принял B и разрешил только C: DERIVED для семи площадок и расширяемых форматов, rich revisions/provenance/restore, immutable common media, безопасные Postiz draft links, подготовительный импорт и sync contracts/CAS/dedup/no-change с fake в тестах. MASTER остаётся SSOT. ИИ/OpenAI, реальные Make/Drive/WordPress/social connections и UI/D не реализовывать. Все revision writers используют max(number)+1 под общей case lock, incoming не меняет working head. Ручные изменения защищать incoming/conflict. Guard A deny-all неизменен. Перед working migration проверенный backup; полный build/tests/negative/regression checks, docs/коммиты/scan/push в origin btty/editorial-core, без merge. Постоянные Docker и ресурсные пороги сохранены; разовое исключение B на C не переносится. После C отчёт и остановка.
+
+## Handoff — этап C завершён локально, 14.12.2026
+
+Актуальная приёмка — PROJECT_STATUS и docs/btty/STAGE_C.md. C models/API/rich revisions/immutable media/sync contracts/import/draft references реализованы, SQL применён после свежей verified копии, полный build и unit/PG/HTTP/safety/native regression/restart/persistence/restore пройдены. Все7 сервисов оставлены healthy на loopback14007. ИИ/реальные интеграции/UI/D не начаты, A deny-all сохранён.
+
+Владелец отдельно разрешил только завершение C при59,5 GiB с аварийным55; explicit C flag не меняет постоянный minimum60/default emergency25 и не переносится на D. Docker4 CPU/6 GiB прежний. Read-only диск-аудит/рекомендация40/25 — docs/btty/DISK_USAGE.md; никаких pruning/deletion/перенастроек/удалений backup/volumes не выполнялось. Не применять рекомендации автоматически. До production off-Mac backup/restore и clean-install recheck остаются обязательными. После отчёта C ждать подтверждения владельца, без merge в btty/main.

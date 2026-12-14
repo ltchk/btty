@@ -85,3 +85,7 @@
 ## 2026-12-14 — C: код и сборка, runtime pending
 
 Добавлены DERIVED rich drafts, history/provenance/restore, immutable media snapshots, durable sync/CAS/dedup/no-change/manual conflict contracts, import receipts и explicit Postiz draft links. Новых dependencies/Temporal изменений нет. Full frontend/backend/orchestrator build exit0, unit27/27, prebuild PG/filesystem26/26, SQL rehearsal restored/empty/repeat deploy passed. Рабочая БД пока не изменена: post-build59,87 GiB ниже постоянного minimum60; требуется отдельное решение ресурса перед remaining acceptance/start. Подробности и pending checks — STAGE_C.md. Guard A сохранён, реальные подключения/UI/D не начаты.
+
+## 2026-12-14 — C завершён локально после отдельного ресурсного разрешения
+
+Владелец разрешил завершение при59,5/stop55; defaults60/25 и Docker4/6 прежние. Итоговый C image прошёл compiled26/safety15, HTTP97/negatives12/gate3/native11+11/persistence/2 post-restart publishing canaries. Свежая working backup95-table и post-test101-table/public+private media restore пройдены; SQL применён с сохранением прежних значений.7 healthy на14007. Источники43 совпали с runtime. Read-only storage review и40/25 рекомендации опубликованы в DISK_USAGE.md, ничего не удалялось/не перенастраивалось. D/реальные сервисы/UI не начаты. Предыдущая запись runtime pending заменена этим итогом.

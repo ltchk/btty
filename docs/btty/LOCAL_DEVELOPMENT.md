@@ -51,3 +51,5 @@ Loopback доступен только на этом MacBook; со смартф�
 ## Диагностика C
 
 Unit: docker network-none source-tests.sh; backend typecheck: stage-c-typecheck.sh (build tsconfig); prebuild PostgreSQL tests: stage-c-prebuild-tests.sh с verified restored database и dedicated media volumes. Финальные compiled tests: stage-c-integration.py; actual API: stage-c-http.py; миграция: stage-c-db.py rehearse/apply/verify; full build: run-monitored.py build --report-stage stage-c при остановленных сервисах. Все вспомогательные scripts не печатают DATABASE_URL/токены. До production — отдельный off-Mac backup/restore и clean dependency install после восстановления Docker Hub.
+
+Final C evidence: runtime-source check, persistence-checks.json (отдельно от resource persistence-result.json), restart now/schedule canaries; reports остаются private. `disk-audit.py` выполняет только read-only du/Docker metadata и пишет .local отчёт. См. DISK_USAGE.md; не выполнять очистку/40-порог автоматически. Завершение C разово контролировалось55 GiB, обычный инженерный минимум60 сохранён.

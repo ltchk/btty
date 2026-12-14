@@ -108,3 +108,5 @@ Reverse proxy Caddy либо Nginx перед приложением; выбра
 ## C local overlay
 
 `compose.local.yaml` использует `btty/postiz-local:editorial-c` и отдельный `btty-dev_btty-assets:/btty-assets` для immutable snapshots. Не раздавать эту директорию статическим сервером. `database.py` включает uploads и существующий private volume в manifest/backup/restore. C migration rehearsal/live application — `infra/local/stage-c-db.py`; SQLsha/verified restore/old-column comparison обязательны. Сборку выполнять с остановленным всем BTTY контуром через run-monitored.py, сохраняя Docker4 CPU/6 GiB и minimum60 GiB. B exception не применяется. Операторские private reports находятся в .local, не в образе/коммите.
+
+C завершён: working migration применена после свежей verified backup, post-test101-table/private-media restore и полный stop/up прошли,7 healthy. up/thaw не обращаются к registry автоматически (`--pull never`); missing image — явная отдельная pull-фаза с preflight. Для этого completion владелец разрешил55 GiB, передавался только --stage-c-resource-exception; default60/25 неизменен. Флаг не разрешает будущие этапы/очистки. Полный storage review — DISK_USAGE.md.

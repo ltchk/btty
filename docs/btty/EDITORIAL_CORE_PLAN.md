@@ -1,6 +1,6 @@
 # Технический план редакционного ядра
 
-Обновлено 14.12.2026 по разрешению владельца на C. Postiz v2.26.4 / `2174aebd2a17663f7617c6e84d481e81a67130d0`, ветка `btty/editorial-core`. A и B приняты. C — текущая реализация и приёмка, затем обязательная остановка. D–F требуют подтверждения.
+Обновлено 14.12.2026 по разрешению владельца на C. Postiz v2.26.4 / `2174aebd2a17663f7617c6e84d481e81a67130d0`, ветка `btty/editorial-core`. A и B приняты. C реализован и прошёл локальные проверки (STAGE_C.md); затем обязательная остановка. D–F требуют подтверждения.
 
 ## Неизменная концепция
 
@@ -14,7 +14,7 @@ BTTY Content Sync Agent — фундаментальная будущая фун
 | --- | --- |
 | A, принят | Проверенный backup/restore, Prisma baseline/versioned migrations, server/worker/provider blanket deny; никаких реальных каналов |
 | B, принят | Case/history/source pointers; canonical article/history; session API, tenant/role/CSRF/CAS/idempotency |
-| C, текущий | DERIVED rich drafts для семи и будущих platform/format keys; revisions/manual/import/incoming/restore; common immutable media; sync protocol/CAS/dedup/no-change; synthetic import; explicit Postiz draft reference |
+| C, выполнен локально | DERIVED rich drafts для семи и будущих platform/format keys; revisions/manual/import/incoming/restore; common immutable media; sync protocol/CAS/dedup/no-change; synthetic import; explicit Postiz draft reference |
 | D, только после подтверждения | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit, fake provider/errors/unknown outcome. Agent/outbox/real prompts/semantic merge — отдельные согласованные работы, не подразумеваются результатом C |
 | E | Master-centric UI, Save and Sync, freshness/diff/history/review; компоненты существующего Postiz |
 | F | Полный редакционный цикл, безопасность/restore/UI/ресурсы и окончательная локальная приёмка |

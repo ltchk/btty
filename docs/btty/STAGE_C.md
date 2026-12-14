@@ -1,6 +1,8 @@
-# Этап C — производные публикации и редакции
+# Этап C — производные публикации и редакции: итоговый отчёт
 
-14.12.2026. Ветка `btty/editorial-core`. Этап B принят владельцем, C разрешён; D/UI/реальные подключения не входят в разрешение. Статус: код и полная сборка готовы; runtime-приёмка временно остановлена ресурсным порогом 60 GiB. После сборки повторный preflight показал 59,87 GiB; PostgreSQL не запускался, рабочая БД остаётся на B. Запрошено отдельное разовое исключение C с остановкой при55 GiB, разрешение пока не получено.
+14.12.2026. **C реализован и проверен локально.** B принят владельцем, C готов к его приёмке; D не начат. Ветка `btty/editorial-core`, Postiz v2.26.4. Приложение оставлено на **http://127.0.0.1:14007**, все семь сервисов healthy.
+
+Код ядра: `524f500`; операторские проверки/разовое ресурсное исключение/анализ диска: `aed88dd`. Образ `btty/postiz-local:editorial-c`, ID `sha256:aa8e23283104889d1668ad0febe722678a14f02283981fa7bbf807dc96cbc973`. Полная сборка frontend/backend/orchestrator завершена успешно. Проверено совпадение43 production-source/workflow/migration/lockfile файлов между checkout и работающим образом; операторские scripts выполняются с host и не требуют изменения business runtime.
 
 ## Реализуемое поведение
 
@@ -28,19 +30,95 @@ RevisionAsset содержит FK с org/case, position/cover. Архивиро�
 
 Явная BttyPostLink разрешена только для существующего корневого DRAFT Post своей организации и совместимого provider. Сохраняются revision ID и hash native content/image/settings; чтение показывает divergence после правки любой стороны. Это reference, без автоматического изменения native editor, создания канала или планирования. Одновременная двусторонняя запись и материализация из BTTY отложены. Существующий редактор/календарь/медиатека сохранены. Guard A действует независимо от связи.
 
-## Проверки и эксплуатация
+## Миграция и сохранность
 
-До рабочей миграции создана `.local/backups/stage-c-before-20261214`, восстановлена в отдельную БД и media volume: 95 таблиц/1 исходный файл совпали, schema drift=0. Миграция `20261214110000_btty_derivatives` проверяется на restored и empty DB, повторный deploy и сравнение прежних колонок всех таблиц. Проекция нужна, потому что добавление колонок закономерно меняет row_to_json, даже когда старые значения сохранены.
+Применена additive migration `20261214110000_btty_derivatives`: шесть новых таблиц, новые поля Publication/Revision, tenant compound keys Media/Post, FK/checks/append-only/media guards. Старые поля/таблицы не удалялись, разрушительных миграций не было. Номера master/derived revisions выделяются max+1 под case lock; incoming не меняет working head.
 
-Постоянные thresholds не менялись: минимум 60 GiB перед тяжёлой фазой, Docker 4 CPU/6 GiB; build при остановленном полном контуре. Первая диагностическая tsc попытка с heap 2304 MiB исчерпала его; повтор с настоящей build-конфигурацией и heap 3072 MiB прошёл. Подробные локальные логи/credentials/копии не попадают в Git.
+| Копия | Проверка |
+| --- | --- |
+| `.local/backups/stage-c-before-20261214` | Первичная подготовительная копия95 таблиц/1 uploads; все fingerprints/checksums и old-schema drift=0 после restore |
+| `.local/backups/stage-c-before-live-20261214` | Свежая копия непосредственно перед live migration; restore повторно проверен относительно pre-C schema; private volume пуст и также учтён |
+| `.local/backups/stage-c-after-tests-20261214` |101 таблица/3 uploads/2 private files; restore fingerprints/checksums/schema=0 drift, все10 BTTY custom triggers восстановлены |
 
-Перед промышленной эксплуатацией остаются обязательными off-Mac backup/restore и clean install после доступности Docker Hub. Derived build не доказывает чистую установку. UI визуальная проверка не заявляется; прежний browser gate не обходится. Не выполняется merge в btty/main.
+SQL сначала применён на restored и empty DB, повторный deploy прошёл. При live application сравнивались все прежние колонки95 таблиц до/после — их значения не изменились. Проекция прежних колонок исключает ложное изменение hash из-за новых default/null колонок. Перед применением проверены checksum отрепетированного SQL, свежая verified backup и соответствие фактической схемы старой Prisma. После применения и после restart live schema drift=0. Startup миграционный барьер A сохранён, db push не используется.
 
-Предварительные PG-тесты обнаружили несовместимую десериализацию void результата pg_advisory_xact_lock в Prisma. Исправлен SQL cast к text; отрицательные/параллельные import tests повторяются до приёмки. Тестовый стенд также приведён к /app: внешняя symlink node_modules из /tmp вызывала TS2742 у прежних Postiz declarations. Это ошибка стенда, без upstream patches этих функций.
+Copies и ключи остаются локально, раздельно, вне Git/build context, с private permissions. Это **не off-Mac backup** и не промышленная disaster-recovery приёмка. Temporal/Redis/ES volumes сохранены, новая проверка logical restore относится к app DB и обоим media storage.
 
+## Выполненные проверки
 
-Промежуточные факты: unit27/27; prebuild real-PG/filesystem B+C26/26; restored/empty migration rehearsal и repeat deploy passed, прежние значения95 таблиц сохранены. Полная сборка frontend/backend/orchestrator exit0; image `sha256:aa8e23283104889d1668ad0febe722678a14f02283981fa7bbf807dc96cbc973`. Во всех ресурсных samples pressure=1, VM4 CPU/6 GiB. Финальные compiled tests на этом image, startup gate negatives, working migration, actual HTTP/safety/native regression, private-media backup/restore/restart ещё не объявлены пройденными.
+| Проверка | Итог |
+| --- | --- |
+| Полная source build: frontend/backend/orchestrator | exit0 |
+| Unit policy/contracts |27/27,3 suites |
+| Compiled B+C на настоящем PostgreSQL/FS, isolated restored DB |26/26 |
+| Session HTTP B+C |97/97 (B35+C62) |
+| Compiled safety matrix |15/15;35 providers/235 guarded methods |
+| HTTP запрет внешней отправки |12/12 |
+| Startup gate с C image |3/3: valid history; tampered C SQL rejected; schema drift rejected |
+| Native Postiz regression |11/11 до restart и11/11 после |
+| Полный stop/up всех семи сервисов | healthy после перезапуска |
+| Persistence + actual authenticated C GET/download | прежний B без изменений; C head6/hash,6 revisions,3 completed sync audits, media SHA256 совпали;0 Post/Integration у C fixture workspace |
+| Post-restart publishing canaries now/schedule |2/2:403 `BTTY_PUBLISHING_DISABLED`, без отправки |
+| Deployed source/privacy check |43 source hashes совпали; .local/.secrets/.git отсутствуют в image; OPENAI_API_KEY отсутствует |
 
-Postiz link — сохранённая reference на конкретную исходную BTTY revision и native draft snapshot, не сертификат равенства двух текстов. `diverged=false` означает отсутствие последующих изменений относительно связи. Rebinding/materialization и проверка точного native payload перед dispatch остаются D/E; существующий link не используется как разрешение отправки. Листы publications/assets ограничены100; масштабная pagination — backlog.
+В real-PG/HTTP сценариях проверены все семь platform keys, будущий key, несколько форматов Telegram, независимые drafts без аккаунтов, duplicate create, actor/origin/changedFields, append-only restore, отдельная история MASTER, master edit → NEEDS_SYNC, changed/no_change/conflict/error, поздний результат после нового MASTER и параллельной ручной правки, incoming вместо overwrite, max allocator после incoming, concurrent/idempotent import, сохранение manual/master edits при новом sourceVersion, media dedup/version/order/cover/restore, private downloads, tenant/case FK negatives, soft/hard deletion used Media, штатное удаление unused Media, explicit root-DRAFT link/divergence и отказ для published/foreign Post.
 
-Код C сохранён локальным коммитом `524f500` (ветка btty/editorial-core); final-image/runtime acceptance и push ещё предстоят. Предварительный scan tracked files и outgoing history не обнаружил известных локальных credentials/private-key blocks; после итоговых commits scan будет повторён. Документация находится в процессе обновления.
+Существующий редактор/календарь/медиатека проверены HTTP/API и persisted original draft/media checksum; frontend, дизайн и локализация не менялись. Визуальный browser/mobile/load test не заявляется; прежний browser gate не обходился. Fake/deterministic данные использовались на отдельных fixtures, реальные внешние API не вызывались.
+
+## Команды и evidence
+
+Операторские команды выполнялись из корня репозитория; приватные логи, fixture IDs, manifests и resource samples — `.local/reports/stage-c`/`.local/backups`:
+
+```text
+python3 infra/local/run-monitored.py build --report-stage stage-c
+python3 infra/local/stage-c-db.py rehearse --prebuild
+python3 infra/local/run-monitored.py check --phase-name compiled-integration --report-stage stage-c --stage-c-resource-exception --command python3 infra/local/stage-c-integration.py
+python3 infra/local/stage-c-gate.py
+python3 infra/local/database.py backup .local/backups/stage-c-before-live-20261214 --leave-stopped
+python3 infra/local/database.py restore-check .local/backups/stage-c-before-live-20261214 --schema-reference .local/reports/stage-c/schema-before.prisma
+python3 infra/local/run-monitored.py stage-c-apply --report-stage stage-c --stage-c-resource-exception
+python3 infra/local/stage-c-http.py
+python3 infra/local/stage-a-http.py
+python3 infra/local/smoke.py verify
+python3 infra/local/database.py backup .local/backups/stage-c-after-tests-20261214 --leave-stopped
+python3 infra/local/database.py restore-check .local/backups/stage-c-after-tests-20261214
+scripts/btty-local stop
+python3 infra/local/run-monitored.py up --phase-name restart-up --report-stage stage-c --stage-c-resource-exception
+python3 infra/local/stage-c-persistence.py
+python3 infra/local/stage-c-canary.py
+python3 infra/local/stage-c-runtime-check.py
+python3 infra/local/stage-c-db.py verify
+python3 infra/local/disk-audit.py
+python3 infra/local/scan-branch.py --stage stage-c
+```
+
+Backup/restore/API/regression/persistence/gate также запускались внутри `run-monitored.py check` с отдельными phase-name; выше показаны внутренние команды без повторения одинакового wrapper. Safety tests запускались Node --test на C image с network=none. Unit — source-tests.sh с текущими libraries в изолированном image. Чистая установка зависимостей этим не подтверждается: текущая source build использует прежнюю проверенную dependency base.
+
+## Ресурсы и диск
+
+Сборка началась при62,93 GiB, минимальный build sample60,014. После сборки preflight59,87, затем59,52 GiB блокировал новый start: рабочая БД в этот момент ещё не была изменена. Владелец отдельно разрешил завершение C при59,5 с emergency55. Разрешение применено явным C flag, прежнее исключение B не использовалось. Постоянные minimum60/default emergency25 не менялись; C exception не распространяется на D и не разрешает pull/build автоматически.
+
+Минимальный C resource sample59,51 GiB; floor55 не достигнут. Во всех samples memory pressure=1. Docker VM остаётся4 CPU/6 GiB (Engine6 209 789 952 bytes), runtime container limits прежние. Финальный замер: свободно≈60,24 GiB, суммарная container RAM≈1,90 GiB;7 healthy, OOMKilled=false и RestartCount=0. Это короткие рабочие измерения, не нагрузочный benchmark, не вся RAM host/VM.
+
+Подробный анализ images/cache/backups/A–B–C и рекомендации — [DISK_USAGE.md](DISK_USAGE.md). Каталог проекта≈44,75 MiB, все7 backups≈1,97 MiB. Основной расход — Docker; shared layers не суммируются повторно. Никакой очистки, удаления images/volumes/backups или перенастройки global GC/Docker.raw не выполнялось.
+
+40/25 допустимо рассматривать для bounded runtime/tests/warm builds; единый порог40 для cold install/pull/large imports пока не подтверждён. Предлагается отдельно сохранить60 для тяжёлых/неизмеренных операций. Это рекомендация для решения владельца, **не применённая политика**.
+
+## Выявленные проблемы и исправления
+
+- Prisma не десериализует void `pg_advisory_xact_lock`: исправлен cast к text; concurrent import tests прошли.
+- Диагностический tsc с heap2304 MiB исчерпал лимит. Build-config/heap3072 прошли в прежней Docker VM; глобальную RAM не увеличивали.
+- Emit из /tmp с внешним symlink node_modules давал TS2742 у существующего Postiz. Disposable harness перенесён на /app, upstream функции не менялись.
+- Nest возвращает empty200 для отсутствующего nullable PostLink. Исправлено ожидание HTTP-теста и зафиксирован контракт; приложение не менялось.
+- Resource monitor и persistence check использовали одинаковое имя result.json. Проверочный payload выделен в persistence-checks.json; повторный persistence прошёл.
+- Начальный compose start обратился к registry credential helper при наличии pinned image. Собственный ожидающий pull остановлен; up/thaw теперь используют `--pull never`, отдельная pull-команда сохранена. Доступность Docker Hub/clean install этой проверкой не доказана.
+
+## Ограничения и следующий шаг
+
+Реальный Agent/OpenAI/tokens, Make/Drive/WordPress/social connections, autoSync/outbox/terminal-job retry, semantic merge и полноценный UI не реализованы. Default prompts — versioned editorial input, не подтверждение API-возможностей площадок. Источники Google Drive — нормализованные ссылки, без fetch. Initial import с media выполняется через envelope → asset registration → derivatives payload; одинаковый master hash не создаёт лишний text snapshot. Новые import sourceVersions сохраняют incoming, card/source pointers существующего объекта не перезаписываются.
+
+PostLink — reference на конкретную исходную BTTY revision/native draft snapshot, не сертификат равенства текстов. `diverged=false` означает отсутствие изменений относительно сохранённой связи. Materialization/rebinding и точная проверка native payload перед dispatch — будущие D/E; связь не является разрешением отправки. Листы publications/assets ограничены100, history/jobs пагинируются. Local media only; архивирование не удаляет bytes, orphan GC не выполняется.
+
+A deny-all остаётся без allow flag и без env исключения. Approval/dispatch D не начинались. Автоматические working changes возвращаются DRAFT; никакой новый API не имеет publish полномочий. Реальные соцсети/Make/WordPress/DNS/production не затронуты. Temporal workflows и lockfile сохранены. Merge/force-push в main не выполнялись.
+
+Перед промышленной эксплуатацией обязательны off-Mac backup/restore и clean dependency install после нормальной доступности Docker Hub. Следующий этап — только после подтверждения владельца. Точки upstream изменений — UPSTREAM_TOUCHPOINTS.md, будущие задачи — BACKLOG.md. Секреты проверяются в tracked files и outgoing history; это проверка известных локальных credentials/private-key blocks, не абсолютный security-аудит.

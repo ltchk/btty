@@ -3,14 +3,17 @@
 from pathlib import Path
 import argparse, json, os, re, shutil, signal, subprocess, time
 parser = argparse.ArgumentParser()
-parser.add_argument('action', choices=['pull', 'build', 'up'])
+parser.add_argument('action', choices=['pull', 'build', 'up', 'stage-b-apply'])
+parser.add_argument('--stage-b-resource-exception', action='store_true', help='Explicit one-stage owner authorization; stop at 40 GiB. Defaults remain unchanged.')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
-reports = root / '.local/reports/first-local-run'
+reports = root / ('.local/reports/stage-b' if args.stage_b_resource_exception else '.local/reports/first-local-run')
 reports.mkdir(parents=True, exist_ok=True)
-if shutil.disk_usage(root).free < 60 * 2**30:
-    raise SystemExit('Less than 60 GiB free before setup phase; stopped')
+start_floor = 40 if args.stage_b_resource_exception else 60
+stop_floor = 40 if args.stage_b_resource_exception else 25
+if shutil.disk_usage(root).free <= start_floor * 2**30:
+    raise SystemExit(f'Insufficient free disk before phase ({start_floor} GiB floor); stopped')
 if args.action == 'build':
     running = subprocess.check_output(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=btty-dev'], text=True, timeout=10).strip()
     if running:
@@ -36,20 +39,21 @@ def sample():
 
 start = sample()
 with (reports / (args.action + '.log')).open('w') as log, (reports / (args.action + '-resources.jsonl')).open('w') as metrics:
-    process = subprocess.Popen([str(root/'scripts/btty-local'), args.action], stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    command = ['python3', 'infra/local/stage-b-db.py', 'apply'] if args.action == 'stage-b-apply' else [str(root/'scripts/btty-local'), args.action]
+    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     critical = 0
-    print(json.dumps({'phase': args.action, 'pid': process.pid, 'log': str(reports/(args.action+'.log')), 'start_free_gib': round(start['free_bytes']/2**30, 2)}), flush=True)
+    print(json.dumps({'phase': args.action, 'pid': process.pid, 'log': str(reports/(args.action+'.log')), 'start_free_gib': round(start['free_bytes']/2**30, 2), 'emergency_floor_gib': stop_floor}), flush=True)
     while True:
         row = sample()
         metrics.write(json.dumps(row) + '\n'); metrics.flush()
         critical = critical + 1 if row['pressure'] == '4' else 0
-        if row['free_bytes'] < 25 * 2**30 or critical >= 2:
+        if row['free_bytes'] <= stop_floor * 2**30 or critical >= 2:
             os.killpg(process.pid, signal.SIGINT)
             try:
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
-            if args.action == 'up':
+            if args.action in ['up', 'stage-b-apply']:
                 subprocess.run([str(root/'scripts/btty-local'), 'stop'], timeout=60)
             raise SystemExit('Host resource guard stopped local setup; inspect private metrics')
         if process.poll() is not None:

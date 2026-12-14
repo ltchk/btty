@@ -33,8 +33,17 @@ if args.action == 'rehearse':
     print('Stage B migration passed on restored and empty databases; existing tables unchanged; repeated deploy passed.')
 elif args.action == 'apply':
     assert manifest.get('stageBRehearsal', {}).get('sha256') == db.sha(migration), 'Reviewed/rehearsed SQL required'
+    # A fresh dump is required even if an earlier verified pre-B rehearsal exists.
+    fresh = db.ROOT / '.local/backups/stage-b-before-live-20261214'
+    original_backup_dir = db.backup_dir
+    db.backup_dir = fresh
+    fresh_manifest = db.load()
+    assert fresh_manifest.get('restore', {}).get('schemaMatches'), 'Fresh backup restore verification required'
+    db.backup_dir = original_backup_dir
     db.freeze()
     before = db.snapshot('btty')
+    if before != fresh_manifest['snapshot']:
+        raise RuntimeError('Working data changed since fresh backup; make a new backup')
     # Confirm live baseline still matches the pre-B schema, rather than silently
     # applying a migration on an unexpectedly changed database.
     old = '/btty-source/.local/reports/stage-b/schema-before.prisma'

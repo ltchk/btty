@@ -24,6 +24,7 @@ SCHEMA = 'libraries/nestjs-libraries/src/database/prisma/schema.prisma'
 BASELINE = '0_postiz_v2264_baseline'
 PG_IMAGE = 'postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67'
 APP_IMAGE = 'btty/postiz-local:v2.26.4'
+resume_after_backup = True
 REPORT = ROOT / '.local/reports/stage-a'
 REPORT.mkdir(parents=True, exist_ok=True)
 
@@ -100,9 +101,9 @@ process.stdout.write(r.stdout||'');process.stderr.write(r.stderr||'');process.ex
                           '--entrypoint', 'node', 'app', '-'], script.encode())
 
 
-def schema_diff(database):
-    return prisma(['migrate', 'diff', '--from-schema-datasource', '/btty-source/' + SCHEMA,
-                   '--to-schema-datamodel', '/btty-source/' + SCHEMA, '--exit-code'], database)
+def schema_diff(database, reference_schema=SCHEMA):
+    return prisma(['migrate', 'diff', '--from-schema-datasource', '/btty-source/' + reference_schema,
+                   '--to-schema-datamodel', '/btty-source/' + reference_schema, '--exit-code'], database)
 
 
 def new_database(kind):
@@ -151,10 +152,11 @@ def backup():
         print('Backup complete:', backup_dir.relative_to(ROOT), '; tables:', len(manifest['snapshot']),
               '; media files:', len(manifest['media']))
     finally:
-        thaw()
+        if resume_after_backup:
+            thaw()
 
 
-def restore_check():
+def restore_check(reference_schema=SCHEMA):
     manifest = load()
     database = new_database('restore')
     with (backup_dir / 'app.dump').open('rb') as stream:
@@ -176,7 +178,7 @@ def restore_check():
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
     if result.returncode or media_inventory(volume) != manifest['media']:
         raise RuntimeError('Restored media differ')
-    schema_diff(database)
+    schema_diff(database, reference_schema)
     manifest['restore'] = {'verifiedAt': dt.datetime.now(dt.timezone.utc).isoformat(),
                            'database': database, 'mediaVolume': volume, 'schemaMatches': True}
     save(manifest)
@@ -284,17 +286,22 @@ if((r.status===0)!==%s){process.stderr.write(r.stdout||'');process.stderr.write(
 
 
 def main():
-    global backup_dir
+    global backup_dir, resume_after_backup
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['backup', 'restore-check', 'prepare-baseline', 'migration-check', 'gate-check', 'adopt-baseline', 'verify'])
     parser.add_argument('directory', help='New/existing directory under .local/backups/')
+    parser.add_argument('--leave-stopped', action='store_true', help='Do not start application after backup')
+    parser.add_argument('--schema-reference', default=SCHEMA, help='Repository-relative schema for restored database verification')
     args = parser.parse_args()
+    resume_after_backup = not args.leave_stopped
+    if not (ROOT / args.schema_reference).resolve().is_relative_to(ROOT):
+        raise SystemExit('Schema reference must be inside repository')
     backup_dir = (ROOT / args.directory).resolve()
     if backup_dir.parent != (ROOT / '.local/backups').resolve():
         raise SystemExit('Backup directory must be a direct child of .local/backups/')
     try:
         if args.action == 'backup': backup()
-        elif args.action == 'restore-check': restore_check()
+        elif args.action == 'restore-check': restore_check(args.schema_reference)
         elif args.action == 'migration-check': migration_check()
         elif args.action == 'prepare-baseline': prepare_baseline()
         elif args.action == 'gate-check': gate_check()

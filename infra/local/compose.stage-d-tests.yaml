@@ -1,0 +1,6 @@
+services:
+  app:
+    image: btty/postiz-local:editorial-c
+    pull_policy: never
+    mem_limit: 4g
+    cpus: 3

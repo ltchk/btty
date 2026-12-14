@@ -50,7 +50,7 @@ export function normalizeMaterials(input: z.infer<typeof materialsSchema>) {
       throw new UnprocessableEntityException({ code: 'BTTY_INVALID_DRIVE_LINK' });
     }
     if (material.sourceId && material.sourceId !== match[1]) throw new UnprocessableEntityException({ code: 'BTTY_INVALID_DRIVE_LINK' });
-    const prefix = u.pathname.slice(0, u.pathname.indexOf(match[1]) + match[1].length);
+    const prefix = u.pathname.split('/').slice(0, 4).join('/');
     return { kind: 'drive', url: u.origin + prefix, sourceId: match[1], label: material.label || '' };
   });
 }

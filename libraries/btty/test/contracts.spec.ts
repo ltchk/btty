@@ -1,4 +1,4 @@
-import { fingerprint, normalizeMaterials, parse, createCaseSchema, patchMasterSchema } from '../src/cases/contracts';
+import { fingerprint, normalizeMaterials, materialsSchema, parse, createCaseSchema, patchMasterSchema } from '../src/cases/contracts';
 
 describe('master article contracts', () => {
   test('hash ignores JSONB key ordering but preserves editorial array ordering', () => {
@@ -14,6 +14,11 @@ describe('master article contracts', () => {
   test('requires a valid calendar date', () => {
     expect(() => parse(createCaseSchema, { title: 'Case', workDate: '2026-02-30' })).toThrow();
     expect(parse(createCaseSchema, { title: 'Case', workDate: '2024-02-29' }).workDate).toBe('2024-02-29');
+  });
+  test('normalized source pointers round-trip, including IDs equal to a path segment', () => {
+    const result = normalizeMaterials([{ kind: 'drive', url: 'https://drive.google.com/file/d/file/view' }]);
+    expect(result[0].url).toBe('https://drive.google.com/file/d/file');
+    expect(normalizeMaterials(parse(materialsSchema, result))).toEqual(result);
   });
   test('Drive links are normalized without query secrets; no arbitrary fetch targets', () => {
     const links = normalizeMaterials([{ kind: 'drive', url: 'https://docs.google.com/document/d/fixture-id/edit?usp=sharing' }]);

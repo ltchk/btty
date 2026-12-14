@@ -2032,6 +2032,14 @@ model BttyPublication {
   formatKey String?
   creationHash String?
   plannedAt DateTime? @db.Timestamptz(6)
+  deliveryConfig Json @default("{}")
+  deliveryVersion Int @default(0)
+  reviewVersion Int @default(0)
+  activeApprovalId String?
+  approvals BttyApproval[] @relation("publicationApprovals")
+  activeApproval BttyApproval? @relation("activeApproval", fields: [organizationId, id, activeApprovalId], references: [organizationId, publicationId, id], onDelete: Restrict)
+  commands BttyDispatchCommand[]
+  actions BttyActionEvent[]
   syncJobs BttySyncJob[]
   postLinks BttyPostLink[]
   version Int @default(1)
@@ -2076,6 +2084,8 @@ model BttyRevision {
   derivedRevisions BttyRevision[] @relation("sourceMaster")
   restoredFromRevision BttyRevision? @relation("restoredRevision", fields: [organizationId, publicationId, restoredFromRevisionId], references: [organizationId, publicationId, id], onDelete: Restrict)
   restoredRevisions BttyRevision[] @relation("restoredRevision")
+  approvals BttyApproval[] @relation("approvalRevision")
+  commands BttyDispatchCommand[] @relation("dispatchRevision")
   checkedPublications BttyPublication[] @relation("checkedMaster")
   @@unique([organizationId, publicationId, number])
   @@unique([organizationId, publicationId, id])
@@ -2179,4 +2189,118 @@ model BttyPostLink {
   post Post @relation(fields: [organizationId, postId], references: [organizationId, id], onDelete: Restrict)
   @@unique([organizationId, publicationId])
   @@map("btty_post_links")
+}
+
+enum BttyDeliveryMode {
+  FAKE
+  MANUAL
+}
+enum BttyDeliveryState {
+  READY
+  EXECUTING
+  SENT
+  FAILED_SAFE
+  UNKNOWN
+  BLOCKED
+  CANCELLED
+  MANUAL_RECORDED
+}
+enum BttyAttemptState {
+  STARTED
+  SENT
+  FAILED_SAFE
+  UNKNOWN
+  BLOCKED
+  MANUAL_RECORDED
+}
+model BttyApproval {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  publicationId String
+  revisionId String
+  snapshotHash String
+  snapshot Json
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  publication BttyPublication @relation("publicationApprovals", fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
+  revision BttyRevision @relation("approvalRevision", fields: [organizationId, publicationId, revisionId], references: [organizationId, publicationId, id], onDelete: Restrict)
+  activePublications BttyPublication[] @relation("activeApproval")
+  commands BttyDispatchCommand[]
+  @@unique([organizationId, publicationId, id])
+  @@index([organizationId, publicationId, createdAt])
+  @@map("btty_approvals")
+}
+model BttyDispatchCommand {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  publicationId String
+  revisionId String
+  approvalId String
+  snapshotHash String
+  dedupKey String
+  mode BttyDeliveryMode
+  platformKey String
+  recipientKey String
+  status BttyDeliveryState @default(READY)
+  version Int @default(1)
+  scheduledAt DateTime @db.Timestamptz(6)
+  timeZone String
+  requestedById String
+  claimToken String?
+  leaseUntil DateTime? @db.Timestamptz(6)
+  errorCode String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  publication BttyPublication @relation(fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
+  revision BttyRevision @relation("dispatchRevision", fields: [organizationId, publicationId, revisionId], references: [organizationId, publicationId, id], onDelete: Restrict)
+  approval BttyApproval @relation(fields: [organizationId, publicationId, approvalId], references: [organizationId, publicationId, id], onDelete: Restrict)
+  attempts BttyDispatchAttempt[]
+  @@unique([organizationId, caseId, id])
+  @@index([status, scheduledAt])
+  @@map("btty_dispatch_commands")
+}
+model BttyDispatchAttempt {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  publicationId String
+  commandId String
+  number Int
+  claimToken String
+  mode BttyDeliveryMode
+  platformKey String
+  recipientKey String
+  revisionId String
+  status BttyAttemptState @default(STARTED)
+  startedAt DateTime @default(now()) @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+  externalId String?
+  remoteUrl String?
+  publishedAt DateTime? @db.Timestamptz(6)
+  errorCode String?
+  errorMessage String?
+  retryStatus String @default("NONE")
+  resultSource String
+  command BttyDispatchCommand @relation(fields: [organizationId, caseId, commandId], references: [organizationId, caseId, id], onDelete: Restrict)
+  @@unique([commandId, number])
+  @@index([organizationId, publicationId, startedAt])
+  @@map("btty_dispatch_attempts")
+}
+model BttyActionEvent {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String?
+  publicationId String?
+  action String
+  actorId String
+  requestKey String?
+  requestHash String?
+  details Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  publication BttyPublication? @relation(fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, publicationId, createdAt])
+  @@map("btty_action_events")
 }

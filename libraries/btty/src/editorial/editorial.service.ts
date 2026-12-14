@@ -1,3 +1,4 @@
+import { assertCaseEditable } from '../delivery/write-lock';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -39,6 +40,7 @@ export class BttyEditorialService {
   }
   content(r: any): any { return { title: r.title, body: r.body, format: r.format, summary: '', hashtags: [], links: [], settings: {}, media: [], ...r.content }; }
   async append(tx: Tx, org: string, actor: string, p: any, content: any, extra: any) {
+    await assertCaseEditable(tx,org,p.caseId);
     const number = ((await tx.bttyRevision.aggregate({ where: { organizationId: org, publicationId: p.id }, _max: { number: true } }))._max.number || 0) + 1;
     const previous = number > 1 ? await tx.bttyRevision.findUnique({ where: { organizationId_publicationId_number: { organizationId: org, publicationId: p.id, number: p.version } } }) : null;
     extra = { ...extra, provenance: { ...extra.provenance, previousWorkingRevisionId: previous?.id || null,
@@ -115,7 +117,7 @@ export class BttyEditorialService {
   async startSync(org: string, actor: string, caseId: string, id: string, input: unknown) {
     const data = parse(expectedSchema, input);
     return this.db.$transaction(async tx => {
-      await this.lock(tx, org, caseId); const p = await this.publication(tx, org, caseId, id);
+      await this.lock(tx, org, caseId); await assertCaseEditable(tx,org,caseId); const p = await this.publication(tx, org, caseId, id);
       if (p.version !== data.expectedVersion) throw versionConflict();
       const current = await this.head(tx, org, id, p.version), target = await this.master(tx, org, caseId);
       const previous = current.sourceMasterRevisionId ? await this.source(tx, org, caseId, current.sourceMasterRevisionId) : null;
@@ -145,7 +147,7 @@ export class BttyEditorialService {
   async finishSync(org: string, actor: string, caseId: string, id: string, jobId: string, input: unknown) {
     const data = parse(proposalSchema, input);
     return this.db.$transaction(async tx => {
-      await this.lock(tx, org, caseId); const p = await this.publication(tx, org, caseId, id);
+      await this.lock(tx, org, caseId); await assertCaseEditable(tx,org,caseId); const p = await this.publication(tx, org, caseId, id);
       const job = await tx.bttySyncJob.findFirst({ where: { id: jobId, organizationId: org, caseId, publicationId: id } });
       if (!job) throw new NotFoundException();
       const hash = fingerprint(data);

@@ -1,3 +1,10 @@
+import { BttyDeliveryController } from '../btty/delivery.controller';
+import { BttyReviewService } from '@btty/delivery/review.service';
+import { BttySnapshotsService } from '@btty/delivery/snapshots.service';
+import { BttyDeliveryService } from '@btty/delivery/delivery.service';
+import { BttyFakeDispatchWorker } from '@btty/delivery/worker';
+import { BttyFakeProvider } from '@btty/delivery/fake-provider';
+import { BttyDeliveryClock } from '@btty/delivery/clock';
 import { BttyEditorialController } from '../btty/editorial.controller';
 import { BttyEditorialService } from '@btty/editorial/editorial.service';
 import { BttyAssetsService } from '@btty/editorial/assets.service';
@@ -67,6 +74,7 @@ import { StripeController } from '@gitroom/backend/api/routes/stripe.controller'
 const authenticatedController = [
   BttyCasesController,
   BttyEditorialController,
+  BttyDeliveryController,
   UsersController,
   AnalyticsController,
   IntegrationsController,
@@ -115,6 +123,13 @@ const authenticatedController = [
   providers: [
     BttyCasesService,
     BttyEditorialService,
+    BttyReviewService,
+    BttySnapshotsService,
+    BttyDeliveryService,
+    BttyFakeDispatchWorker,
+    BttyFakeProvider,
+    BttyDeliveryClock,
+
     BttyAssetsService,
     BttySessionGuard,
     AuthService,

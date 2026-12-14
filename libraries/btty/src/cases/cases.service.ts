@@ -1,3 +1,4 @@
+import { assertCaseEditable } from '../delivery/write-lock';
 import { canonicalArticle } from './article-content';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, BttyCase } from '@prisma/client';
@@ -68,6 +69,7 @@ export class BttyCasesService {
     const data: any = parse(restore ? restoreSchema : patchCaseSchema, input);
     await this.db.$transaction(async tx => {
       const c = await this.caseLock(tx, org, id);
+      await assertCaseEditable(tx,org,id);
       if (c.version !== data.expectedVersion) throw new ConflictException({ code: 'BTTY_VERSION_CONFLICT' });
       let card: any;
       if (restore) {
@@ -100,6 +102,7 @@ export class BttyCasesService {
       // Same case lock as card writes: serializes master changes, restores and
       // future sync commits without holding a lock across any external call.
       await this.caseLock(tx, org, id);
+      await assertCaseEditable(tx,org,id);
       const p = await tx.bttyPublication.findUniqueOrThrow({ where: { organizationId_caseId_variantKey: { organizationId: org, caseId: id, variantKey: 'master' } } });
       if (p.version !== data.expectedVersion) throw new ConflictException({ code: 'BTTY_VERSION_CONFLICT' });
       const previous = await tx.bttyRevision.findUniqueOrThrow({ where: { organizationId_publicationId_number: { organizationId: org, publicationId: p.id, number: p.version } } });
@@ -107,14 +110,21 @@ export class BttyCasesService {
       if (!source) throw new NotFoundException();
       const article = canonicalArticle({ title: restore ? source.title : data.title ?? previous.title,
         body: restore ? source.body : data.body ?? previous.body, format: restore ? source.format as any : data.format ?? previous.format });
-      const hash = fingerprint(article);
+      const sourceContent:any=source.content || {};
+      const rich:any={};
+      if (restore ? sourceContent.media!==undefined : data.media!==undefined || sourceContent.media!==undefined) rich.media=restore?sourceContent.media:data.media??sourceContent.media;
+      const media=rich.media || [];
+      const ids=media.map((m:any)=>m.assetVersionId);
+      if (ids.length && await tx.bttyAssetVersion.count({where:{organizationId:org,caseId:id,id:{in:ids}}})!==ids.length)
+        throw new UnprocessableEntityException({code:'BTTY_ASSET_UNAVAILABLE'});
+      const hash = fingerprint({...article,...rich});
       if (!restore && hash === previous.contentHash) return;
       const nextNumber = (await tx.bttyRevision.aggregate({ where: { organizationId: org, publicationId: p.id }, _max: { number: true } }))._max.number! + 1;
-      await tx.bttyRevision.create({ data: { ...article, organizationId: org, caseId: id, publicationId: p.id, number: nextNumber,
+      const saved = await tx.bttyRevision.create({ data: { ...article, content:rich, organizationId: org, caseId: id, publicationId: p.id, number: nextNumber,
         contentHash: hash, actorId: actor, origin: restore ? 'RESTORE' : 'MANUAL', restoredFromRevisionId: restore ? source.id : null } });
+      if(media.length)await tx.bttyRevisionAsset.createMany({data:media.map((m:any,position:number)=>({organizationId:org,caseId:id,revisionId:saved.id,assetVersionId:m.assetVersionId,position,cover:m.cover}))});
       await tx.bttyPublication.update({ where: { id: p.id, organizationId: org }, data: { version: nextNumber, editorialStatus: 'DRAFT' } });
-      await tx.bttyPublication.updateMany({ where: { organizationId: org, caseId: id, kind: 'DERIVED' },
-        data: { syncStatus: 'NEEDS_SYNC', syncGeneration: { increment: 1 } } });
+      // D database trigger atomically marks derivatives stale for every master writer.
     });
     return this.master(org, id);
   }

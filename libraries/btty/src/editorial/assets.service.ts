@@ -96,6 +96,16 @@ export class BttyAssetsService {
       return tx.bttyAsset.update({ where: { id }, data: { archived: true } });
     });
   }
+  async verify(org: string, caseId: string, ids: string[]) {
+    const versions = await this.db.bttyAssetVersion.findMany({where:{organizationId:org,caseId,id:{in:ids}}});
+    if (versions.length!==new Set(ids).size) throw new UnprocessableEntityException({code:'BTTY_ASSET_UNAVAILABLE'});
+    for (const v of versions) {
+      let hash: string;
+      try { hash=await this.digest(path.join(this.root(),v.storageKey)); }
+      catch { throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'}); }
+      if (hash!==v.sha256) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
+    }
+  }
   async download(org: string, caseId: string, id: string) {
     const v = await this.db.bttyAssetVersion.findFirst({ where: { id, organizationId: org, caseId } });
     if (!v) throw new NotFoundException();

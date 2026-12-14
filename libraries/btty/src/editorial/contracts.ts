@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { articleSchema, createCaseSchema } from '../cases/contracts';
+import { articleSchema, createCaseSchema, revisionMediaSchema } from '../cases/contracts';
 
 export const key = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const external = z.string().trim().min(1).max(128);
@@ -13,7 +13,7 @@ export const contentSchema = articleSchema.extend({
   hashtags: z.array(z.string().max(100)).max(100).default([]),
   links: z.array(url).max(100).default([]),
   settings: settings.default({}),
-  media: z.array(z.object({ assetVersionId: z.string().uuid(), cover: z.boolean().default(false) }).strict()).max(100).default([]),
+  media: revisionMediaSchema.default([]),
 }).strict().refine(c => new Set(c.media.map(m => m.assetVersionId)).size === c.media.length && c.media.filter(m => m.cover).length <= 1);
 export const derivedSchema = z.object({
   variantKey: external, platformKey: key, formatKey: key,

@@ -10,6 +10,8 @@ export const materialsSchema = z.array(z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('drive'), url: z.string().url().max(2048), label: z.string().max(300).optional(), sourceId: z.string().max(200).optional() }).strict(),
   z.object({ kind: z.literal('media'), mediaId: z.string().uuid(), label: z.string().max(300).optional() }).strict(),
 ])).max(100);
+export const revisionMediaSchema = z.array(z.object({assetVersionId:z.string().uuid(),cover:z.boolean().default(false)}).strict()).max(100)
+  .refine(media=>new Set(media.map(m=>m.assetVersionId)).size===media.length && media.filter(m=>m.cover).length<=1);
 export const articleSchema = z.object({
   title: z.string().trim().max(500).default(''),
   body: z.string().max(100000).default(''),
@@ -24,7 +26,7 @@ const fields = {
 };
 export const createCaseSchema = z.object({ ...fields, master: articleSchema.optional() }).strict();
 export const patchCaseSchema = z.object({ ...z.object(fields).partial().shape, expectedVersion: z.number().int().positive() }).strict();
-export const patchMasterSchema = articleSchema.partial().extend({ expectedVersion: z.number().int().positive() }).strict();
+export const patchMasterSchema = articleSchema.partial().extend({ expectedVersion: z.number().int().positive(), media: revisionMediaSchema.optional() }).strict();
 export const restoreSchema = z.object({ expectedVersion: z.number().int().positive(), revisionNumber: z.number().int().positive() }).strict();
 export const pageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),

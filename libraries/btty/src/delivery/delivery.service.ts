@@ -1,0 +1,150 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { Prisma, BttyDeliveryState } from '@prisma/client';
+import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { fingerprint, parse } from '../cases/contracts';
+import { commandActionSchema, confirmSchema, instant, rescheduleSchema } from './contracts';
+import { assertCaseEditable, lockCase } from './write-lock';
+import { BttyReviewService } from './review.service';
+import { BttySnapshotsService, conflict, Tx } from './snapshots.service';
+import { BttyDeliveryClock } from './clock';
+import { BttyFakeProvider } from './fake-provider';
+const occupied:BttyDeliveryState[]=['READY','EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED'];
+@Injectable()
+export class BttyDeliveryService {
+  constructor(private readonly db:PrismaService,private readonly review:BttyReviewService,private readonly snapshots:BttySnapshotsService,readonly clock:BttyDeliveryClock,readonly fake:BttyFakeProvider) {}
+  private async unique<T>(fn:()=>Promise<T>) {
+    try{return await fn();}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError && e.code==='P2002')throw conflict('BTTY_DELIVERY_DUPLICATE');throw e;}
+  }
+  async confirm(org:string,actor:string,input:unknown) {
+    const data=parse(confirmSchema,input),envelope=this.review.decode(data.token,org,actor),purpose=envelope.input.purpose;
+    if (!['DISPATCH','MANUAL_RECORD'].includes(purpose)) throw conflict('BTTY_WRONG_ACTION_ENDPOINT');
+    const requestHash=fingerprint({actor,...data});
+    return this.unique(()=>this.db.$transaction(async tx=>{
+      await this.snapshots.human(tx,org,actor);
+      const replay=await this.snapshots.receipt(tx,org,data.key,requestHash);if(replay)return replay.details;
+      const view=await this.review.validate(tx,org,actor,envelope,true);await this.snapshots.human(tx,org,actor,true);
+      const commands:any[]=[];
+      for(const row of view.members){
+        await assertCaseEditable(tx,org,row.caseId);
+        const p=await this.snapshots.publication(tx,org,row.publicationId);
+        const s=await this.snapshots.gate(tx,org,p,p.activeApprovalId||'',row.hash,true),target=s.snapshot.target!;
+        if (purpose==='DISPATCH' && target.mode!=='FAKE' || purpose==='MANUAL_RECORD' && target.mode!=='MANUAL') throw conflict('BTTY_DELIVERY_MODE_MISMATCH');
+        const dedupKey=fingerprint([org,p.id,s.snapshot.platform,target.mode,target.recipientKey]);
+        if(await tx.bttyDispatchCommand.count({where:{organizationId:org,dedupKey,status:{in:occupied}}}))throw conflict('BTTY_DELIVERY_DUPLICATE');
+        let at=this.clock.now(),timeZone='UTC';
+        if(purpose==='DISPATCH'){
+          const plan=envelope.input.plans.find((v:any)=>v.publicationId===p.id);timeZone=plan.timeZone;
+          if(plan.when==='SCHEDULE'){at=instant({at:plan.at,timeZone});if(at<=this.clock.now())throw conflict('BTTY_SCHEDULE_IN_PAST');}
+        }else{at=instant(envelope.input.manual);timeZone=envelope.input.manual.timeZone;if(at>this.clock.now())throw conflict('BTTY_MANUAL_DATE_IN_FUTURE');}
+        const c=await tx.bttyDispatchCommand.create({data:{organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:s.revision.id,approvalId:p.activeApprovalId!,snapshotHash:s.hash,
+          dedupKey,mode:target.mode,platformKey:s.snapshot.platform!,recipientKey:target.recipientKey,status:purpose==='MANUAL_RECORD'?'MANUAL_RECORDED':'READY',scheduledAt:at,timeZone,requestedById:actor}});
+        if(purpose==='MANUAL_RECORD')await tx.bttyDispatchAttempt.create({data:{organizationId:org,caseId:p.caseId,publicationId:p.id,commandId:c.id,number:1,claimToken:randomUUID(),mode:'MANUAL',platformKey:c.platformKey,recipientKey:c.recipientKey,revisionId:c.revisionId,
+          status:'MANUAL_RECORDED',startedAt:this.clock.now(),completedAt:this.clock.now(),publishedAt:at,remoteUrl:envelope.input.manual.url,resultSource:'USER_CONFIRMATION'}});
+        await this.snapshots.event(tx,org,actor,purpose==='MANUAL_RECORD'?'MANUAL_PUBLICATION_RECORDED':'DISPATCH_REQUESTED',{commandId:c.id,revisionId:c.revisionId,approvalId:c.approvalId,snapshotHash:s.hash,scheduledAt:at,timeZone,source:purpose==='MANUAL_RECORD'?'USER_CONFIRMATION':'FAKE_API',note:data.note},p);
+        commands.push(c);
+      }
+      const result={purpose,commands,excluded:view.excluded};await this.snapshots.event(tx,org,actor,'DELIVERY_BATCH',result,undefined,{key:data.key,hash:requestHash});return result;
+    },{timeout:30000}));
+  }
+  async command(org:string,id:string) {
+    const c=await this.db.bttyDispatchCommand.findFirst({where:{id,organizationId:org},include:{attempts:{orderBy:{number:'asc'}}}});
+    if(!c)throw new NotFoundException();return {...c,cancellationGuaranteed:['READY','CANCELLED','BLOCKED','FAILED_SAFE'].includes(c.status),externalResultSource:c.mode==='MANUAL'?'USER_CONFIRMATION':'FAKE_API',requiresReconciliation:c.status==='UNKNOWN'};
+  }
+  async list(org:string,publicationId:string,limit:number,offset:number) {
+    await this.snapshots.publication(this.db,org,publicationId);
+    return this.db.bttyDispatchCommand.findMany({where:{organizationId:org,publicationId},orderBy:{createdAt:'desc'},take:limit,skip:offset,include:{attempts:{orderBy:{number:'asc'}}}});
+  }
+  async action(org:string,actor:string,id:string,input:unknown,action:'CANCEL'|'RESCHEDULE'|'RETRY') {
+    const data:any=parse(action==='CANCEL'?commandActionSchema:rescheduleSchema,input),requestHash=fingerprint({actor,id,action,...data});
+    return this.unique(()=>this.db.$transaction(async tx=>{
+      await this.snapshots.human(tx,org,actor);
+      const replay=await this.snapshots.receipt(tx,org,data.key,requestHash);if(replay)return replay.details;
+      const found=await tx.bttyDispatchCommand.findFirst({where:{id,organizationId:org}});if(!found)throw new NotFoundException();
+      await lockCase(tx,org,found.caseId);await this.snapshots.human(tx,org,actor,true);
+      const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id}});
+      if(c.version!==data.expectedVersion)throw conflict('BTTY_VERSION_CONFLICT');
+      if(['EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED'].includes(c.status))throw conflict(c.status==='UNKNOWN'?'BTTY_RECONCILIATION_REQUIRED':'BTTY_EXTERNAL_MAY_HAVE_STARTED');
+      const p=await this.snapshots.publication(tx,org,c.publicationId);
+      let update:any={version:{increment:1}};
+      if(action==='CANCEL')update={...update,status:'CANCELLED',errorCode:'USER_CANCELLED'};
+      else{
+        if(action==='RESCHEDULE' && c.status!=='READY' || action==='RETRY' && c.status!=='FAILED_SAFE')throw conflict('BTTY_COMMAND_STATE_CONFLICT');
+        await assertCaseEditable(tx,org,p.caseId);
+        await this.snapshots.gate(tx,org,p,c.approvalId,c.snapshotHash,true);
+        if(await tx.bttyDispatchCommand.count({where:{id:{not:c.id},organizationId:org,dedupKey:c.dedupKey,status:{in:occupied}}}))throw conflict('BTTY_DELIVERY_DUPLICATE');
+        const at=instant(data);if(at<=this.clock.now())throw conflict('BTTY_SCHEDULE_IN_PAST');
+        update={...update,status:'READY',scheduledAt:at,timeZone:data.timeZone,errorCode:null,claimToken:null,leaseUntil:null};
+      }
+      const result=await tx.bttyDispatchCommand.update({where:{id},data:update});
+      await this.snapshots.event(tx,org,actor,action,{command:result},p,{key:data.key,hash:requestHash});return result;
+    },{timeout:30000}));
+  }
+  async claim(id:string) {
+    const found=await this.db.bttyDispatchCommand.findUnique({where:{id}});if(!found)return null;
+    return this.db.$transaction(async tx=>{
+      await lockCase(tx,found.organizationId,found.caseId);
+      const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id}});
+      if(c.mode!=='FAKE' || c.status!=='READY' || c.scheduledAt>this.clock.now())return null;
+      const p=await this.snapshots.publication(tx,c.organizationId,c.publicationId);
+      if(await tx.bttyDispatchCommand.count({where:{caseId:c.caseId,organizationId:c.organizationId,status:'EXECUTING'}}))return null;
+      try{await this.snapshots.human(tx,c.organizationId,c.requestedById,true);await this.snapshots.gate(tx,c.organizationId,p,c.approvalId,c.snapshotHash,false);}
+      catch(e){await tx.bttyDispatchCommand.update({where:{id},data:{status:'BLOCKED',errorCode:this.errorCode(e),version:{increment:1}}});await this.snapshots.event(tx,c.organizationId,'system:worker','GATE_BLOCKED',{commandId:id,reason:this.errorCode(e)},p);return null;}
+      const token=randomUUID(),number=((await tx.bttyDispatchAttempt.aggregate({where:{commandId:id},_max:{number:true}}))._max.number||0)+1;
+      const attempt=await tx.bttyDispatchAttempt.create({data:{organizationId:c.organizationId,caseId:c.caseId,publicationId:c.publicationId,commandId:id,number,claimToken:token,mode:c.mode,
+        platformKey:c.platformKey,recipientKey:c.recipientKey,revisionId:c.revisionId,startedAt:this.clock.now(),resultSource:'FAKE_API'}});
+      await tx.bttyDispatchCommand.update({where:{id},data:{status:'EXECUTING',claimToken:token,leaseUntil:new Date(this.clock.now().getTime()+30000),version:{increment:1}}});
+      await this.snapshots.event(tx,c.organizationId,'system:worker','EXTERNAL_BOUNDARY',{commandId:id,attemptId:attempt.id,cancellationGuaranteed:false},p);
+      return {id,token,attemptId:attempt.id};
+    });
+  }
+  private errorCode(error:any) {const response=typeof error?.getResponse==='function'?error.getResponse():null;return typeof response?.code==='string'?response.code:'BTTY_FINAL_GATE_FAILED';}
+  private async finish(tx:Tx,c:any,attemptId:string,result:any) {
+    await tx.bttyDispatchAttempt.update({where:{id:attemptId},data:{status:result.outcome,completedAt:this.clock.now(),publishedAt:result.outcome==='SENT'?this.clock.now():null,
+      externalId:result.externalId||null,remoteUrl:result.remoteUrl||null,errorCode:result.errorCode||null,errorMessage:result.outcome==='UNKNOWN'?'Outcome unknown; reconcile before retry.':result.errorCode?'Delivery blocked or rejected; see errorCode.':null,retryStatus:result.retryStatus||'NONE'}});
+    await tx.bttyDispatchCommand.update({where:{id:c.id},data:{status:result.outcome,errorCode:result.errorCode||null,leaseUntil:null,version:{increment:1}}});
+    await this.snapshots.event(tx,c.organizationId,'system:worker','DISPATCH_'+result.outcome,{commandId:c.id,attemptId,errorCode:result.errorCode||null}, {id:c.publicationId,caseId:c.caseId});
+  }
+  async execute(claim:{id:string,token:string,attemptId:string}) {
+    let began=false;
+    const found=await this.db.bttyDispatchCommand.findUnique({where:{id:claim.id}});if(!found)return;
+    try{
+      await this.db.$transaction(async tx=>{
+        await lockCase(tx,found.organizationId,found.caseId);
+        const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:claim.id}});
+        if(c.status!=='EXECUTING' || c.claimToken!==claim.token)return;
+        if(!c.leaseUntil || c.leaseUntil<=this.clock.now())throw conflict('BTTY_LEASE_EXPIRED');
+        // Final check holds the case and authority locks through the bounded fake call.
+        await this.snapshots.human(tx,c.organizationId,c.requestedById,true);
+        const p=await this.snapshots.publication(tx,c.organizationId,c.publicationId),s=await this.snapshots.gate(tx,c.organizationId,p,c.approvalId,c.snapshotHash,true);
+        if(c.mode!=='FAKE' || s.snapshot.target?.mode!=='FAKE' || c.recipientKey!==s.snapshot.target.recipientKey || c.platformKey!==s.snapshot.platform)throw conflict('BTTY_FAKE_ONLY');
+        const a=await tx.bttyDispatchAttempt.findUniqueOrThrow({where:{id:claim.attemptId}});
+        if(a.commandId!==c.id || a.claimToken!==claim.token || a.status!=='STARTED')throw conflict('BTTY_ATTEMPT_CONFLICT');
+        if(c.leaseUntil<=this.clock.now())throw conflict('BTTY_LEASE_EXPIRED');
+        began=true;const result=await this.fake.send(c,a,s.snapshot.target);
+        await this.finish(tx,c,a.id,result);
+      },{timeout:30000});
+    }catch(error){
+      await this.db.$transaction(async tx=>{
+        await lockCase(tx,found.organizationId,found.caseId);const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:claim.id}});
+        if(c.status!=='EXECUTING' || c.claimToken!==claim.token)return;
+        await this.finish(tx,c,claim.attemptId,{outcome:began?'UNKNOWN':'BLOCKED',errorCode:began?'BTTY_UNKNOWN_EXTERNAL_RESULT':this.errorCode(error),retryStatus:began?'RECONCILE_REQUIRED':'NONE'});
+      });
+    }
+  }
+  async recoverExpired() {
+    const rows=await this.db.bttyDispatchCommand.findMany({where:{status:'EXECUTING',leaseUntil:{lte:this.clock.now()}},take:50});
+    for(const found of rows)await this.db.$transaction(async tx=>{
+      await lockCase(tx,found.organizationId,found.caseId);const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:found.id}});
+      if(c.status!=='EXECUTING' || !c.leaseUntil || c.leaseUntil>this.clock.now())return;
+      const a=await tx.bttyDispatchAttempt.findFirst({where:{commandId:c.id,claimToken:c.claimToken!,status:'STARTED'}});
+      if(!a)throw conflict('BTTY_ATTEMPT_CONFLICT');
+      await this.finish(tx,c,a.id,{outcome:'UNKNOWN',errorCode:'WORKER_LEASE_EXPIRED',retryStatus:'RECONCILE_REQUIRED'});
+    });
+  }
+  async pump() {
+    await this.recoverExpired();
+    const due=await this.db.bttyDispatchCommand.findMany({where:{mode:'FAKE',status:'READY',scheduledAt:{lte:this.clock.now()}},orderBy:[{scheduledAt:'asc'},{id:'asc'}],take:10});
+    for(const c of due){const claim=await this.claim(c.id);if(claim)await this.execute(claim);}
+  }
+}

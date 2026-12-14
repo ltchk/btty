@@ -1,6 +1,6 @@
 # API: подтверждённое и предлагаемое
 
-Актуально на 13.12.2026. **API Бэтти ниже — проект контракта, endpoints ещё не существуют.** Для реализации сначала изучить реальный пакет Make/Drive. Факты Postiz: P04–P08, P18–P20 и D03 в [SOURCES.md](SOURCES.md).
+Актуально на 13.12.2026. **Внешний import API ниже остаётся проектом. Реализованный session API этапа B описан в конце документа.** Для реализации сначала изучить реальный пакет Make/Drive. Факты Postiz: P04–P08, P18–P20 и D03 в [SOURCES.md](SOURCES.md).
 
 ## Штатный API Postiz
 
@@ -135,3 +135,17 @@ Authorization содержит ключ организации; текущий m
 ## Редакционное ядро — этап A, 14.12.2026
 
 План утверждён владельцем; текущая реализация ограничена безопасностью и БД. Актуальный отчёт — [STAGE_A.md](STAGE_A.md), согласованные следующие этапы — ../../BACKLOG.md. Объекты, независимые варианты без Integration, импорт и согласования пока не реализованы. На A сервер запрещает внешнюю отправку для всех организаций; API now/schedule возвращает BTTY_PUBLISHING_DISABLED. Реальные подключения, Make, WordPress и production не изменяются. Визуальная проверка исходного календаря/редактора/списка интеграций выполнена владельцем по сообщению в чате; проверка новых экранов не заявляется.
+
+## Реализованный session API B — 14.12.2026
+
+Base `/api/btty/v1`. GET /session возвращает role/csrfToken при штатной cookie-сессии. Новые API key/import-token scopes пока не реализованы. На каждом запросе проверяется актуальное членство workspace; USER read-only, ADMIN/SUPERADMIN write. Impersonation запрещена.
+
+POST/PATCH требуют Origin равный FRONTEND_URL origin и X-BTTY-CSRF из GET /session. Токен привязан к session cookie/user/workspace. POST /cases дополнительно требует Idempotency-Key (1–128 ASCII alnum/._:-). Повтор одного normalized payload возвращает тот же ID, другой payload с тем же key — 409. Текущий HTTP статус create/replay — 201.
+
+GET/POST /cases; GET/PATCH /cases/:id; GET /cases/:id/history; POST /cases/:id/restore; GET/PATCH /cases/:id/master; GET /cases/:id/master/history; POST /cases/:id/master/restore. List/history query: limit 1–100 (default30), offset 0–10000 (default0). Mutations strict DTO, неизвестные поля — 422, чужой ID — 404, stale version — 409.
+
+Create: title, workDate YYYY-MM-DD либо null, address/sourceDescription optional, sourceMaterials optional, master optional {title,body,format:html/text/markdown}. Пустая canonical article создаётся и без master payload. sourceMaterials: drive {kind:drive,url,label?,sourceId?} или существующий Media {kind:media,mediaId,label?}; URL только canonical Google Drive/Docs https, query удаляется, sourceId сверяется с URL, скачивания нет. Media проверяется по org/ready/deleted.
+
+PATCH card принимает expectedVersion плюс редактируемые поля карточки. PATCH master — expectedVersion/title/body/format. Restore — expectedVersion/revisionNumber, HTTP201 и новая revision. No-op обычного сохранения не добавляет revision. Счётчики card/master независимы. Body JSON до2MiB, body/sourceDescription до100000 chars, sourceMaterials до100 pointers. HTML очищается, plain text/Markdown хранятся как соответствующий формат, не исполняются сервером.
+
+Поля type/state/approval/publishAt/sync и произвольный organizationId не принимаются. Save-and-Sync, импорт и actual delivery пока не являются работающими endpoints. Никакая B mutation не создаёт Postiz Post/Integration. Детальный отчёт и примеры выполненных команд — STAGE_B.md.

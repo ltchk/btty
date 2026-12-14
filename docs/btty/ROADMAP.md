@@ -1,6 +1,6 @@
 # Дорожная карта
 
-14.12.2026. Этап A принят. Этап B разрешён с Master Article как Single Source of Truth. Предыдущий исследовательский порядок заменяется текущими A–F из [BACKLOG.md](../../BACKLOG.md).
+14.12.2026. Этап A принят. Этап B локально завершён с Master Article как Single Source of Truth; отчёт STAGE_B.md. Перед C требуется подтверждение владельца. Предыдущий исследовательский порядок заменяется текущими A–F из [BACKLOG.md](../../BACKLOG.md).
 
 B: сначала пересмотр архитектуры, затем четыре модели, additive migrations, карточки/master/history/source pointers и session-only API; изоляция, CSRF, optimistic locks, dedup/restore и регрессия A. Никаких ИИ-вызовов или новых UI на этом этапе.
 

@@ -1,6 +1,6 @@
 # Архитектура редакционного ядра: Master Article
 
-Решение владельца от 14.12.2026 заменяет прежнюю концепцию независимого ручного редактирования каждой площадки. Этап A принят; разрешён этап B. Postiz v2.26.4 остаётся основой, libraries/btty — собственная предметная область.
+Решение владельца от 14.12.2026 заменяет прежнюю концепцию независимого ручного редактирования каждой площадки. Этап A принят; этап B реализован и проверен локально. Перед C требуется подтверждение владельца. Postiz v2.26.4 остаётся основой, libraries/btty — собственная предметная область.
 
 ## Источник достоверного содержания
 
@@ -15,7 +15,7 @@
 - BttyPublication: case/workspace, kind MASTER/DERIVED, variantKey, version, editorialStatus, syncStatus, syncGeneration, lastCheckedMasterRevisionId. UNIQUE(case, variantKey); SQL CHECK резервирует master только за MASTER. Канальные подключения сейчас отсутствуют.
 - BttyRevision: title/body/format/contentHash, number, origin MANUAL/IMPORT/SYNC/RESTORE, disposition WORKING/INCOMING, sourceMasterRevisionId, restoredFromRevisionId, provenance/manualChanges JSON, actor, UTC. Самоссылки и FK включают workspace/объект или publication.
 
-Текущая revision выбирается по publication.version, поэтому отдельная mutable копия article body и дублирующий current snapshot не нужны. Счётчик версии карточки независим от счётчика статьи. Повтор идентичного сохранения не создаёт редакцию. Restore всегда добавляет новую редакцию, даже если содержимое совпало. Истории append-only на уровне API; PostgreSQL запрещает UPDATE/DELETE редакций trigger-ом, обычный администратор БД остаётся доверенным оператором.
+Текущая working revision выбирается по publication.version, поэтому отдельная mutable копия article body и дублирующий current snapshot не нужны. На B входящие редакции не создаются. Перед включением incoming на C все writers должны под одной блокировкой выделять номер через max(revision.number)+1, а publication.version переводить только на новую рабочую редакцию; incoming не меняет working head. Текущий B-writer использует +1 только при отсутствии incoming; включать импорт incoming до обновления этого алгоритма нельзя. Счётчик версии карточки независим от счётчика статьи. Повтор идентичного сохранения не создаёт редакцию. Restore всегда добавляет новую редакцию, даже если содержимое совпало. Истории append-only на уровне API; PostgreSQL запрещает UPDATE/DELETE редакций trigger-ом, обычный администратор БД остаётся доверенным оператором.
 
 SourceMaterials на B — указатели и метаданные, без скачивания Drive и без новой загрузки/immutable media storage. BttyAsset/AssetVersion/RevisionAsset добавляются на C при реализации файловых операций, существующий Media не копируется. Версии карточки сохраняют историю состава указателей. Не обещаем доступность уже удалённых внешних bytes по одному указателю.
 

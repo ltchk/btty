@@ -1,13 +1,15 @@
 # Текущее состояние Бэтти
 
-14.12.2026. **Этап A принят владельцем. Этап B с Master Article подготовлен, но не завершён: повторная сборка ожидает ресурсного решения.** Ветка `btty/editorial-core`, база Postiz v2.26.4.
+14.12.2026. **Этап B — Master Article реализован и проверен локально. Этап C не начат.** Ветка `btty/editorial-core`, база Postiz v2.26.4. Приложение оставлено на **http://127.0.0.1:14007**, образ `editorial-b`, семь сервисов healthy.
 
-Владелец утвердил новую концепцию: одна каноническая статья объекта — Single Source of Truth, производные площадок актуализируются будущим Content Sync Agent. AGENTS/PRODUCT/ARCHITECTURE/ROADMAP/BACKLOG/DECISIONS/EDITORIAL_CORE_PLAN обновлены. Архитектурный коммит: cafac20.
+Одна каноническая статья на объект без подключения WordPress; отдельные истории карточки/статьи, append-only restore, source pointers, session API, tenant/role/CSRF checks, optimistic version conflict и idempotent create. Master edit отмечает DERIVED как NEEDS_SYNC без перезаписи их текста; Agent/OpenAI не реализованы и токены не расходуются.
 
-Подготовлены четыре BTTY модели, история карточки и master, независимые версии, source pointers, session API, tenant/role/CSRF checks, optimistic locks/idempotency/restore. Миграция прошла на восстановленной копии и пустой БД, включая repeat deploy; 91 прежняя таблица не изменена. Свежий backup БД/медиа проверен восстановлением. Unit 15/15 проходят.
+Добавочная миграция B применена к рабочей БД: все 91 прежние табличные отпечатки совпали. Свежий pre-migration backup восстановлен. Post-test backup восстановлен с 95 таблицами/медиа и четырьмя custom triggers. После restart точные версии/хеши/истории Case/Master сохранены, исходный Postiz DRAFT/медиа также сохранены.
 
-**Рабочая БД остаётся на схеме A, новая миграция ещё не применена.** Полная сборка текущего B, compiled integration, HTTP/регрессия и финальная приёмка не завершены. Локальный контур временно остановлен для сборки; volumes и прежние образы сохранены. Повторный запуск требует минимум 60 GiB из AGENTS, сейчас около 59,83 GiB. Порог не понижен, данные/кэши не удалялись. Запрошено разовое разрешение владельца на продолжение под прежним ресурсным контролем.
+Проверки: unit 16/16; compiled PostgreSQL 8/8; B HTTP 35/35; compiled safety 15/15 (35 провайдеров/235 методов); HTTP safety 12/12; regression 11/11 и повтор после restart 11/11. Полная сборка frontend/backend/orchestrator exit 0. Publishing canary после restart — 403. Runtime source hashes API/domain/schema/policy совпали с checkout.
 
-Серверный запрет A в коде не менялся. Реальные соцсети/публикации, Make/WordPress/DNS/production не затронуты. Сам Agent/OpenAI/расход токенов, UI и derivative CRUD не реализуются на B.
+A deny-all, Temporal workflows и lockfile не менялись. Реальные соцсети/Make/WordPress/DNS/production не затронуты. Новые экраны относятся к E; B — модель и API. Полная визуальная/mobile/load/real-provider приёмка не заявляется.
 
-Промежуточный отчёт: [STAGE_B.md](docs/btty/STAGE_B.md). Принятый A: [STAGE_A.md](docs/btty/STAGE_A.md). Следующий шаг после решения ресурса: build → integration на копии → live migration → HTTP/regression/restart verification → окончательный отчёт и остановка до нового подтверждения. До production: clean dependency install после восстановления Docker Hub и off-Mac backup/restore. Merge в btty/main запрещён.
+Разовое разрешение ресурса исполнено с аварийным floor 40 GiB; постоянные 60 GiB в AGENTS не изменены. Docker 4 CPU/6 GiB. Финальный замер 61.01 GiB свободно и 2.06 GiB контейнерной RAM, pressure normal. Образы/данные/volumes других проектов и пользовательские файлы не удалялись.
+
+Отчёт: [STAGE_B.md](docs/btty/STAGE_B.md). Дальнейшие задачи: [BACKLOG.md](BACKLOG.md). До production — clean install после восстановления Docker Hub и off-Mac backup/restore. **Остановиться и ждать подтверждения C. Merge в btty/main запрещён.**

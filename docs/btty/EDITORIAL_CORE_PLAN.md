@@ -58,3 +58,7 @@ A принят без изменения guards. B: docs/AGENTS → snapshot/bac
 C: производные варианты, Postiz links и immutable media, import compatibility, incoming conflicts. D: агент синхронизации как обязательная часть ядра, prompt rules версии, outbox/CAS/dedup/no-change/manual merge; approval/dispatch с freshness gate, fake provider. E: master-centric UI в существующем Postiz. F: полный локальный цикл и ресурсная/restore приёмка. Для C и далее требуется следующее подтверждение владельца.
 
 Зависимости не добавляются: Nest/Prisma/zod/crypto/sanitizePostContent уже есть. Схема расширяется в существующем schema.prisma, отдельного Prisma client/второй CMS нет. Upstream patches B: Prisma reverse relation на Organization, backend api.module/main JSON+CSRF header, local source Dockerfile Prisma generate. Никаких изменений существующих workflow/provider guard A. Риски: stale task overwrite (CAS), неизвестный факт ИИ (source validation/manual review), потеря ручных правок (incoming/three-way), перепутанные org (FK+API negatives), случайная доставка (A blanket deny), ресурсный предел/clean install/offsite backup (операционные blockers).
+
+## Исполнение B завершено
+
+14.12.2026: full build и tests пройдены, reviewed migration на working DB применена, pre/post backups восстановлены, сервисы оставлены healthy. Факты/ограничения/команды — STAGE_B.md. Внешняя отправка по-прежнему полностью запрещена. C и далее этим результатом не разрешены.

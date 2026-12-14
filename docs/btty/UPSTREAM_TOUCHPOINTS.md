@@ -16,3 +16,13 @@
 | tsconfig.base.json | Alias @btty/* | Полная сборка |
 
 Существующий schema.prisma, State enum и все frozen Temporal workflow не изменены. Добавлена SQL baseline migration. Изолированные новые policy/test файлы — libraries/btty. Прочие изменения infra/local и compose.local принадлежат локальной инфраструктуре Бэтти. После каждого upstream merge проверять новые provider mutation methods, динамические tools и write paths; отсутствие текстовых конфликтов не доказывает безопасность.
+
+## Добавления B
+
+| Путь | Причина | Проверка |
+| --- | --- | --- |
+| libraries/nestjs-libraries/src/database/prisma/schema.prisma | Четыре BTTY модели и enums, reverse relation Organization; оригинальные поля/State не меняются | validate/full build, rehearsal/restore/live drift |
+| apps/backend/src/api/api.module.ts | Регистрация BttyCasesController в authenticatedController и BTTY service/session guard | HTTP35 |
+| apps/backend/src/main.ts | Разрешённые CSRF/idempotency headers и JSON body limit для /btty | HTTP CSRF/Origin/strict DTO |
+
+Новые BTTY файлы изолированы в libraries/btty/src/cases и apps/backend/src/btty. Исходные Temporal workflows, provider guards A, существующий редактор/календарь/медиатека и lockfile на B не менялись. infra/local содержит операторские backup/migration/tests/resource wrappers; default minimum60 сохранён, stage flag40 используется только по разовому разрешению.

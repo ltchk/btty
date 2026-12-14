@@ -98,3 +98,11 @@ Remote provider tools/dashboard helpers на A временно закрыты �
 ## ADR-017 — Master Article SSOT (принято владельцем 14.12.2026)
 
 Заменяет прежнюю независимую ручную редактуру площадок. BttyPublication.kind MASTER/DERIVED и единый BttyRevision, без дублирующих MasterArticle моделей. Content Sync Agent обязателен в целевом ядре, реализации на B нет. Конкретный master revision и provenance/manual edits задают происхождение derivatives. Freshness отдельно от approval/delivery; stale results CAS/dedup, no-change verification, three-way conflicts и published immutability обязательны. Подробности и границы B — ARCHITECTURE.md. A принят и не ослабляется.
+
+## Операционное разрешение этапа B — 14.12.2026
+
+Владелец прямо разрешил завершение B при исходных 59,83 GiB. Постоянный инженерный минимум AGENTS (60 GiB) не меняется. Только для текущих операций передан явный флаг --stage-b-resource-exception: аварийная остановка при <=40 GiB или устойчивом critical pressure, Docker 4 CPU/6 GiB. Удаления данных/volumes/чужих images запрещены. Это не разрешение C или production.
+
+## ADR-018 — реализация и приёмка B (14.12.2026)
+
+Master остаётся BttyPublication(MASTER)/BttyRevision, без дублирующих Article моделей. Реализованы четыре модели/session API/append-only history/tenant isolation и freshness invalidation. Reviewed additive migration прошла копию/пустую БД и working DB с сохранением прежних данных; post-test restore 95 таблиц подтверждён. Итоги tests — STAGE_B. B завершён локально, перед C ждать владельца. Нумерацию incoming вводить на C только с отдельным max allocator/working-head CAS, описанным в ARCHITECTURE.

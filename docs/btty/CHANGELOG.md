@@ -76,3 +76,7 @@
 ## 2026-12-14 — редакционное ядро, этап A
 
 План утверждён с уточнениями владельца. Выполнены backup/restore 91 таблицы и одного файла; baseline/migrations без изменения прежних данных, startup history/drift gate, запрет внешней отправки по общим API/worker/provider paths. Unit 11, compiled 15, HTTP 12 и regression 11 проверок прошли; полная source rebuild успешна. Temporal workflow/schema.prisma/lockfile сохранены. Docker Hub timeout обойдён локальным derived build из прежнего verified image, без изменения зависимостей. Проблемы и ограничения описаны в STAGE_A; реальные сети/Make/WordPress/DNS/production не тронуты. После A — остановка до подтверждения B.
+
+## 2026-12-14 — этап B / каноническая статья
+
+По решению владельца пересмотрена концепция Master Article SSOT. Добавлены Case/CaseRevision/Publication/Revision, session API, immutable history, restore, tenant/role/CSRF/version/idempotency checks. Master edit инвалидирует freshness derivatives без перезаписи. Свежий backup/restore 91 таблицы перед migration, 95 таблиц после tests и четыре triggers после restore проверены. Full build + unit16/DB8/HTTP35/safety15+12/regression11 и повторный restart пройдены. Ресурсное исключение одноразовое, floor40, Docker4/6, permanent60 сохранён. Итоги и ограничения — STAGE_B. C/Agent/OpenAI/Make/реальные сети не начаты.

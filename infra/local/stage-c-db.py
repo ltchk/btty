@@ -45,9 +45,14 @@ if args.action=='rehearse':
 elif args.action=='apply':
     assert m.get('stageCRehearsal',{}).get('sha256')==db.sha(migration)
     assert m.get('restore',{}).get('schemaMatches')
+    original_backup_dir=db.backup_dir
+    db.backup_dir=db.ROOT/'.local/backups/stage-c-before-live-20261214'
+    fresh=db.load()
+    assert fresh.get('restore',{}).get('schemaMatches'), 'Fresh verified backup required'
+    db.backup_dir=original_backup_dir
     db.freeze()
     before=db.snapshot('btty')
-    assert before==m['snapshot'], 'Data changed since verified backup; create a fresh backup'
+    assert before==fresh['snapshot'], 'Data changed since verified backup; create a fresh backup'
     old='/btty-source/.local/reports/stage-c/schema-before.prisma'
     db.prisma(['migrate','diff','--from-schema-datasource',old,'--to-schema-datamodel',old,'--exit-code'])
     db.prisma(['migrate','deploy','--schema','/btty-source/'+db.SCHEMA])

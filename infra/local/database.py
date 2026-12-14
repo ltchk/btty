@@ -30,6 +30,8 @@ REPORT.mkdir(parents=True, exist_ok=True)
 
 
 def run(command, data=None, output=None):
+    if command[:2] == ['docker', 'run']:
+        command = command[:2] + ['--pull=never'] + command[2:]
     result = subprocess.run(command, input=data, stdout=output or subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=300)
     if result.returncode:
@@ -117,7 +119,7 @@ def freeze():
 
 
 def thaw():
-    run(COMPOSE + ['up', '-d', '--wait', '--wait-timeout', '300', 'app', 'gateway'])
+    run(COMPOSE + ['up', '-d', '--pull', 'never', '--wait', '--wait-timeout', '300', 'app', 'gateway'])
 
 
 def backup():

@@ -78,7 +78,14 @@ const {PrismaClient}=require('@prisma/client'),fs=require('fs'),crypto=require('
     check('import_replay',call('/imports','POST',payload)[1]['id']==receipt['id'])
     check('import_payload_conflict',call('/imports','POST',{**payload,'case':{'title':'Different'}})[0]==409)
     check('no_send_endpoint',call(p+'/send','POST',{})[0]==404)
-    check('postiz_link_absent_without_connection',call(p+'/postiz-link')[1] is None)
+    code,missing_link=call(p+'/postiz-link')
+    check('postiz_link_absent_without_connection',code==200 and missing_link in [None,b''])
+    check('publication_list',any(x['id']==pid for x in call(base)[1]))
+    check('asset_list_and_history',any(x['id']==a['id'] and len(x['versions'])==1 for x in call(f'/cases/{cid}/assets')[1]))
+    audit=call(p+'/sync-jobs')[1]
+    check('compact_sync_audit',len(audit)==3 and all('context' not in x for x in audit))
+    check('missing_native_post_link_rejected',call(p+'/postiz-link','POST',{'expectedVersion':6,'postId':'absent-synthetic'})[0]==422)
+    check('foreign_post_link_rejected',call(p+'/postiz-link','POST',{'expectedVersion':6,'postId':'absent-synthetic'},actor='foreign')[0]==404)
     # Persist only noncredential identity/hash for restart checks.
     current=call(p)[1]
     (report/'persistence-proof.json').write_text(json.dumps({'caseId':cid,'publicationId':pid,'version':current['version'],'hash':current['revision']['contentHash'],'assetVersionId':version,'sha256':a['revision']['sha256']}))

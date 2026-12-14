@@ -153,6 +153,7 @@ test('Stage C derivative, sync, import and immutable media acceptance',async t=>
    for(const file of ['https://evil.invalid/x.png','/etc/passwd','../etc/passwd','/uploads/../../etc/passwd']){
      const m=await db.media.create({data:{organizationId:org.id,name:'unsafe',path:file}});
      await assert.rejects(assets.register(org.id,actor,c.id,{externalId:randomUUID(),mediaId:m.id,expectedVersion:0}),rejects(422));
+     assert.ok((await new MediaRepository({model:db}).deleteMedia(org.id,m.id)).deletedAt); // unused native Media retains normal deletion behavior
    }
  });
  await t.test('editorial planning date is versioned/restorable metadata and never a dispatch',async()=>{

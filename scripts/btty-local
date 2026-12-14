@@ -23,7 +23,7 @@ case "$BTTY_ACTION" in
     docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml -f .local/build-network.compose.json config --quiet
     docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml -f .local/build-network.compose.json build app
     ;;
-  up) btty_compose up -d --wait --wait-timeout 300 ;;
+  up) btty_compose up -d --pull never --wait --wait-timeout 300 ;;
   logs) btty_compose logs --tail 100 ;;
   stop|down|restart|exec) btty_compose "$BTTY_ACTION" "$@" ;;
   *) echo 'Usage: scripts/btty-local {init|config|pull|build|up|status|logs|stop|down|restart|exec ...}' >&2; exit 2 ;;

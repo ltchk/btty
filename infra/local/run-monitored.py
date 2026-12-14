@@ -3,18 +3,28 @@
 from pathlib import Path
 import argparse, json, os, re, shutil, signal, subprocess, time
 parser = argparse.ArgumentParser()
-parser.add_argument('action', choices=['pull', 'build', 'up', 'stage-b-apply', 'stage-c-apply'])
+parser.add_argument('action', choices=['pull', 'build', 'up', 'stage-b-apply', 'stage-c-apply', 'check'])
 parser.add_argument('--stage-b-resource-exception', action='store_true', help='Explicit one-stage owner authorization; stop at 40 GiB. Defaults remain unchanged.')
+parser.add_argument('--stage-c-resource-exception', action='store_true', help='Owner authorized one-time C completion: start/stop floor 55 GiB; defaults unchanged.')
+parser.add_argument('--phase-name', default=None)
+parser.add_argument('--command', nargs=argparse.REMAINDER)
 parser.add_argument('--report-stage', choices=['stage-c'])
 args = parser.parse_args()
 if args.stage_b_resource_exception and (args.report_stage == 'stage-c' or args.action == 'stage-c-apply'):
     raise SystemExit('The one-time B resource exception is not authorized for C')
+if args.stage_c_resource_exception and (args.stage_b_resource_exception or args.report_stage != 'stage-c' or args.action in ['pull','build']):
+    raise SystemExit('C exception is limited to final tests/migration/start, report-stage C')
+if args.action == 'check' and not args.command:
+    raise SystemExit('check requires --command')
+phase = args.phase_name or args.action
+if not re.fullmatch(r'[a-z0-9-]+', phase):
+    raise SystemExit('Invalid phase name')
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
 reports = root / (('.local/reports/' + args.report_stage) if args.report_stage else '.local/reports/stage-b' if args.stage_b_resource_exception else '.local/reports/first-local-run')
 reports.mkdir(parents=True, exist_ok=True)
-start_floor = 40 if args.stage_b_resource_exception else 60
-stop_floor = 40 if args.stage_b_resource_exception else 25
+start_floor = 55 if args.stage_c_resource_exception else 40 if args.stage_b_resource_exception else 60
+stop_floor = 55 if args.stage_c_resource_exception else 40 if args.stage_b_resource_exception else 25
 if shutil.disk_usage(root).free <= start_floor * 2**30:
     raise SystemExit(f'Insufficient free disk before phase ({start_floor} GiB floor); stopped')
 if args.action == 'build':
@@ -41,11 +51,11 @@ def sample():
     return row
 
 start = sample()
-with (reports / (args.action + '.log')).open('w') as log, (reports / (args.action + '-resources.jsonl')).open('w') as metrics:
-    command = ['python3', 'infra/local/stage-c-db.py', 'apply'] if args.action == 'stage-c-apply' else ['python3', 'infra/local/stage-b-db.py', 'apply'] if args.action == 'stage-b-apply' else [str(root/'scripts/btty-local'), args.action]
+with (reports / (phase + '.log')).open('w') as log, (reports / (phase + '-resources.jsonl')).open('w') as metrics:
+    command = args.command if args.action == 'check' else ['python3', 'infra/local/stage-c-db.py', 'apply'] if args.action == 'stage-c-apply' else ['python3', 'infra/local/stage-b-db.py', 'apply'] if args.action == 'stage-b-apply' else [str(root/'scripts/btty-local'), args.action]
     process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     critical = 0
-    print(json.dumps({'phase': args.action, 'pid': process.pid, 'log': str(reports/(args.action+'.log')), 'start_free_gib': round(start['free_bytes']/2**30, 2), 'emergency_floor_gib': stop_floor}), flush=True)
+    print(json.dumps({'phase': args.action, 'pid': process.pid, 'log': str(reports/(phase+'.log')), 'start_free_gib': round(start['free_bytes']/2**30, 2), 'emergency_floor_gib': stop_floor}), flush=True)
     while True:
         row = sample()
         metrics.write(json.dumps(row) + '\n'); metrics.flush()
@@ -56,15 +66,18 @@ with (reports / (args.action + '.log')).open('w') as log, (reports / (args.actio
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
-            if args.action in ['up', 'stage-b-apply', 'stage-c-apply']:
+            if args.stage_c_resource_exception or args.action in ['up', 'stage-b-apply', 'stage-c-apply']:
                 subprocess.run([str(root/'scripts/btty-local'), 'stop'], timeout=60)
+            if args.stage_c_resource_exception:
+                oneoffs = subprocess.check_output(['docker','ps','-q','--filter','label=com.docker.compose.project=btty-dev','--filter','label=com.docker.compose.oneoff=True'], text=True).split()
+                if oneoffs: subprocess.run(['docker','stop']+oneoffs,timeout=60)
             raise SystemExit('Host resource guard stopped local setup; inspect private metrics')
         if process.poll() is not None:
             break
         time.sleep(10)
     result = {'phase': args.action, 'exit': process.returncode, 'start': start, 'end': sample()}
-    (reports/(args.action+'-result.json')).write_text(json.dumps(result, indent=2)+'\n')
+    (reports/(phase+'-result.json')).write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps({'phase': args.action, 'exit': process.returncode, 'free_gib': round(result['end']['free_bytes']/2**30,2)}), flush=True)
     if process.returncode:
-        print((reports/(args.action+'.log')).read_text(errors='replace')[-6000:], flush=True)
+        print((reports/(phase+'.log')).read_text(errors='replace')[-6000:], flush=True)
     raise SystemExit(process.returncode)

@@ -149,3 +149,33 @@ Create: title, workDate YYYY-MM-DD либо null, address/sourceDescription opti
 PATCH card принимает expectedVersion плюс редактируемые поля карточки. PATCH master — expectedVersion/title/body/format. Restore — expectedVersion/revisionNumber, HTTP201 и новая revision. No-op обычного сохранения не добавляет revision. Счётчики card/master независимы. Body JSON до2MiB, body/sourceDescription до100000 chars, sourceMaterials до100 pointers. HTML очищается, plain text/Markdown хранятся как соответствующий формат, не исполняются сервером.
 
 Поля type/state/approval/publishAt/sync и произвольный organizationId не принимаются. Save-and-Sync, импорт и actual delivery пока не являются работающими endpoints. Никакая B mutation не создаёт Postiz Post/Integration. Детальный отчёт и примеры выполненных команд — STAGE_B.md.
+
+## Stage C — session API производных материалов
+
+Тот же prefix `/api/btty/v1`, session membership/role/Origin/CSRF. Свой organizationId/approval/send в DTO запрещён. POST возвращает 201, PATCH 200, stale/idempotency conflict 409, чужой ресурс 404, invalid references/content 422. API key для импорта пока не выдаётся.
+
+| Метод/путь | Назначение |
+| --- | --- |
+| GET /platforms | Редакционный каталог; не утверждение поддержки внешнего API |
+| GET, POST /cases/:caseId/publications | Список/создание производной, variantKey — idempotent identity |
+| GET, PATCH /cases/:caseId/publications/:id | Working head/fullContent/freshness; edit expectedVersion |
+| GET …/:id/history | Все working/incoming редакции, limit/offset |
+| POST …/:id/restore | expectedVersion + revisionNumber; создаёт новую working revision |
+| POST, GET …/:id/sync-jobs | Старт (expectedVersion)/аудит проверок; без агента |
+| GET …/:id/sync-jobs/:jobId | Полный durable context отдельной задачи; список возвращает компактный audit |
+| POST …/:id/sync-jobs/:jobId/result | changed + content, либо no_change/conflict/error; explanation обязательно |
+| POST, GET …/:id/postiz-link | Явная связь с native root DRAFT / divergence; POST expectedVersion + postId |
+| GET, POST /cases/:caseId/assets | Объектная медиатека / snapshot из Postiz Media |
+| POST /cases/:caseId/assets/:id/archive | expectedVersion; без удаления истории/bytes |
+| GET /cases/:caseId/asset-versions/:id/download | Приватные bytes с проверкой SHA256, attachment/no-store |
+| POST /imports | Атомарный synthetic/import-compatible пакет без подключения Make |
+
+Пример создания: `{variantKey:"tg-post-1",platformKey:"telegram",formatKey:"post",sourceMasterRevisionId:"…",content:{title:"…",body:"…",format:"text",summary:"…",hashtags:["деревья"],links:["https://example.invalid"],settings:{mode:"compact"},media:[{assetVersionId:"…",cover:true}]},plannedAt:null}`. Все поля content имеют defaults; PATCH передаёт **полный** content и expectedVersion, не частичный patch отдельных массивов. Максимумы: body100000, title500, summary10000, media100, один cover; HTML body очищается Postiz sanitizer. Settings scalar JSON, максимум50 ключей, никогда не выполняются/не пересылаются провайдерам.
+
+Asset POST: `{mediaId:"…",sourceSystem:"manual",externalId:"photo-1",expectedVersion:0,sourceVersion:"v1"}`. Новый logical asset expectedVersion=0, новая версия — текущий номер. Повтор того же hash/sourceVersion возвращает тот же ID. Storage только локальный Postiz upload; remote URLs не скачиваются.
+
+Import: `{sourceSystem:"make",externalCaseId:"case-1",sourceVersion:"v1",case:{title:"…",master:{title:"…",body:"…",format:"html"},sourceMaterials:[{kind:"drive",url:"https://docs.google.com/document/d/ID/edit"}]},publications:[{externalId:"tg-1",variantKey:"post-1",platformKey:"telegram",formatKey:"post",content:{body:"…",media:[]}}]}`. Стабильная идентичность derivative — sourceSystem/externalId; variantKey источника сохраняется в provenance, новые formats одного platform получают другие externalId. Existing case и working text не перезаписываются, новый пакет оставляет incoming предложения. Media уже должны принадлежать этому case/org. Пустой publications допустим. SourceVersion — opaque token; один token с иным payload даёт409.
+
+Sync result от устаревшего context возвращает201 с status=STALE и не меняет publication. Повтор одного результата возвращает тот же terminal job; другой результат того же job даёт409. Нет API approval/publish, очереди автоматически не запускаются. Подробные переходы/ограничения — STAGE_C.md.
+
+Начальный импорт с медиа можно провести в три шага: envelope case/master без publications → регистрация Media snapshots созданного case → новая sourceVersion с derivatives/assetVersionId. Идентичный master не получает лишнюю incoming текстовую редакцию, receipt сохраняется. Любые импортированные derivatives требуют review; один пакет не доказывает актуальность сгенерированного текста.

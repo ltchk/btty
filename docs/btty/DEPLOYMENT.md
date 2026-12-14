@@ -104,3 +104,7 @@ Reverse proxy Caddy либо Nginx перед приложением; выбра
 Этап B локально завершён: Case/Master Article/history/source pointers и session API реализованы. Отчёт — [STAGE_B.md](STAGE_B.md), текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md). Новые frontend экраны — будущий E, derivatives/import/media — C, обязательный Content Sync Agent и разрешённая отправка — D. Guard A сохраняет полный запрет внешней отправки. Сам Agent/OpenAI/реальные каналы/Make/WordPress/DNS/production не подключались. Перед C ждать подтверждения владельца.
 
 Чистая установка зависимостей после восстановления Docker Hub и off-Mac backup/restore обязательны до промышленной эксплуатации; текущие derived source builds и локальные backups этого не доказывают. Разовый ресурсный флаг B имеет floor40; постоянный minimum60 в AGENTS не изменён.
+
+## C local overlay
+
+`compose.local.yaml` использует `btty/postiz-local:editorial-c` и отдельный `btty-dev_btty-assets:/btty-assets` для immutable snapshots. Не раздавать эту директорию статическим сервером. `database.py` включает uploads и существующий private volume в manifest/backup/restore. C migration rehearsal/live application — `infra/local/stage-c-db.py`; SQLsha/verified restore/old-column comparison обязательны. Сборку выполнять с остановленным всем BTTY контуром через run-monitored.py, сохраняя Docker4 CPU/6 GiB и minimum60 GiB. B exception не применяется. Операторские private reports находятся в .local, не в образе/коммите.

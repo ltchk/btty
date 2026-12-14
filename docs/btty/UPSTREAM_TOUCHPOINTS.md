@@ -26,3 +26,13 @@
 | apps/backend/src/main.ts | Разрешённые CSRF/idempotency headers и JSON body limit для /btty | HTTP CSRF/Origin/strict DTO |
 
 Новые BTTY файлы изолированы в libraries/btty/src/cases и apps/backend/src/btty. Исходные Temporal workflows, provider guards A, существующий редактор/календарь/медиатека и lockfile на B не менялись. infra/local содержит операторские backup/migration/tests/resource wrappers; default minimum60 сохранён, stage flag40 используется только по разовому разрешению.
+
+## Добавления C
+
+| Путь | Причина | Проверка |
+| --- | --- | --- |
+| schema.prisma | Расширения Publication/Revision, шесть BTTY таблиц, tenant compound keys и reverse relations Media/Post | SQL rehearsal restored/empty/live diff, FK/immutability tests |
+| media/media.repository.ts | Нельзя удалять Postiz Media, использованный immutable BTTY snapshot; 409 + DB race guard | Real repository + direct DB soft/hard deletion negatives |
+| apps/backend/src/api/api.module.ts | Authenticated BttyEditorialController, Editorial/Assets services | Actual session HTTP/CSRF/tenant tests |
+
+Остальные C файлы находятся в libraries/btty/src/editorial, apps/backend/src/btty и infra/local. Temporal workflow/activity/policy/provider wrappers A, Postiz State, frontend/editor/calendar и lockfile на C не меняются. Media/Post compound keys не изменяют прежние PK. Source-level integration ограничена registration/media deletion/schema; upstream merge обязан повторить provider mutation audit, native drafts/media regression и миграционный drift. BTTY sync jobs не используют/не модифицируют Temporal history. Локальный compose добавляет явный private-media volume, backup/restore умеет оба volumes.

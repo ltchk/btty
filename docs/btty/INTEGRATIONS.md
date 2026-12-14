@@ -132,3 +132,7 @@ RSS рассматривать только как отдельную гипот
 Этап B локально завершён: Case/Master Article/history/source pointers и session API реализованы. Отчёт — [STAGE_B.md](STAGE_B.md), текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md). Новые frontend экраны — будущий E, derivatives/import/media — C, обязательный Content Sync Agent и разрешённая отправка — D. Guard A сохраняет полный запрет внешней отправки. Сам Agent/OpenAI/реальные каналы/Make/WordPress/DNS/production не подключались. Перед C ждать подтверждения владельца.
 
 Чистая установка зависимостей после восстановления Docker Hub и off-Mac backup/restore обязательны до промышленной эксплуатации; текущие derived source builds и локальные backups этого не доказывают. Разовый ресурсный флаг B имеет floor40; постоянный minimum60 в AGENTS не изменён.
+
+## C editorial catalog (14.12.2026)
+
+В C telegram/vk/ok/dzen/max/instagram/tiktok — **ключи редактируемых производных**, а не подтверждённые каналы отправки. Любой вариант создаётся без Integration. Для поддержанного native Postiz provider есть explicit root-DRAFT link с divergence detection; он не изменяет Post/не запускает очередь. WordPress остаётся intended target Master Article, без подключения. Make/Drive/ИИ не подключаются; JSON import и ContentSyncProvider проверяются только синтетическими данными. Индивидуальные редакционные rules snapshots пока серверные defaults, продуктовый редактор промптов/реальные platform limits предстоят.

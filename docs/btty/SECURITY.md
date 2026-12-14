@@ -79,3 +79,9 @@
 Чистая установка зависимостей после восстановления Docker Hub и off-Mac backup/restore обязательны до промышленной эксплуатации; текущие derived source builds и локальные backups этого не доказывают. Разовый ресурсный флаг B имеет floor40; постоянный minimum60 в AGENTS не изменён.
 
 Проверки B: session/CSRF/Origin/role/tenant, optimistic version conflicts, duplicate requests, immutable history, foreign-source rejection; source HTML sanitizer проверен compiled integration без mock. Runtime API35, compiled safety15 и HTTP safety12 пройдены, после restart publishing canary возвращает403. Это наблюдаемые negative/positive tests, не полный penetration audit. Post-test restore95 и четыре custom triggers подтверждены.
+
+## Stage C
+
+Все derivative/import/sync/media endpoints используют session guard B, fresh membership и CSRF. Non-ASCII/неверный CSRF отклоняется до timingSafeEqual. Sync provider contract имеет только propose; сервер проверяет target/head/generation/rules. No-change — auditable freshness attestation, не одобрение и не отправка. Интеллектуальная истинность предложения не доказуема валидатором; guard A по-прежнему запрещает любую внешнюю публикацию. Проверки проводятся с fake и синтетическими каналами без рабочих credentials. Реальные интеграции не создаются.
+
+Immutable assets лежат вне public uploads; download только своей организации/карточки с checksum check. Новые snapshots local-only, MIME по bytes, bounded streaming; external URL fetch отсутствует. Исторические snapshots и used Media не удаляются API, PostgreSQL дополнительно запрещает mutation/delete ссылок. Случайные orphan snapshots сохраняются до отдельной политики GC. Новое private-media.tar обязательно входит в backup и restore rehearsal, доступ к ключам отдельно.

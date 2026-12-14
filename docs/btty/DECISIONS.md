@@ -106,3 +106,8 @@ Remote provider tools/dashboard helpers на A временно закрыты �
 ## ADR-018 — реализация и приёмка B (14.12.2026)
 
 Master остаётся BttyPublication(MASTER)/BttyRevision, без дублирующих Article моделей. Реализованы четыре модели/session API/append-only history/tenant isolation и freshness invalidation. Reviewed additive migration прошла копию/пустую БД и working DB с сохранением прежних данных; post-test restore 95 таблиц подтверждён. Итоги tests — STAGE_B. B завершён локально, перед C ждать владельца. Нумерацию incoming вводить на C только с отдельным max allocator/working-head CAS, описанным в ARCHITECTURE.
+
+
+## ADR-021 — C: производные редакции, snapshots медиа и безопасный sync protocol
+
+14.12.2026, принято в реализации разрешённого C. MASTER — SSOT; platform/format — extensible keys, не per-platform таблицы. Rich content и immutable asset references входят в revision hash. Head отделён от глобального номера редакции, allocator max+1 под case lock. SyncJob сохраняет вход/правила/результат, dedup и CAS по master/head/generation/rules; no-change — audit без text revision; manual changes — incoming/conflict. История не уничтожается. Импорт session-only с sourceVersion receipts, новые source snapshots не перезаписывают working. Media берём из Postiz, snapshot bytes приватный content-addressed org storage; deletion заблокирован, backups охватывают оба volumes. Postiz link только explicit native root DRAFT, с divergence hash, без materialization/queue. Альтернативы отдельным master/per-social таблицам и слепому overwrite отклонены. Ограничения: agent/outbox/retry/UI/approval/dispatch ещё не реализованы; local storage only, orphan blobs не чистятся автоматически. Upstream patches перечисляются в UPSTREAM_TOUCHPOINTS.md.

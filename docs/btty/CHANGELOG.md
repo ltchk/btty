@@ -80,3 +80,8 @@
 ## 2026-12-14 — этап B / каноническая статья
 
 По решению владельца пересмотрена концепция Master Article SSOT. Добавлены Case/CaseRevision/Publication/Revision, session API, immutable history, restore, tenant/role/CSRF/version/idempotency checks. Master edit инвалидирует freshness derivatives без перезаписи. Свежий backup/restore 91 таблицы перед migration, 95 таблиц после tests и четыре triggers после restore проверены. Full build + unit16/DB8/HTTP35/safety15+12/regression11 и повторный restart пройдены. Ресурсное исключение одноразовое, floor40, Docker4/6, permanent60 сохранён. Итоги и ограничения — STAGE_B. C/Agent/OpenAI/Make/реальные сети не начаты.
+
+
+## 2026-12-14 — C: код и сборка, runtime pending
+
+Добавлены DERIVED rich drafts, history/provenance/restore, immutable media snapshots, durable sync/CAS/dedup/no-change/manual conflict contracts, import receipts и explicit Postiz draft links. Новых dependencies/Temporal изменений нет. Full frontend/backend/orchestrator build exit0, unit27/27, prebuild PG/filesystem26/26, SQL rehearsal restored/empty/repeat deploy passed. Рабочая БД пока не изменена: post-build59,87 GiB ниже постоянного minimum60; требуется отдельное решение ресурса перед remaining acceptance/start. Подробности и pending checks — STAGE_C.md. Guard A сохранён, реальные подключения/UI/D не начаты.

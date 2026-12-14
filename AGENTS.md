@@ -120,3 +120,8 @@ Postiz v2.26.4 работает на 127.0.0.1:14007. Семь сервисов 
 ## Handoff — этап B завершён, 14.12.2026
 
 Master Article и session API реализованы, SQL migration применена, полная сборка и приёмочные tests пройдены. Актуальные результаты — PROJECT_STATUS и docs/btty/STAGE_B.md. Все семь сервисов оставлены healthy на loopback 14007. Постоянный инженерный минимум 60 GiB выше не изменён; разовое завершение B с аварийным floor 40 GiB разрешено владельцем и не является разрешением на C. Guard A/реальные каналы/Make/WordPress/DNS/production неизменны. Ждать подтверждения C. Перед first incoming writer выполнить revision-number allocator из ARCHITECTURE/BACKLOG; Agent/OpenAI пока не реализованы.
+
+
+## Разрешение 14.12.2026 — этап C
+
+Владелец принял B и разрешил только C: DERIVED для семи площадок и расширяемых форматов, rich revisions/provenance/restore, immutable common media, безопасные Postiz draft links, подготовительный импорт и sync contracts/CAS/dedup/no-change с fake в тестах. MASTER остаётся SSOT. ИИ/OpenAI, реальные Make/Drive/WordPress/social connections и UI/D не реализовывать. Все revision writers используют max(number)+1 под общей case lock, incoming не меняет working head. Ручные изменения защищать incoming/conflict. Guard A deny-all неизменен. Перед working migration проверенный backup; полный build/tests/negative/regression checks, docs/коммиты/scan/push в origin btty/editorial-core, без merge. Постоянные Docker и ресурсные пороги сохранены; разовое исключение B на C не переносится. После C отчёт и остановка.

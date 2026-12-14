@@ -1,6 +1,6 @@
 # Архитектура редакционного ядра: Master Article
 
-Решение владельца от 14.12.2026 заменяет прежнюю концепцию независимого ручного редактирования каждой площадки. Этап A принят; этап B реализован и проверен локально. Перед C требуется подтверждение владельца. Postiz v2.26.4 остаётся основой, libraries/btty — собственная предметная область.
+Решение владельца от 14.12.2026 заменяет прежнюю концепцию независимого ручного редактирования каждой площадки. Этап A принят; этап B реализован и проверен локально. B принят владельцем, C разрешён и реализуется по STAGE_C.md. Postiz v2.26.4 остаётся основой, libraries/btty — собственная предметная область.
 
 ## Источник достоверного содержания
 
@@ -15,35 +15,35 @@
 - BttyPublication: case/workspace, kind MASTER/DERIVED, variantKey, version, editorialStatus, syncStatus, syncGeneration, lastCheckedMasterRevisionId. UNIQUE(case, variantKey); SQL CHECK резервирует master только за MASTER. Канальные подключения сейчас отсутствуют.
 - BttyRevision: title/body/format/contentHash, number, origin MANUAL/IMPORT/SYNC/RESTORE, disposition WORKING/INCOMING, sourceMasterRevisionId, restoredFromRevisionId, provenance/manualChanges JSON, actor, UTC. Самоссылки и FK включают workspace/объект или publication.
 
-Текущая working revision выбирается по publication.version, поэтому отдельная mutable копия article body и дублирующий current snapshot не нужны. На B входящие редакции не создаются. Перед включением incoming на C все writers должны под одной блокировкой выделять номер через max(revision.number)+1, а publication.version переводить только на новую рабочую редакцию; incoming не меняет working head. Текущий B-writer использует +1 только при отсутствии incoming; включать импорт incoming до обновления этого алгоритма нельзя. Счётчик версии карточки независим от счётчика статьи. Повтор идентичного сохранения не создаёт редакцию. Restore всегда добавляет новую редакцию, даже если содержимое совпало. Истории append-only на уровне API; PostgreSQL запрещает UPDATE/DELETE редакций trigger-ом, обычный администратор БД остаётся доверенным оператором.
+Текущая working revision выбирается по publication.version. На C все writers (master/manual/restore/import/sync) используют max(revision.number)+1 под общей case row lock. Incoming редакции не переводят working head; номер head может пропускать входящие номера. Restore всегда добавляет revision. История append-only защищена API и DB triggers.
 
-SourceMaterials на B — указатели и метаданные, без скачивания Drive и без новой загрузки/immutable media storage. BttyAsset/AssetVersion/RevisionAsset добавляются на C при реализации файловых операций, существующий Media не копируется. Версии карточки сохраняют историю состава указателей. Не обещаем доступность уже удалённых внешних bytes по одному указателю.
+Схема C расширяет существующие Publication/Revision, без дублирующих master моделей: platformKey/formatKey, creationHash, plannedAt; revision.content для summary/hashtags/links/settings/media. BttyAsset/AssetVersion/RevisionAsset обеспечивают immutable snapshots и повторное использование bytes из Postiz Media. Отдельный приватный volume org/SHA256 не раздаётся nginx. Media deletion/path change блокируется при наличии ссылок. Детали модели, ограничений локального storage и backup — STAGE_C.md.
 
 ## Актуальность отдельно от approval и доставки
 
-CURRENT (актуальна), NEEDS_SYNC, SYNCING, SYNCED, NEEDS_REVIEW, CONFLICT, ERROR — отдельный enum. Изменение MASTER транзакционно добавляет revision и помечает DERIVED как NEEDS_SYNC, увеличивая syncGeneration; содержимое производных и published references не меняется. На B это проверяется синтетическими DERIVED fixtures, их пользовательский CRUD появится на C.
+CURRENT (актуальна), NEEDS_SYNC, SYNCING, SYNCED, NEEDS_REVIEW, CONFLICT, ERROR — отдельный enum. Изменение MASTER транзакционно добавляет revision и помечает DERIVED как NEEDS_SYNC, увеличивая syncGeneration; содержимое производных и published references не меняется. На C CRUD/history/restore и sync state transitions доступны через session API.
 
 lastCheckedMasterRevisionId позволяет зафиксировать проверку «изменения не влияют» без новой текстовой редакции. sourceMasterRevisionId остаётся источником создания текста, checked reference показывает, по какой более новой статье проверена актуальность. Непроверенные импортированные версии получают NEEDS_REVIEW: наличие общего Make execution не доказывает одинаковую редакцию источника.
 
-## Расширение C–D без дублирования
+## Реализация C и расширение D
 
-На C BttyPublication получает providerKey/channelKey и отдельную nullable техническую Postiz/WordPress binding (Integration, Post, settings/date/result). MASTER body остаётся в BttyRevision; provider settings не становятся частью канонического текста. На D BttyApproval и BttyDispatchCommand ссылаются на конкретные revision/hash; publishedRevision фиксируется в результате доставки, incoming не заменяет working.
+BttySyncJob — durable immutable context/result audit с inputHash(base,target,generation,rules). Получение результата и freshness checks сериализованы с master/manual edits; stale сохраняется без изменения head/status. No-change сохраняет audit и checked reference без новой текстовой редакции. Ручные изменения ведут к incoming/conflict. Контракт ContentSyncProvider не содержит approval/delivery полномочий. Полный агент, очередь/outbox/автозапуск и семантический three-way merge не реализованы.
 
-Для Content Sync нужен durable BttySyncJob: org/publication, old/new master revision, base derivative revision, syncGeneration, prompt/rules hash, input/result hashes, outcome/attempts/errors и proposal revision. Unique input identity предотвращает одинаковые задачи. Надёжный запуск — через общий outbox; SyncJob хранит результат проверки/конфликта, outbox только доставку команды. Эти сущности не создаются на B. Versioned prompts/rules и их digest входят в provenance, mutable текст промпта не является ключом выполненной задачи.
+BttyImportReceipt сериализует org/source/externalCaseId (advisory lock), dedup по sourceVersion+payloadHash. Повторный новый import сохраняет incoming и не меняет current, даже для master. BttyPostLink с tenant FK связывает существующий native root DRAFT, не создавая/планируя Post; snapshot hash показывает divergence. На D BttyApproval и BttyDispatchCommand будут ссылаться на конкретные revision/hash; publishedRevision фиксируется отдельно.
 
 ## BTTY Content Sync Agent — фундаментальная будущая функция
 
 Agent получает old/new master snapshots, текущую derivative revision, происхождение, manualChanges, prompt/rules version, ограничения формата, выбранные материалы и подтверждённые источники. Выполняет точечное обновление, не обязательную полную перегенерацию. Возможные результаты: no_change, proposed_patch, manual_review, conflict, failed. Новые факты без источника запрещены; схема результата и provenance проверяются сервером, предположения возвращаются владельцу для проверки.
 
-Результат записывается только при совпадении текущих master revision, derivative version, syncGeneration и prompt/rules version с входными. Устаревший результат сохраняется в истории задачи, не заменяет новую пользовательскую редакцию. Ручные изменения учитываются three-way merge; сомнительное пересечение — incoming предложение/CONFLICT, без overwrite. Защита повторов: UNIQUE(org, publication, targetMasterRevision, baseDerivativeRevision, promptRulesHash) и durable outbox/job claim. Задачи с тем же входом возвращают существующий job; no-op master save не порождает задачи.
+Результат записывается только при совпадении текущих master revision, derivative version, syncGeneration и prompt/rules version с входными. Устаревший результат сохраняется в истории задачи, не заменяет новую пользовательскую редакцию. Ручные изменения учитываются three-way merge; сомнительное пересечение — incoming предложение/CONFLICT, без overwrite. Защита повторов: UNIQUE(org, publication, inputHash), где hash включает target/base/generation/rules и durable outbox/job claim. Задачи с тем же входом возвращают существующий job; no-op master save не порождает задачи.
 
-«Сохранить» сохраняет MASTER и помечает производные устаревшими. «Сохранить и синхронизировать» в будущем атомарно добавляет outbox задачи. Настраиваемый autoSync по умолчанию выключен; включение не даёт прав публикации. На B agent/job/provider/OpenAI API отсутствуют, UI не изображает запущенную синхронизацию.
+«Сохранить» сохраняет MASTER и помечает производные устаревшими. «Сохранить и синхронизировать» в будущем атомарно добавляет outbox задачи. Настраиваемый autoSync по умолчанию выключен; включение не даёт прав публикации. На C есть job/result API и детерминированные тесты, но нет реального агента/OpenAI/outbox/автозапуска.
 
 ## Безопасность и доставка
 
 Все требования A сохраняются: полный запрет внешней отправки во всех организациях, включая неизвестный Post, API/MCP/worker/plugs/autopost. На D добавится approval по revision/hash и отдельная dispatch command. Существенная автоматическая/ручная правка отзывает approval и отменяет ожидающую command. Устаревшая/конфликтующая производная блокируется до проверки соответствия master. No-change freshness check не меняет контент и не создаёт ложную новую редакцию. Agent никогда не получает approve/dispatch полномочий.
 
-Уже опубликованный материал не изменяется и не удаляется из-за master edit. Новый текст становится отдельным draft/proposal. Отмена допустима до внешнего claim; после начала вызова явно сообщается невозможность гарантированной отмены. Неизвестный итог требует reconciliation без слепого повтора. Temporal workflow не изменяем на B.
+Уже опубликованный материал не изменяется и не удаляется из-за master edit. Новый текст становится отдельным draft/proposal. Отмена допустима до внешнего claim; после начала вызова явно сообщается невозможность гарантированной отмены. Неизвестный итог требует reconciliation без слепого повтора. Temporal workflow не изменяем на B/C.
 
 ## Доступ и API B
 
@@ -61,4 +61,8 @@ Make не меняется. Будущий import.v2 принимает объе
 
 ## Эксплуатационные условия
 
-A не отменяется. Перед B — свежий backup/restore rehearsal и additive migration на копии. До промышленной эксплуатации обязательны off-Mac backup/restore и повторная проверка чистой установки зависимостей после восстановления Docker Hub. Derived local build не доказывает clean install. Не менять Make/WordPress/DNS/production, не подключать реальные каналы, не сливать btty/main. Branch push в собственный origin только после проверки секретов.
+A не отменяется. Перед изменением рабочей БД — проверенный backup/restore rehearsal и additive migration на копии. До промышленной эксплуатации обязательны off-Mac backup/restore и повторная проверка чистой установки зависимостей после восстановления Docker Hub. Derived local build не доказывает clean install. Не менять Make/WordPress/DNS/production, не подключать реальные каналы, не сливать btty/main. Branch push в собственный origin только после проверки секретов.
+
+## API этапа C
+
+Контракт и ограничения — API.md и STAGE_C.md. Новых зависимостей нет. Temporal workflow не изменены; provider guards A сохранены.

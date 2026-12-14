@@ -47,3 +47,7 @@ Loopback доступен только на этом MacBook; со смартф�
 Этап B локально завершён: Case/Master Article/history/source pointers и session API реализованы. Отчёт — [STAGE_B.md](STAGE_B.md), текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md). Новые frontend экраны — будущий E, derivatives/import/media — C, обязательный Content Sync Agent и разрешённая отправка — D. Guard A сохраняет полный запрет внешней отправки. Сам Agent/OpenAI/реальные каналы/Make/WordPress/DNS/production не подключались. Перед C ждать подтверждения владельца.
 
 Чистая установка зависимостей после восстановления Docker Hub и off-Mac backup/restore обязательны до промышленной эксплуатации; текущие derived source builds и локальные backups этого не доказывают. Разовый ресурсный флаг B имеет floor40; постоянный minimum60 в AGENTS не изменён.
+
+## Диагностика C
+
+Unit: docker network-none source-tests.sh; backend typecheck: stage-c-typecheck.sh (build tsconfig); prebuild PostgreSQL tests: stage-c-prebuild-tests.sh с verified restored database и dedicated media volumes. Финальные compiled tests: stage-c-integration.py; actual API: stage-c-http.py; миграция: stage-c-db.py rehearse/apply/verify; full build: run-monitored.py build --report-stage stage-c при остановленных сервисах. Все вспомогательные scripts не печатают DATABASE_URL/токены. До production — отдельный off-Mac backup/restore и clean dependency install после восстановления Docker Hub.

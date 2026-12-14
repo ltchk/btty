@@ -19,6 +19,8 @@ test('workspace projections use real tenant data and strict bounded filters',asy
   await assert.rejects(workspace.workbench(other,c.id),e=>e.getStatus()===404);
   const master=await cases.master(org,c.id),p=await ed.create(org,actor,c.id,{variantKey:'tg-e',platformKey:'telegram',formatKey:'post',sourceMasterRevisionId:master.revision.id,content:{body:'Производная'}});
   assert.equal((await workspace.workbench(org,c.id)).publications.length,2);
+  assert.equal((await workspace.revision(org,c.id,master.revision.id)).body,'Статья');
+  await assert.rejects(workspace.revision(other,c.id,master.revision.id),e=>e.getStatus()===404);
   await cases.updateMaster(org,actor,c.id,{expectedVersion:1,body:'Новый факт'});
   overview=await workspace.overview(org);assert.equal(overview.counts.stale,1);
   assert.equal((await workspace.cases(org,{filter:'attention'})).rows[0].attention,1);

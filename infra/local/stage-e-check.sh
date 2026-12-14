@@ -8,8 +8,10 @@ export NODE_ENV=test
 export NODE_OPTIONS=--max-old-space-size=3072
 NODE_OPTIONS="--max-old-space-size=3072 --require /btty-source/infra/local/frontend-dom.cjs" /app/node_modules/.bin/jest --config jest.config.btty-frontend.cjs --runInBand
 /app/node_modules/.bin/jest --config jest.config.btty.cjs --runInBand
-/app/node_modules/.bin/tsc --project apps/frontend/tsconfig.json --noEmit --incremental false
+printf '%s\n' 'Checking frontend types'
+/app/node_modules/.bin/tsc --project apps/frontend/tsconfig.json --noEmit --incremental --tsBuildInfoFile /btty-check-cache/frontend.tsbuildinfo
+printf '%s\n' 'Compiling backend'
 cd apps/backend
 /app/node_modules/.bin/nest build
 cd /app
-exec node --experimental-require-module --test libraries/btty/test/compiled-workspace.test.cjs
+exec node --experimental-require-module --test libraries/btty/test/compiled-workspace.test.cjs libraries/btty/test/compiled-canonical.test.cjs

@@ -11,5 +11,6 @@ export class BttyWorkspaceController {
   @Get('/catalog/cases') cases(@Req() r:any,@Query() q:unknown){return this.workspace.cases(r.org.id,q);}
   @Get('/catalog/publications') publications(@Req() r:any,@Query() q:unknown){return this.workspace.publications(r.org.id,q);}
   @Get('/cases/:id/workbench') workbench(@Req() r:any,@Param('id') id:string){return this.workspace.workbench(r.org.id,parse(z.string().uuid(),id));}
+  @Get('/cases/:id/revisions/:revisionId') revision(@Req() r:any,@Param('id') id:string,@Param('revisionId') revisionId:string){return this.workspace.revision(r.org.id,parse(z.string().uuid(),id),parse(z.string().uuid(),revisionId));}
   @Get('/cases/:id/asset-usage') usage(@Req() r:any,@Param('id') id:string){return this.workspace.assetUsage(r.org.id,parse(z.string().uuid(),id));}
 }

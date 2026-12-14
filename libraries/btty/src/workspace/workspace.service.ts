@@ -76,6 +76,10 @@ export class BttyWorkspaceService {
       return {card,publications};
     },{isolationLevel:'RepeatableRead'});
   }
+  async revision(org:string,caseId:string,id:string) {
+    const revision=await this.db.bttyRevision.findFirst({where:{id,organizationId:org,caseId},include:{assets:{orderBy:{position:'asc'},select:{assetVersionId:true,position:true,cover:true,assetVersion:{select:{mime:true,sha256:true,byteSize:true}}}}}});
+    if(!revision)throw new NotFoundException();return revision;
+  }
   async assetUsage(org:string,caseId:string) {
     if(!await this.db.bttyCase.count({where:{organizationId:org,id:caseId}}))throw new NotFoundException();
     return this.db.bttyRevisionAsset.findMany({where:{organizationId:org,caseId},select:{assetVersionId:true,position:true,cover:true,revision:{select:{number:true,publicationId:true,title:true,origin:true}}},orderBy:{revisionId:'asc'},take:1000});

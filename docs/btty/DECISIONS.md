@@ -132,3 +132,8 @@ Master остаётся BttyPublication(MASTER)/BttyRevision, без дубли�
 ## ADR-026 — E: объектная навигация и защищённые UI projections
 
 D принят владельцем. E разрешён последовательно E1–E5, F/real connectors не разрешены. /btty становится основным входом после авторизации; native routes сохраняются. Scoped CSS использует существующие theme tokens, глобальный redesign не выполняется. Workspace read projections с tenant filtering/strict bounded query/RepeatableRead показывают реальные counters и last activity по card/publication, не demo values; write логика остаётся B–D. UI freshness/review/delivery показывает раздельно, fake/manual provenance не скрывается. Agent action disabled. Tiptap base переиспользуется отдельно от channel-bound social store. Подробности и фактические проверки — STAGE_E.md.
+
+
+## ADR-027 — канонический rich content без потери текста
+
+Социальный Postiz Editor связан с каналом/store и его sanitizer намеренно ограничивает formatting. Для master переиспользуем Tiptap/extensions с отдельной article schema и BTTY canonical sanitizer; native социальный sanitizer/редактор не меняются. Unsupported visual HTML хранится/редактируется как source без молчаливого преобразования. History diff линейный по Unicode points (bounded100000), restore append-only. Preview собирает безопасные React nodes, не исполняет active markup/не загружает external media. Связанные с revision immutable media остаются отдельными refs; real transport A запрещён. Проверки round-trip/lists/links/images/long Cyrillic/XSS и live UI acceptance — STAGE_E.

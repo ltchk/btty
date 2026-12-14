@@ -6,6 +6,6 @@ fi
 : "${DATABASE_URL:?DATABASE_URL is required}"
 : "${JWT_SECRET:?JWT_SECRET is required}"
 mkdir -p /uploads
-# Match upstream schema initialization using the already installed pinned Prisma.
-pnpm exec prisma db push --skip-generate --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma
+# A failed migration, edited history or schema drift must prevent all workers.
+node /app/infra/local/migrate.cjs
 exec pm2-runtime /app/infra/local/ecosystem.config.cjs

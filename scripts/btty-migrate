@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+BTTY_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$BTTY_ROOT"
+exec node infra/local/migrate.cjs

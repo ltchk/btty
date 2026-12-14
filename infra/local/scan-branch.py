@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Check outgoing tracked blobs against local secrets without printing values."""
+import argparse
 import json
 from pathlib import Path
 import re
 import subprocess
+parser=argparse.ArgumentParser()
+parser.add_argument('--stage', choices=['stage-b','stage-c'], default='stage-b')
+args=parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=root)
@@ -36,6 +40,6 @@ for line in objects:
     count += 1
 result = {'outgoingBlobs': count, 'trackedFiles': len(list(filter(None, paths))), 'knownLocalSecretMatches': 0,
           'privateKeyBlocks': 0, 'scope': 'tracked working files and outgoing branch history; not a proof against all unknown secret formats'}
-report = root / '.local/reports/stage-b/secret-scan.json'
+report = root / ('.local/reports/'+args.stage+'/secret-scan.json')
 report.write_text(json.dumps(result, indent=2)+'\n')
 print('Secret scan passed:',count,'outgoing blobs; no known local secrets/private key blocks.')

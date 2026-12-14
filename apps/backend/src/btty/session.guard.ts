@@ -20,7 +20,7 @@ export class BttySessionGuard implements CanActivate {
     const supplied = req.headers['x-btty-csrf'];
     const expected = csrfFor(req);
     if (req.headers.origin !== new URL(process.env.FRONTEND_URL!).origin || typeof supplied !== 'string'
-      || supplied.length !== expected.length || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+      || !/^[a-f0-9]{64}$/.test(supplied) || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
       throw new ForbiddenException({ code: 'BTTY_CSRF_REQUIRED' });
     }
     return true;

@@ -1,0 +1,106 @@
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { BttyEditorialService, versionConflict } from './editorial.service';
+import { assetSchema } from './contracts';
+import { parse } from '../cases/contracts';
+import { createHash, randomUUID } from 'crypto';
+import { createReadStream, createWriteStream } from 'fs';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+import { Transform } from 'stream';
+import { pipeline } from 'stream/promises';
+import { getMaxSize, UPLOAD_ALLOWED_MIME } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
+const { fileTypeFromBuffer } = require('file-type');
+
+@Injectable()
+export class BttyAssetsService {
+  constructor(private readonly db: PrismaService, private readonly editorial: BttyEditorialService) {}
+  private root() { return process.env.BTTY_ASSET_DIRECTORY || '/btty-assets'; }
+  private async digest(file: string) {
+    const h = createHash('sha256'); for await (const chunk of createReadStream(file)) h.update(chunk);
+    return h.digest('hex');
+  }
+  private async snapshot(org: string, media: any) {
+    // C deliberately accepts local Postiz storage only: no URL fetch, SSRF, or Drive access.
+    const uploads = await fs.realpath(process.env.UPLOAD_DIRECTORY || '/uploads');
+    let relative = media.path;
+    if (/^https?:\/\//i.test(relative)) {
+      const u = new URL(relative), origin = new URL(process.env.FRONTEND_URL!);
+      if (u.origin !== origin.origin || u.username || u.password || u.search || u.hash) throw new UnprocessableEntityException({ code: 'BTTY_LOCAL_MEDIA_REQUIRED' });
+      relative = decodeURIComponent(u.pathname);
+    }
+    if (relative.startsWith('/uploads/')) relative = relative.slice('/uploads/'.length);
+    if (path.isAbsolute(relative) || relative.includes('\0')) throw new UnprocessableEntityException({ code: 'BTTY_LOCAL_MEDIA_REQUIRED' });
+    let source: string;
+    try { source = await fs.realpath(path.join(uploads, relative)); } catch { throw new UnprocessableEntityException({ code: 'BTTY_MEDIA_BYTES_UNAVAILABLE' }); }
+    if (!source.startsWith(uploads + path.sep)) throw new UnprocessableEntityException({ code: 'BTTY_LOCAL_MEDIA_REQUIRED' });
+    const stat = await fs.stat(source);
+    if (!stat.isFile() || !stat.size) throw new UnprocessableEntityException({ code: 'BTTY_MEDIA_BYTES_UNAVAILABLE' });
+    const fd = await fs.open(source, 'r');
+    let detected: any;
+    try { const prefix = Buffer.alloc(8192); const { bytesRead } = await fd.read(prefix, 0, prefix.length, 0); detected = await fileTypeFromBuffer(prefix.subarray(0, bytesRead)); } finally { await fd.close(); }
+    if (!detected || !UPLOAD_ALLOWED_MIME.has(detected.mime) || stat.size > getMaxSize(detected.mime)) throw new UnprocessableEntityException({ code: 'BTTY_MEDIA_TYPE_OR_SIZE' });
+    const dir = path.join(this.root(), org); await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    const temp = path.join(dir, '.pending-' + randomUUID()), h = createHash('sha256'); let size = 0;
+    try {
+      await pipeline(createReadStream(source), new Transform({ transform(chunk, _encoding, done) {
+        size += chunk.length; if (size > getMaxSize(detected.mime)) return done(new Error('Media size limit'));
+        h.update(chunk); done(null, chunk);
+      } }), createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
+      // A file changing during snapshot is rejected, never versioned ambiguously.
+      const after = await fs.stat(source);
+      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || size !== stat.size) throw new ConflictException({ code: 'BTTY_MEDIA_CHANGED' });
+      const sha256 = h.digest('hex'), storageKey = org + '/' + sha256, target = path.join(this.root(), storageKey);
+      const file = await fs.open(temp, 'r'); try { await file.sync(); } finally { await file.close(); }
+      await fs.chmod(temp, 0o400);
+      try { await fs.link(temp, target); } catch (e: any) { if (e.code !== 'EEXIST') throw e; if (await this.digest(target) !== sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' }); }
+      return { sha256, storageKey, byteSize: size, mime: detected.mime };
+    } finally { await fs.unlink(temp).catch(() => undefined); }
+  }
+  async register(org: string, actor: string, caseId: string, input: unknown) {
+    const data = parse(assetSchema, input);
+    // Validate ownership before any filesystem work. Transaction rechecks it under row lock.
+    if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();
+    const media = await this.db.media.findFirst({ where: { id: data.mediaId, organizationId: org, deletedAt: null, status: 'ready' } });
+    if (!media) throw new UnprocessableEntityException({ code: 'BTTY_SOURCE_MEDIA_UNAVAILABLE' });
+    const bytes = await this.snapshot(org, media);
+    return this.db.$transaction(async tx => {
+      await this.editorial.lock(tx, org, caseId);
+      await tx.$queryRaw`SELECT id FROM "Media" WHERE id=${media.id} AND "organizationId"=${org} FOR UPDATE`;
+      if (!await tx.media.count({ where: { id: media.id, organizationId: org, deletedAt: null, status: 'ready', path: media.path } })) throw new ConflictException({ code: 'BTTY_MEDIA_CHANGED' });
+      const identity = { organizationId: org, caseId, sourceSystem: data.sourceSystem, externalId: data.externalId };
+      let asset = await tx.bttyAsset.findUnique({ where: { organizationId_caseId_sourceSystem_externalId: identity } });
+      if (asset) {
+        const last = await tx.bttyAssetVersion.findUniqueOrThrow({ where: { organizationId_assetId_number: { organizationId: org, assetId: asset.id, number: asset.version } } });
+        if (last.sha256 === bytes.sha256 && (last.sourceVersion || null) === (data.sourceVersion || null)) return { ...asset, revision: last };
+        if (asset.version !== data.expectedVersion || asset.archived) throw versionConflict();
+        asset = await tx.bttyAsset.update({ where: { id: asset.id }, data: { version: { increment: 1 } } });
+      } else {
+        if (data.expectedVersion !== 0) throw versionConflict();
+        asset = await tx.bttyAsset.create({ data: identity });
+      }
+      const revision = await tx.bttyAssetVersion.create({ data: { ...bytes, organizationId: org, caseId, assetId: asset.id, number: asset.version,
+        mediaId: media.id, actorId: actor, sourceVersion: data.sourceVersion } }); return { ...asset, revision };
+    });
+  }
+  async list(org: string, caseId: string) {
+    if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();
+    return this.db.bttyAsset.findMany({ where: { organizationId: org, caseId }, include: { versions: { orderBy: { number: 'desc' } } }, take: 100 });
+  }
+  async archive(org: string, caseId: string, id: string, expectedVersion: number) {
+    return this.db.$transaction(async tx => {
+      await this.editorial.lock(tx, org, caseId);
+      const a = await tx.bttyAsset.findFirst({ where: { id, organizationId: org, caseId } });
+      if (!a) throw new NotFoundException(); if (a.version !== expectedVersion) throw versionConflict();
+      // No physical delete API: historical revisions always retain their snapshots.
+      return tx.bttyAsset.update({ where: { id }, data: { archived: true } });
+    });
+  }
+  async download(org: string, caseId: string, id: string) {
+    const v = await this.db.bttyAssetVersion.findFirst({ where: { id, organizationId: org, caseId } });
+    if (!v) throw new NotFoundException();
+    const file = path.join(this.root(), v.storageKey);
+    if (await this.digest(file) !== v.sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' });
+    return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256 };
+  }
+}

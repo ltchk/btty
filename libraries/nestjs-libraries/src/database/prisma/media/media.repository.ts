@@ -1,5 +1,5 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/save.media.information.dto';
 
 @Injectable()
@@ -84,8 +84,10 @@ export class MediaRepository {
     });
   }
 
-  deleteMedia(org: string, id: string) {
-    return this._media.model.media.update({
+  async deleteMedia(org: string, id: string) {
+    if (await this._media.model.media.count({ where: { id, organizationId: org, bttyVersions: { some: {} } } }))
+      throw new ConflictException({ code: 'BTTY_MEDIA_IN_USE' });
+    try { return await this._media.model.media.update({
       where: {
         id,
         organizationId: org,
@@ -93,7 +95,10 @@ export class MediaRepository {
       data: {
         deletedAt: new Date(),
       },
-    });
+    }); } catch (error) {
+      if (String(error).includes('BTTY_MEDIA_IN_USE')) throw new ConflictException({ code: 'BTTY_MEDIA_IN_USE' });
+      throw error;
+    }
   }
 
   saveMediaInformation(org: string, data: SaveMediaInformationDto) {

@@ -226,6 +226,8 @@ model Star {
 }
 
 model Media {
+  bttyVersions BttyAssetVersion[]
+  @@unique([organizationId, id])
   id                 String              @id @default(uuid())
   name               String
   originalName       String?
@@ -475,6 +477,8 @@ model Comments {
 }
 
 model Post {
+  bttyLinks BttyPostLink[]
+  @@unique([organizationId, id])
   id                         String                    @id @default(cuid())
   state                      State                     @default(QUEUE)
   publishDate                DateTime
@@ -1997,6 +2001,7 @@ model BttyCase {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   revisions BttyCaseRevision[]
   publications BttyPublication[]
+  assets BttyAsset[]
   @@unique([organizationId, id])
   @@unique([organizationId, sourceSystem, externalCaseId])
   @@index([organizationId, updatedAt, id])
@@ -2023,6 +2028,12 @@ model BttyPublication {
   caseId String
   kind BttyPublicationKind
   variantKey String
+  platformKey String?
+  formatKey String?
+  creationHash String?
+  plannedAt DateTime? @db.Timestamptz(6)
+  syncJobs BttySyncJob[]
+  postLinks BttyPostLink[]
   version Int @default(1)
   editorialStatus BttyEditorialStatus @default(DRAFT)
   syncStatus BttySyncStatus @default(CURRENT)
@@ -2055,6 +2066,9 @@ model BttyRevision {
   restoredFromRevisionId String?
   provenance Json @default("{}")
   manualChanges Json @default("{}")
+  content Json @default("{}")
+  assets BttyRevisionAsset[]
+  postLinks BttyPostLink[]
   actorId String
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   publication BttyPublication @relation("publicationRevisions", fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
@@ -2067,4 +2081,102 @@ model BttyRevision {
   @@unique([organizationId, publicationId, id])
   @@unique([organizationId, caseId, id])
   @@map("btty_revisions")
+}
+
+// Logical files and immutable snapshots reuse Postiz Media without depending on a channel.
+model BttyAsset {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  sourceSystem String
+  externalId String
+  version Int @default(1)
+  archived Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  case BttyCase @relation(fields: [organizationId, caseId], references: [organizationId, id], onDelete: Restrict)
+  versions BttyAssetVersion[]
+  @@unique([organizationId, caseId, id])
+  @@unique([organizationId, caseId, sourceSystem, externalId])
+  @@map("btty_assets")
+}
+model BttyAssetVersion {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  assetId String
+  number Int
+  mediaId String
+  sha256 String
+  storageKey String
+  byteSize Int
+  mime String
+  actorId String
+  sourceVersion String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  asset BttyAsset @relation(fields: [organizationId, caseId, assetId], references: [organizationId, caseId, id], onDelete: Restrict)
+  media Media @relation(fields: [organizationId, mediaId], references: [organizationId, id], onDelete: Restrict)
+  revisions BttyRevisionAsset[]
+  @@unique([organizationId, caseId, id])
+  @@unique([organizationId, assetId, number])
+  @@map("btty_asset_versions")
+}
+model BttyRevisionAsset {
+  organizationId String
+  caseId String
+  revisionId String
+  assetVersionId String
+  position Int
+  cover Boolean @default(false)
+  revision BttyRevision @relation(fields: [organizationId, caseId, revisionId], references: [organizationId, caseId, id], onDelete: Restrict)
+  assetVersion BttyAssetVersion @relation(fields: [organizationId, caseId, assetVersionId], references: [organizationId, caseId, id], onDelete: Restrict)
+  @@id([revisionId, position])
+  @@unique([revisionId, assetVersionId])
+  @@map("btty_revision_assets")
+}
+model BttySyncJob {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  publicationId String
+  inputHash String
+  context Json
+  status String @default("PENDING")
+  resultHash String?
+  result Json?
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+  publication BttyPublication @relation(fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
+  @@unique([organizationId, publicationId, inputHash])
+  @@index([organizationId, publicationId, createdAt])
+  @@map("btty_sync_jobs")
+}
+model BttyImportReceipt {
+  id String @id @default(uuid())
+  organizationId String
+  sourceSystem String
+  externalCaseId String
+  sourceVersion String
+  payloadHash String
+  result Json
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([organizationId, sourceSystem, externalCaseId, sourceVersion])
+  @@map("btty_import_receipts")
+}
+model BttyPostLink {
+  id String @id @default(uuid())
+  organizationId String
+  caseId String
+  publicationId String
+  revisionId String
+  postId String @unique
+  snapshotHash String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  actorId String
+  publication BttyPublication @relation(fields: [organizationId, caseId, publicationId], references: [organizationId, caseId, id], onDelete: Restrict)
+  revision BttyRevision @relation(fields: [organizationId, publicationId, revisionId], references: [organizationId, publicationId, id], onDelete: Restrict)
+  post Post @relation(fields: [organizationId, postId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, publicationId])
+  @@map("btty_post_links")
 }

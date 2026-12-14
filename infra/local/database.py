@@ -67,7 +67,7 @@ def save(manifest):
 
 def load():
     manifest = json.loads((backup_dir / 'manifest.json').read_text())
-    for name in ['app.dump', 'uploads.tar']:
+    for name in manifest['files']:
         if sha(backup_dir / name) != manifest['files'][name]['sha256']:
             raise RuntimeError('Backup checksum mismatch: ' + name)
     return manifest
@@ -140,6 +140,16 @@ def backup():
             if not path.stat().st_size:
                 raise RuntimeError('Empty backup artifact')
             manifest['files'][name] = {'sha256': sha(path), 'bytes': path.stat().st_size}
+        # C adds immutable private media, outside public /uploads. Include it
+        # whenever the explicit volume exists; old manifests remain restorable.
+        private_volume = 'btty-dev_btty-assets'
+        if subprocess.run(['docker','volume','inspect',private_volume], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            manifest['privateMedia'] = media_inventory(private_volume)
+            with (backup_dir / 'private-media.tar').open('wb') as stream:
+                run(['docker','run','--rm','--network','none','--memory','128m','--mount',
+                     f'type=volume,source={private_volume},target=/media,readonly','--entrypoint','tar',PG_IMAGE,'-C','/media','-cf','-','.'], output=stream)
+            artifact = backup_dir / 'private-media.tar'
+            manifest['files']['private-media.tar'] = {'sha256': sha(artifact), 'bytes': artifact.stat().st_size}
         # Keys are deliberately outside the backup directory, separately protected.
         keys = ROOT / '.secrets/backups' / backup_dir.name
         keys.mkdir(parents=True, exist_ok=False)
@@ -178,9 +188,19 @@ def restore_check(reference_schema=SCHEMA):
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
     if result.returncode or media_inventory(volume) != manifest['media']:
         raise RuntimeError('Restored media differ')
+    private_restored = None
+    if 'privateMedia' in manifest:
+        private_restored = 'btty-stage-c-restore-private-' + secrets.token_hex(6)
+        run(['docker','volume','create',private_restored])
+        with (backup_dir / 'private-media.tar').open('rb') as stream:
+            result = subprocess.run(['docker','run','--rm','-i','--network','none','--memory','128m','--mount',
+                f'type=volume,source={private_restored},target=/media','--entrypoint','tar',PG_IMAGE,'-C','/media','-xf','-'],
+                stdin=stream, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        if result.returncode or media_inventory(private_restored) != manifest['privateMedia']:
+            raise RuntimeError('Restored private media differ')
     schema_diff(database, reference_schema)
     manifest['restore'] = {'verifiedAt': dt.datetime.now(dt.timezone.utc).isoformat(),
-                           'database': database, 'mediaVolume': volume, 'schemaMatches': True}
+                           'database': database, 'mediaVolume': volume, 'privateMediaVolume': private_restored, 'schemaMatches': True}
     save(manifest)
     print('Restore verified: every table fingerprint and every media checksum match; schema drift=0.')
 

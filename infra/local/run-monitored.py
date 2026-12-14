@@ -3,12 +3,15 @@
 from pathlib import Path
 import argparse, json, os, re, shutil, signal, subprocess, time
 parser = argparse.ArgumentParser()
-parser.add_argument('action', choices=['pull', 'build', 'up', 'stage-b-apply'])
+parser.add_argument('action', choices=['pull', 'build', 'up', 'stage-b-apply', 'stage-c-apply'])
 parser.add_argument('--stage-b-resource-exception', action='store_true', help='Explicit one-stage owner authorization; stop at 40 GiB. Defaults remain unchanged.')
+parser.add_argument('--report-stage', choices=['stage-c'])
 args = parser.parse_args()
+if args.stage_b_resource_exception and (args.report_stage == 'stage-c' or args.action == 'stage-c-apply'):
+    raise SystemExit('The one-time B resource exception is not authorized for C')
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
-reports = root / ('.local/reports/stage-b' if args.stage_b_resource_exception else '.local/reports/first-local-run')
+reports = root / (('.local/reports/' + args.report_stage) if args.report_stage else '.local/reports/stage-b' if args.stage_b_resource_exception else '.local/reports/first-local-run')
 reports.mkdir(parents=True, exist_ok=True)
 start_floor = 40 if args.stage_b_resource_exception else 60
 stop_floor = 40 if args.stage_b_resource_exception else 25
@@ -39,7 +42,7 @@ def sample():
 
 start = sample()
 with (reports / (args.action + '.log')).open('w') as log, (reports / (args.action + '-resources.jsonl')).open('w') as metrics:
-    command = ['python3', 'infra/local/stage-b-db.py', 'apply'] if args.action == 'stage-b-apply' else [str(root/'scripts/btty-local'), args.action]
+    command = ['python3', 'infra/local/stage-c-db.py', 'apply'] if args.action == 'stage-c-apply' else ['python3', 'infra/local/stage-b-db.py', 'apply'] if args.action == 'stage-b-apply' else [str(root/'scripts/btty-local'), args.action]
     process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     critical = 0
     print(json.dumps({'phase': args.action, 'pid': process.pid, 'log': str(reports/(args.action+'.log')), 'start_free_gib': round(start['free_bytes']/2**30, 2), 'emergency_floor_gib': stop_floor}), flush=True)
@@ -53,7 +56,7 @@ with (reports / (args.action + '.log')).open('w') as log, (reports / (args.actio
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
-            if args.action in ['up', 'stage-b-apply']:
+            if args.action in ['up', 'stage-b-apply', 'stage-c-apply']:
                 subprocess.run([str(root/'scripts/btty-local'), 'stop'], timeout=60)
             raise SystemExit('Host resource guard stopped local setup; inspect private metrics')
         if process.poll() is not None:

@@ -1,0 +1,7 @@
+# Disposable prebuild compiler/Prisma CLI only, never the running application.
+services:
+  app:
+    image: btty/postiz-local:editorial-b
+    pull_policy: never
+    mem_limit: 4g
+    cpus: 3

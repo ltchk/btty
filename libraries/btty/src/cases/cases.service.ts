@@ -109,9 +109,10 @@ export class BttyCasesService {
         body: restore ? source.body : data.body ?? previous.body, format: restore ? source.format as any : data.format ?? previous.format });
       const hash = fingerprint(article);
       if (!restore && hash === previous.contentHash) return;
-      await tx.bttyRevision.create({ data: { ...article, organizationId: org, caseId: id, publicationId: p.id, number: p.version + 1,
+      const nextNumber = (await tx.bttyRevision.aggregate({ where: { organizationId: org, publicationId: p.id }, _max: { number: true } }))._max.number! + 1;
+      await tx.bttyRevision.create({ data: { ...article, organizationId: org, caseId: id, publicationId: p.id, number: nextNumber,
         contentHash: hash, actorId: actor, origin: restore ? 'RESTORE' : 'MANUAL', restoredFromRevisionId: restore ? source.id : null } });
-      await tx.bttyPublication.update({ where: { id: p.id, organizationId: org }, data: { version: { increment: 1 }, editorialStatus: 'DRAFT' } });
+      await tx.bttyPublication.update({ where: { id: p.id, organizationId: org }, data: { version: nextNumber, editorialStatus: 'DRAFT' } });
       await tx.bttyPublication.updateMany({ where: { organizationId: org, caseId: id, kind: 'DERIVED' },
         data: { syncStatus: 'NEEDS_SYNC', syncGeneration: { increment: 1 } } });
     });

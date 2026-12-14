@@ -1,3 +1,6 @@
+import { BttyEditorialController } from '../btty/editorial.controller';
+import { BttyEditorialService } from '@btty/editorial/editorial.service';
+import { BttyAssetsService } from '@btty/editorial/assets.service';
 import { BttyCasesController } from '../btty/cases.controller';
 import { BttySessionGuard } from '../btty/session.guard';
 import { BttyCasesService } from '@btty/cases/cases.service';
@@ -63,6 +66,7 @@ import { StripeController } from '@gitroom/backend/api/routes/stripe.controller'
 
 const authenticatedController = [
   BttyCasesController,
+  BttyEditorialController,
   UsersController,
   AnalyticsController,
   IntegrationsController,
@@ -110,6 +114,8 @@ const authenticatedController = [
       ],
   providers: [
     BttyCasesService,
+    BttyEditorialService,
+    BttyAssetsService,
     BttySessionGuard,
     AuthService,
     StripeService,

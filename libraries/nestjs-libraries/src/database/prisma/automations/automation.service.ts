@@ -1,3 +1,4 @@
+import { assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
 import { HttpException, Injectable } from '@nestjs/common';
 import { Integration, Prisma } from '@prisma/client';
 import { TemporalService } from 'nestjs-temporal-core';
@@ -1009,6 +1010,7 @@ export class AutomationService {
   // platform answer with an error that looks like a token error, and an
   // automation must never be a way to disconnect someone's channel.
   async runAutomation(runId: string) {
+    assertExternalPublishingAllowed('automation.run');
     const run = await this._automationRepository.getRun(runId);
     if (!run || run.status !== 'QUEUED') {
       return;

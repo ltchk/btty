@@ -1,3 +1,4 @@
+import { assertDraftWrite, assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -774,6 +775,7 @@ export class PostsRepository {
   }
 
   async changeState(id: string, state: State, err?: any, body?: any) {
+    if (state === 'QUEUE') assertExternalPublishingAllowed('posts.state');
     const update = await this._post.model.post.update({
       where: {
         id,
@@ -826,6 +828,7 @@ export class PostsRepository {
     isDraft: boolean,
     action: 'schedule' | 'update' = 'schedule'
   ) {
+    if (action !== 'update') assertExternalPublishingAllowed('posts.date');
     return this._post.model.post.update({
       where: {
         organizationId: orgId,
@@ -897,6 +900,8 @@ export class PostsRepository {
     // of them in the editor brings the others.
     batchId?: string
   ) {
+    assertDraftWrite(state, inter);
+    if (body.automationId) assertExternalPublishingAllowed('posts.automation');
     const posts: Post[] = [];
     const uuid = uuidv4();
     const group = keepGroup && body.group ? body.group : uuid;
@@ -964,7 +969,7 @@ export class PostsRepository {
         approvedSubmitForOrder: APPROVED_SUBMIT_FOR_ORDER.NO,
         ...(type === 'create' ? { creationMethod } : {}),
         ...(state === 'update'
-          ? {}
+          ? (type === 'create' ? { state: 'DRAFT' as const } : {})
           : {
               state:
                 state === 'draft' ? ('DRAFT' as const) : ('QUEUE' as const),

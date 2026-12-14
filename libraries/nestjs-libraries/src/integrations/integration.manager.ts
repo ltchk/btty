@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { protectSocialProvider } from '@btty/policy/protect-social-provider';
 
 import { Injectable } from '@nestjs/common';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
@@ -77,7 +78,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new MeweProvider(),
   new TumblrProvider(),
   // new MastodonCustomProvider(),
-];
+].map((provider) => protectSocialProvider(provider));
 
 @Injectable()
 export class IntegrationManager {

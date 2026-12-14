@@ -1,3 +1,4 @@
+import { assertDraftWrite } from '@btty/policy/publishing.policy';
 import {
   Body,
   Controller,
@@ -223,6 +224,7 @@ export class PostsController {
     @GetOrgFromRequest() org: Organization,
     @Body() rawBody: any
   ) {
+    assertDraftWrite(rawBody?.type, rawBody?.inter);
     // Server-side validation — never trust the client to have validated.
     const validation = await this._postsService.validatePosts(
       org.id,

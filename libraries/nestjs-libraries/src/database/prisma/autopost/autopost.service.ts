@@ -1,3 +1,4 @@
+import { assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
 import { Injectable } from '@nestjs/common';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { AutopostDto } from '@gitroom/nestjs-libraries/dtos/autopost/autopost.dto';
@@ -353,6 +354,7 @@ export class AutopostService {
   }
 
   async startAutopost(id: string) {
+    assertExternalPublishingAllowed('autopost.run');
     const getPost = await this._autopostsRepository.getAutopost(id);
     if (!getPost || !getPost.active) {
       return;

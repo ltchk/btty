@@ -1,3 +1,4 @@
+import { assertActivityPublishingAllowed } from '@btty/policy/publishing.policy';
 import { Injectable } from '@nestjs/common';
 import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
@@ -16,6 +17,7 @@ export class AutomationActivity {
 
   @ActivityMethod()
   async runAutomation({ runId }: { runId: string }) {
+    assertActivityPublishingAllowed('automation.run');
     return this._automationService.runAutomation(runId);
   }
 

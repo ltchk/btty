@@ -1,3 +1,4 @@
+import { assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
 import {
   forwardRef,
   HttpException,
@@ -1087,6 +1088,7 @@ export class IntegrationService {
     },
     forceRefresh = false
   ): Promise<any> {
+    assertExternalPublishingAllowed('integration.internalPlug');
     const originalIntegration =
       await this._integrationRepository.getIntegrationById(
         data.orgId,
@@ -1132,6 +1134,7 @@ export class IntegrationService {
     totalRuns: number;
     currentRun: number;
   }) {
+    assertExternalPublishingAllowed('integration.plug');
     const getPlugById = await this._integrationRepository.getPlug(data.plugId);
     if (!getPlugById) {
       return true;

@@ -1,3 +1,4 @@
+import { assertDraftWrite } from '@btty/policy/publishing.policy';
 import {
   BadRequestException,
   Body,
@@ -151,6 +152,7 @@ export class PublicIntegrationsController {
     @GetOrgFromRequest() org: Organization,
     @Body() rawBody: any
   ) {
+    assertDraftWrite(rawBody?.type, rawBody?.inter);
     Sentry.metrics.count('public_api-request', 1);
     const body = await this._postsService.mapTypeToPost(
       {

@@ -1,3 +1,4 @@
+import { assertActivityPublishingAllowed } from '@btty/policy/publishing.policy';
 import { Injectable } from '@nestjs/common';
 import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -22,6 +23,7 @@ export class AutopostActivity {
 
   @ActivityMethod()
   async autoPost(id: string) {
+    assertActivityPublishingAllowed('autopost.run');
     return this._autoPostService.startAutopost(id)
   }
 }

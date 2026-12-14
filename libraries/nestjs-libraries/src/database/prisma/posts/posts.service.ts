@@ -1,3 +1,4 @@
+import { assertDraftWrite, assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
 import {
   BadRequestException,
   Injectable,
@@ -1045,6 +1046,7 @@ export class PostsService {
     orgId: string,
     state: State
   ) {
+    if (state !== 'DRAFT') assertExternalPublishingAllowed('posts.startWorkflow');
     try {
       const workflows = this._temporalService.client
         .getRawClient()
@@ -1227,6 +1229,10 @@ export class PostsService {
     creationMethod: CreationMethod,
     keepGroup = false
   ): Promise<any[]> {
+    assertDraftWrite(body.type, body.inter);
+    if (body.posts.some((post) => post.automationId)) {
+      assertExternalPublishingAllowed('posts.automation');
+    }
     const postList = [];
     const batchId = uuidv4();
 
@@ -1520,6 +1526,7 @@ export class PostsService {
     id: string,
     status: 'draft' | 'schedule'
   ) {
+    if (status !== 'draft') assertExternalPublishingAllowed('posts.status');
     const getPostById = await this._postRepository.getPostById(id, orgId);
     if (!getPostById) {
       throw new BadRequestException('Post not found');
@@ -1546,6 +1553,7 @@ export class PostsService {
     date: string,
     action: 'schedule' | 'update' = 'schedule'
   ) {
+    if (action !== 'update') assertExternalPublishingAllowed('posts.date');
     const getPostById = await this._postRepository.getPostById(id, orgId);
     const queued = getPostById.state === 'QUEUE';
 

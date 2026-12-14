@@ -1,3 +1,4 @@
+import { assertActivityPublishingAllowed, externalPublishingDisabled } from '@btty/policy/publishing.policy';
 import { Injectable } from '@nestjs/common';
 import {
   Activity,
@@ -115,6 +116,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async searchForMissingThreeHoursPosts() {
+    if (externalPublishingDisabled()) return;
     const list = await this._postService.searchForMissingThreeHoursPosts();
     for (const post of list) {
       // the list can be long, the post may have been published since it was loaded
@@ -219,6 +221,7 @@ export class PostActivity {
     integration: Integration,
     posts: Post[]
   ) {
+    assertActivityPublishingAllowed('post.comment');
     integration = await this._integrationService.decryptTokens(integration);
 
     // kept only for in-flight postWorkflowV108 runs, which set a
@@ -385,6 +388,7 @@ export class PostActivity {
     posts: Post[],
     allowPending: boolean
   ) {
+    assertActivityPublishingAllowed('post.publish');
     // The channel still holds the account id of the login step: no page was
     // selected, so the platform would reject the post. Thrown as BadBody so
     // every workflow version - frozen once on main - fails the post with this
@@ -516,6 +520,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async checkPostStatus(integration: Integration, pendingData: any) {
+    assertActivityPublishingAllowed('post.pending');
     integration = await this._integrationService.decryptTokens(integration);
     const getIntegration = this._integrationManager.getSocialIntegration(
       integration.providerIdentifier
@@ -528,6 +533,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async finalizePost(integration: Integration, pendingData: any) {
+    assertActivityPublishingAllowed('post.finalize');
     integration = await this._integrationService.decryptTokens(integration);
     const getIntegration = this._integrationManager.getSocialIntegration(
       integration.providerIdentifier
@@ -639,6 +645,7 @@ export class PostActivity {
     totalRuns: number;
     currentRun: number;
   }) {
+    assertActivityPublishingAllowed('post.plug');
     return this._integrationService.processPlugs(data);
   }
 
@@ -652,6 +659,7 @@ export class PostActivity {
     delay: number;
     information: any;
   }) {
+    assertActivityPublishingAllowed('post.internalPlug');
     await this._integrationService.processInternalPlug(data);
   }
 

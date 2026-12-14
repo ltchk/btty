@@ -13,3 +13,7 @@
 Подробный отчёт: [STAGE_A.md](docs/btty/STAGE_A.md). Изменения Postiz: [UPSTREAM_TOUCHPOINTS.md](docs/btty/UPSTREAM_TOUCHPOINTS.md). Следующие этапы: [BACKLOG.md](BACKLOG.md). **Остановиться и ждать подтверждения этапа B.** Merge в btty/main, реальные каналы, Make/WordPress/DNS/production не разрешены.
 
 Финальный restart app/gateway проверен повторными 11 smoke tests; новый synthetic draft сохранён. Ресурсы: около 60.77 GiB свободно, 2.11 GiB контейнерной RAM, pressure normal; VM 4 CPU/6 GiB.
+
+## Актуальное разрешение — B / Master Article
+
+A принят владельцем. B разрешён после пересмотра архитектуры, сейчас в работе: cases/master/history/source pointers/API. После B остановка. Прежний запрет перехода к B выше заменён прямым разрешением владельца. Agent/OpenAI/реальные сети/Make/WordPress/production не входят.

@@ -110,3 +110,9 @@ Postiz v2.26.4 работает на 127.0.0.1:14007. Семь сервисов 
 ## Handoff — этап A выполнен
 
 Актуальное состояние — PROJECT_STATUS и docs/btty/STAGE_A.md. Проверенный baseline принят, startup db push заменён миграциями; отправка полностью закрыта сервером. Ветка btty/editorial-core не слита. Не считать запрет A реализацией approval или разрешением реальных каналов. Объекты/версии/approval ещё впереди. Ждать подтверждения B; локальное приложение оставить доступным.
+
+## Принято 14.12.2026 — Master Article и разрешение B
+
+Владелец принял A и разрешил B после обновления архитектуры. MASTER — одна каноническая статья объекта, WordPress intended target не означает Integration dependency. Владелец в основном редактирует только её. DERIVED сохраняют собственный контент/медиа/approval/history, но revision ссылается на master revision. Content Sync Agent — фундаментальное требование, не optional AI; на B агент/OpenAI/tokens не реализуются. Manual derivative edits не терять, incoming/approved/published различать, restore создаёт revision. Freshness отдельно от editorial/delivery; master edit делает derivatives NEEDS_SYNC. Stale sync result никогда не overwrites newer revision; jobs dedup/CAS в будущем обязательны. A deny-all сохраняется.
+
+Разрешён B: карточки/history/master/history/source pointers/session API/org isolation/additive migration/tests. Не реализовывать C–F и UI/agent заранее. Перед production обязательны off-Mac backup/restore и повтор clean install после восстановления Docker Hub. Проверить секреты и безопасно сохранить ветку в собственный origin без merge/force. После B отчёт и остановка. Детали — обновлённые PRODUCT/ARCHITECTURE/EDITORIAL_CORE_PLAN/BACKLOG.

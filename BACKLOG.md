@@ -1,14 +1,14 @@
-# Бэтти — согласованный backlog
+# Согласованный backlog Бэтти
 
-Обновлено 14.12.2026. Ветка btty/editorial-core. Подробный план — docs/btty/EDITORIAL_CORE_PLAN.md.
+14.12.2026. Основной сценарий — одна Master Article и производные, Content Sync Agent является обязательным ядром продукта.
 
 | Этап | Статус | Результат |
 | --- | --- | --- |
-| A — безопасность и БД | Завершён; отчёт STAGE_A.md | Backup/restore, Prisma baseline, запрет отправки, отрицательные тесты |
-| B — объекты | Ожидает отдельного подтверждения после A | Карточки, история, workspace isolation, исходники |
-| C — публикации/версии | Не начат | Независимые от аккаунтов варианты, история, медиа, incoming revisions, idempotency |
-| D — согласование/отправка | Не начат | Approve/revoke/request changes, dispatch/cancel, fake provider, unknown outcome |
-| E — интерфейс | Не начат | Объекты, редактор Postiz, проверка и история |
-| F — приёмка | Не начат | Сквозной цикл, безопасность, сохранность, UI, ресурсы |
+| A | Принят владельцем | Backup/restore, migrations, полный серверный запрет отправки |
+| B | Разрешён, в работе | Cases/history/master/history/source pointers/API/tenant isolation |
+| C | Не начат | Derivatives/версии/provenance/manual changes/Postiz links/media/import compatibility |
+| D | Не начат | Content Sync Agent, prompts/rules, CAS/dedup/freshness, approvals/dispatch/fake tests |
+| E | Не начат | Master-centric UI, Save and Sync, diff, review, история |
+| F | Не начат | Полная локальная приёмка, backup/ресурсы/UI/безопасность |
 
-Дополнительные принятые требования: восстановление создаёт новую редакцию; различать исходную автоматическую, текущую пользовательскую, входящую, одобренную и опубликованную редакции. Для неподключённых/ручных площадок предусмотреть копирование текста, загрузку медиа и ручной результат с URL. На A эти функции не реализуются. Никаких реальных публикаций или изменений Make.
+Перед промышленной эксплуатацией: независимые backup за пределами MacBook с проверкой restore; повторить clean dependency install после восстановления Docker Hub. До подключения площадок — отдельная приёмка. Make/WordPress/DNS/production не менять. После B остановка до нового подтверждения.

@@ -94,3 +94,7 @@ AGPL-ссылка на исходники должна вести на исхо�
 Без бизнес-таблиц B–D: baseline закреплённого upstream и переход с db push на migrate deploy с проверкой checksum истории и drift. Baseline существующей БД отмечается вручную инструментом только после backup/restore и rehearsal; автоматического resolve при startup нет. Политика A запрещает отправку во всех организациях без env/API-key обхода. Guards стоят до записи/очереди и до внешних действий worker; экспортируемые экземпляры провайдеров также защищены. Существующие frozen workflows не меняются. При переходе к D полный запрет заменяется проверкой конкретных revision/approval/dispatch только после fake-тестов.
 
 Remote provider tools/dashboard helpers на A временно закрыты вместе с plugs/automation: без проверенного read-only allowlist они не должны давать альтернативный путь внешней записи. Это ограничение явно учитывается при будущей проверке интеграций.
+
+## ADR-017 — Master Article SSOT (принято владельцем 14.12.2026)
+
+Заменяет прежнюю независимую ручную редактуру площадок. BttyPublication.kind MASTER/DERIVED и единый BttyRevision, без дублирующих MasterArticle моделей. Content Sync Agent обязателен в целевом ядре, реализации на B нет. Конкретный master revision и provenance/manual edits задают происхождение derivatives. Freshness отдельно от approval/delivery; stale results CAS/dedup, no-change verification, three-way conflicts и published immutability обязательны. Подробности и границы B — ARCHITECTURE.md. A принят и не ослабляется.

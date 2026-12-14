@@ -1,12 +1,12 @@
 # Архитектура редакционного ядра: Master Article
 
-Решение владельца от 14.12.2026 заменяет прежнюю концепцию независимого ручного редактирования каждой площадки. Этап A принят; этап B реализован и проверен локально. B принят владельцем, C реализован и проверен локально по STAGE_C.md; D не начат. Postiz v2.26.4 остаётся основой, libraries/btty — собственная предметная область.
+Решение владельца от 14.12.2026 заменяет прежнюю концепцию независимого ручного редактирования каждой площадки. A/B/C приняты владельцем. Серверный D реализует согласование и управление только fake/manual отправкой; фактическая приёмка — STAGE_D.md. Postiz v2.26.4 остаётся основой, libraries/btty — собственная предметная область. E не разрешён.
 
 ## Источник достоверного содержания
 
 Каждый BttyCase имеет ровно одну каноническую BttyPublication(kind=MASTER, variantKey=master). Её BttyRevision хранит заголовок, body, format, hash, actor, origin, parent/restore provenance. Статья существует без Integration и Post. WordPress delivery settings, дата отправки, remote post ID/URL относятся к будущей публикационной привязке, а не к каноническому телу. Не создаём параллельные MasterArticle/MasterRevision модели.
 
-Производные BttyPublication(kind=DERIVED) имеют собственные title/body/media/hashtags/format/settings/schedule/history/approval. Каждая их revision ссылается sourceMasterRevisionId на конкретную каноническую редакцию своего объекта и workspace. Ручная корректировка допустима как исключение; origin/manualChanges/provenance позволяют отличать исходный импорт, текущую пользовательскую редакцию, входящие предложения, одобренную и фактически опубликованную редакции. Последние две ссылки относятся к будущим approval/delivery сущностям; current не подменяет published.
+Производные BttyPublication(kind=DERIVED) имеют собственные title/body/media/hashtags/format/settings/schedule/history/approval. Каждая их revision ссылается sourceMasterRevisionId на конкретную каноническую редакцию своего объекта и workspace. Ручная корректировка допустима как исключение; origin/manualChanges/provenance позволяют отличать исходный импорт, текущую пользовательскую редакцию, входящие предложения, одобренную и фактически опубликованную редакции. На D BttyApproval и BttyDispatchCommand/Attempt фиксируют последние две ссылки; current не подменяет published.
 
 ## Модели этапа B
 
@@ -29,7 +29,7 @@ lastCheckedMasterRevisionId позволяет зафиксировать про
 
 BttySyncJob — durable immutable context/result audit с inputHash(base,target,generation,rules). Получение результата и freshness checks сериализованы с master/manual edits; stale сохраняется без изменения head/status. No-change сохраняет audit и checked reference без новой текстовой редакции. Ручные изменения ведут к incoming/conflict. Контракт ContentSyncProvider не содержит approval/delivery полномочий. Полный агент, очередь/outbox/автозапуск и семантический three-way merge не реализованы.
 
-BttyImportReceipt сериализует org/source/externalCaseId (advisory lock), dedup по sourceVersion+payloadHash. Повторный новый import сохраняет incoming и не меняет current, даже для master. BttyPostLink с tenant FK связывает существующий native root DRAFT, не создавая/планируя Post; snapshot hash показывает divergence. На D BttyApproval и BttyDispatchCommand будут ссылаться на конкретные revision/hash; publishedRevision фиксируется отдельно.
+BttyImportReceipt сериализует org/source/externalCaseId (advisory lock), dedup по sourceVersion+payloadHash. Повторный новый import сохраняет incoming и не меняет current, даже для master. BttyPostLink с tenant FK связывает существующий native root DRAFT, не создавая/планируя Post; snapshot hash показывает divergence. На D BttyApproval и BttyDispatchCommand ссылаются на конкретные revision/hash; фактически опубликованная revision хранится в command/attempt независимо от working head.
 
 ## BTTY Content Sync Agent — фундаментальная будущая функция
 
@@ -66,3 +66,19 @@ A не отменяется. Перед изменением рабочей БД
 ## API этапа C
 
 Контракт и ограничения — API.md и STAGE_C.md. Новых зависимостей нет. Temporal workflow не изменены; provider guards A сохранены.
+
+## Реализация D: review и delivery
+
+У существующей Publication добавлены deliveryConfig/deliveryVersion, reviewVersion и activeApprovalId. Ровно четыре новые модели: immutable BttyApproval, BttyDispatchCommand, BttyDispatchAttempt и append-only BttyActionEvent. Последняя хранит события и idempotency receipts; отдельная дублирующая approval/history/outbox модель не вводится. Одобрение включает revision/contentHash, platform/format, полный target, plannedAt и ordered immutable media IDs/SHA256/размер/MIME. Существенные settings входят в revision.contentHash. Реальные account credentials не хранятся в target: допустимы только FAKE/MANUAL.
+
+Review preview получает точную SELECTED выборку либо ALL_CURRENT_CASE, подписывает org/actor/purpose/набор и версии/планы/срок10min. Token содержит digest view, полный снимок возвращается отдельно. Confirm под сортированными case row locks перечитывает набор и обнаруживает изменение revision, review/target versions, freshness, membership набора и delivery occupancy. Массовое approve атомарно относится только к просмотренным revisions, не к будущему контенту. SUBMIT/APPROVE/RETURN/REVOKE сохраняют события, но не создают команд отправки. Одобрение возможно без реального канала при явно заданном FAKE либо MANUAL target.
+
+Команды создаются отдельным DISPATCH confirm: индивидуальные now/schedule, свой UTC instant и IANA zone для каждой публикации. ISO offset должен соответствовать зоне на заданный момент. Непригодные stale/manual/unconfigured/unapproved/already committed материалы явно перечислены в excluded; изменение этого набора между просмотром и подтверждением —409. Для MANUAL_RECORD требуется один current approved материал, дата и HTTPS URL; источник USER_CONFIRMATION отличается от FAKE_API. Это фиксация слов пользователя, не доказательство API публикации. Исторический backfill вне current approved snapshot пока не реализован.
+
+DB-trigger на Publication сериализует изменения с case lock, отзывает active approval и блокирует READY commands при material change. Изменение MASTER централизованно в SQL переводит DERIVED в NEEDS_SYNC/generation+1. Даже сохранённое одобрение stale версии не проходит gate; no-change attestation может вернуть freshness без новой редакции и сохранить approval при неизменном снимке. MASTER PATCH поддерживает ordered immutable media refs в существующей Revision.content/RevisionAsset. Незамороженные inline HTML/Markdown media и URL в медиа-settings отклоняются review gate; внешний fetch не выполняется.
+
+BttyDeliveryWorker — отдельный backend interval500ms с защитой от overlapping pump. Он не меняет Temporal и не вызывает IntegrationManager. Case row lock + command CAS сериализуют claim; EXECUTING/claimToken/attempt STARTED/lease30s фиксируются до fake вызова. Это консервативная граница отмены: READY можно гарантированно отменить до выигравшего claim; после EXECUTING ответ BTTY_EXTERNAL_MAY_HAVE_STARTED/cancellationGuaranteed=false. Case edits/master/revoke и другие dispatch операции конфликтуют с EXECUTING. Final gate повторяет действующие роли requester/approver, current revision/hash/approval/freshness/recipient и фактические media SHA256 непосредственно перед fake.send. Case/authority locks удерживаются через ограниченный fake вызов. Это испытанная локальная модель, а не обещание атомарности PostgreSQL с будущим внешним API.
+
+Command states независимы от review и sync: READY/EXECUTING/SENT/FAILED_SAFE/UNKNOWN/BLOCKED/CANCELLED/MANUAL_RECORDED. Safe rejection допускает только явный RETRY с актуальной проверкой; истёкший EXECUTING lease и неоднозначный timeout дают UNKNOWN/RECONCILE_REQUIRED, без автоматического повтора. Partial success комплекта сохраняется по каждой команде. Unique active dedup key org/publication/platform/mode/recipient запрещает вторую отправку после SENT/UNKNOWN/manual, в том числе с новым approval/request key. Новая самостоятельная публикация оформляется новым variant; редактирование/удаление опубликованного не происходит автоматически. UNKNOWN требует будущего процесса сверки; endpoint слепого разблокирования отсутствует.
+
+Approval/event/завершённые attempts неизменяемы; command identity и разрешённые переходы защищены SQL. Используется обычная session ADMIN/SUPERADMIN и актуальная UserOrganization, CSRF/Origin. Импортные DTO и ContentSyncProvider не имеют approval/dispatch прав. Глобальный A deny-all остаётся без исключений; native API/workflows/repeats/plugs/comments/autopost не используют fake разрешения. Подробные проверки и границы — STAGE_D.md.

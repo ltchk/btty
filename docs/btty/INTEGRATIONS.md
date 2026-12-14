@@ -136,3 +136,7 @@ RSS рассматривать только как отдельную гипот
 ## C editorial catalog (14.12.2026)
 
 В C telegram/vk/ok/dzen/max/instagram/tiktok — **ключи редактируемых производных**, а не подтверждённые каналы отправки. Любой вариант создаётся без Integration. Для поддержанного native Postiz provider есть explicit root-DRAFT link с divergence detection; он не изменяет Post/не запускает очередь. WordPress остаётся intended target Master Article, без подключения. Make/Drive/ИИ не подключаются; JSON import и ContentSyncProvider проверяются только синтетическими данными. Индивидуальные редакционные rules snapshots пока серверные defaults, продуктовый редактор промптов/реальные platform limits предстоят.
+
+## D: fake/manual, без внешних подключений
+
+Редакционная platformKey не равна real provider support. D target принимает только FAKE/MANUAL и логический recipient key. Ни один native connector не включён, fake не обращается в сеть. Approval/master media/history не требуют WordPress/social аккаунта. Manual publication записывает слова пользователя и URL current approved/fresh материала, а не подтверждённый API ответ. Native calendar/editor/media/канальные механизмы сохраняются; разрешение реальной отправки потребует отдельного transport adapter и приёмки. Make/Drive/WordPress/DNS/production не менялись.

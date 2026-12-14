@@ -1,6 +1,6 @@
 # Технический план редакционного ядра
 
-Обновлено 14.12.2026 по разрешению владельца на C. Postiz v2.26.4 / `2174aebd2a17663f7617c6e84d481e81a67130d0`, ветка `btty/editorial-core`. A и B приняты. C реализован и прошёл локальные проверки (STAGE_C.md); затем обязательная остановка. D–F требуют подтверждения.
+Обновлено 14.12.2026 по разрешению владельца на D. Postiz v2.26.4 / `2174aebd2a17663f7617c6e84d481e81a67130d0`, ветка `btty/editorial-core`. A/B/C приняты. D: серверное согласование и fake/manual dispatch; реализация и фактические проверки — STAGE_D.md. После D остановка; E/F требуют подтверждения.
 
 ## Неизменная концепция
 
@@ -15,7 +15,7 @@ BTTY Content Sync Agent — фундаментальная будущая фун
 | A, принят | Проверенный backup/restore, Prisma baseline/versioned migrations, server/worker/provider blanket deny; никаких реальных каналов |
 | B, принят | Case/history/source pointers; canonical article/history; session API, tenant/role/CSRF/CAS/idempotency |
 | C, выполнен локально | DERIVED rich drafts для семи и будущих platform/format keys; revisions/manual/import/incoming/restore; common immutable media; sync protocol/CAS/dedup/no-change; synthetic import; explicit Postiz draft reference |
-| D, только после подтверждения | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit, fake provider/errors/unknown outcome. Agent/outbox/real prompts/semantic merge — отдельные согласованные работы, не подразумеваются результатом C |
+| D, выполнен локально; STAGE_D.md | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit, fake provider/errors/unknown outcome. Agent/outbox/real prompts/semantic merge — отдельные согласованные работы, не подразумеваются результатом C |
 | E | Master-centric UI, Save and Sync, freshness/diff/history/review; компоненты существующего Postiz |
 | F | Полный редакционный цикл, безопасность/restore/UI/ресурсы и окончательная локальная приёмка |
 
@@ -43,8 +43,16 @@ MASTER edit транзакционно помечает DERIVED NEEDS_SYNC/gener
 
 Импорт новых sourceVersion хранит incoming и не overwrites working; одинаковый token+payload возвращает receipt, иной payload даёт409. Идентификаторы платформ/форматов расширяемы. Реальные Make/Drive/WordPress не вызываются. Media принимаются из уже загруженных локальных Postiz файлов: org/SHA256 snapshot один раз, ссылки используются многократно, historical bytes не удаляются; отдельная политика orphan GC остаётся будущей. Postiz link не обещает двустороннюю синхронизацию редакторов или отправку.
 
-Риски/границы: реальный агент и semantic merge не реализованы; default prompts — редакционные настройки, не доказанные ограничения внешних API; local storage only; нет autoSync/outbox/error retry UI; большие истории пагинируются; snapshots требуют отдельного backup. Перед production обязательны off-Mac backup/restore и clean dependency install после доступности Docker Hub. Постоянные 60 GiB/4 CPU/6 GiB сохраняются, исключение B на C не переносится.
+Риски/границы: реальный агент и semantic merge не реализованы; default prompts — редакционные настройки, не доказанные ограничения внешних API; local storage only; нет autoSync/outbox/error retry UI; большие истории пагинируются; snapshots требуют отдельного backup. Перед production обязательны off-Mac backup/restore и clean dependency install после доступности Docker Hub. Действующие пороги40/25/60 GiB и Docker4 CPU/6 GiB — LOCAL_DEVELOPMENT.md. Исторические исключения B/C завершены.
 
 ## Критерии приёмки
 
 Создание без аккаунтов, несколько форматов, независимое rich редактирование; immutable origin/history/restore; stale marking после master edit; changed/no_change/conflict/error; параллельные manual/master saves и поздний job; повторный/параллельный импорт с защищёнными ручными версиями; media dedup/version/order/cover/history/deletion/tenant isolation; безопасный draft link/divergence; сохранность прежних данных; полная сборка frontend/backend/orchestrator; unit/real-PG/HTTP/safety/native regression; backup/restore приватных bytes; restart/persistence; ресурсный журнал; scan исходников/исходящей истории на секреты; собственный origin push без merge. Фактические результаты фиксируются в STAGE_C.md/PROJECT_STATUS, не предполагаются по чтению кода.
+
+## Реализация D
+
+Существующие Publication/Revision и freshness используются повторно. Новые BttyApproval/DispatchCommand/DispatchAttempt/ActionEvent разделяют review, human intent, попытку/результат и append-only аудит/idempotency. Файлы: libraries/btty/src/delivery (contracts, snapshots, review, delivery, clock, fake-provider, write-lock, worker), backend btty/delivery.controller.ts и api.module.ts. Новых зависимостей/lockfile изменений нет. schema.prisma дополнена additive SQL20261214150000_btty_approval_dispatch. Case/master/revision/sync writers получают общий execution conflict guard; master stale marking централизован в DB trigger. MASTER media используют прежние Revision.content/RevisionAsset.
+
+Приёмка: индивидуальный/массовый review с подписанным exact view; изменение набора/редакции; content/media/target approval binding; master stale и no-change; now/schedule/reschedule/cancel/отзыв; параллельные workers/edit/master/revoke; partial success/dedup/UNKNOWN/no blind retry; explicit safe retry; manual provenance; tenant/role/CSRF/import/native bypass negatives; checksum tampering; миграция restored/empty/repeat и live preservation; полный build/unit/PG/HTTP/native/gate/restore/restart. Операторские scripts stage-d-* и resource wrapper сохраняют отчёты приватно. Реальные провайдеры остаются закрыты unconditional guard A, fake не изменяет Temporal или native publishing pipeline.
+
+Границы D: нет E UI, AI/outbox/remote connectors, разрешения native transport, автоматической сверки UNKNOWN или исторического manual backfill. Нельзя считать локальный fake успех проверкой внешнего API. Перед production отдельные release design/приёмка/off-Mac backup/clean install обязательны.

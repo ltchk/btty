@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | A | Принят владельцем | Backup/restore, versioned migrations, server/worker/provider deny-all |
 | B | Принят владельцем | Case/history/master/history/source pointers/session API |
-| C | Реализован и проверен локально, ожидает приёмки | Rich derivatives/immutable revisions/media; sync API/CAS/dedup/no-change/manual conflicts; synthetic import; explicit Postiz draft reference; STAGE_C.md |
-| D | Не начат, нужно подтверждение | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit/errors/unknown outcome, fake provider |
+| C | Принят владельцем | Rich derivatives/immutable revisions/media; sync API/CAS/dedup/no-change/manual conflicts; synthetic import; explicit Postiz draft reference; STAGE_C.md |
+| D | Реализован и проверен локально, ожидает приёмки | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit/errors/unknown outcome, fake provider |
 | E | Не начат | Master-centric UI, Save and Sync, diff/freshness/history/review; компоненты Postiz |
 | F | Не начат | Полный редакционный цикл, UI/load/resource/restore приёмка |
 
@@ -19,4 +19,6 @@ Media/import: large-data pagination списков publications/assets (теку
 
 До промышленной эксплуатации: независимые off-Mac encrypted backups + restore; повтор clean dependency install после нормальной доступности Docker Hub; план Temporal state transfer. Текущие копии локальны. Реальные каналы — отдельная приёмка, Make/WordPress/DNS/production не менять.
 
-Диск: DISK_USAGE.md содержит read-only inventory и рекомендации.40/25 можно рассмотреть для bounded warm runtime/build,60 оставить для cold/неизмеренных/больших операций. Постоянная политика пока60/default emergency25, только завершение C имело отдельное55/55. Решение владельца о новой политике/очистке ещё не принято. Не выполнять pruning/deletion/изменения Docker.raw/GC. После C остановка до подтверждения, merge запрещён.
+Ресурсы: владелец утвердил40 GiB normal /25 emergency /60 cold-large. Перед фазой оценивать peak и запас; Docker4 CPU/6 GiB. DISK_USAGE.md сохраняет исторический read-only C inventory; новая политика описана в LOCAL_DEVELOPMENT.md. Очистка не разрешена: не выполнять pruning/deletion/Docker.raw/GC. После D остановка до подтверждения E, merge запрещён.
+
+D границы/follow-up: реальная provider materialization и gate по точному native payload требуют отдельной реализации/приёмки; A не ослабляется. UNKNOWN reconciliation workflow без blind retry, historical manual backfill вне current approved snapshot, UI экспорта/копирования медиа и осмысленного preview остаются дальнейшими задачами. Повторная новая публикация после SENT требует явного отдельного variant, автоматическое update/delete не реализовано. Fake500ms worker не считается real network reliability design. Реальная semantic проверка no-change пока human/fake, не доказательство истинности генерации.

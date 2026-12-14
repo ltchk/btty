@@ -181,3 +181,28 @@ Sync result от устаревшего context возвращает201 с statu
 Начальный импорт с медиа можно провести в три шага: envelope case/master без publications → регистрация Media snapshots созданного case → новая sourceVersion с derivatives/assetVersionId. Идентичный master не получает лишнюю incoming текстовую редакцию, receipt сохраняется. Любые импортированные derivatives требуют review; один пакет не доказывает актуальность сгенерированного текста.
 
 Приёмка C:97 session HTTP checks пройдены, A HTTP publishing negatives12, compiled PG26. Если Postiz link ещё отсутствует, текущий Nest endpoint GET …/postiz-link возвращает200 с пустым телом; это не создание Post/Integration. Существующая связь возвращается JSON с state/diverged/publicationDisabled. Terminal sync context доступен отдельно, list audit компактен. После stop/up actual session GET текущей publication и authenticated private-media download проверены по version/hash/SHA256.
+
+## Stage D — session review и fake/manual delivery
+
+Тот же prefix/guard, только обычная session ADMIN/SUPERADMIN для write; свежие membership/CSRF/Origin обязательны. API key, OAuth и импортный DTO не могут одобрять/отправлять. GET подчиняется workspace isolation. Полноценный UI отсутствует.
+
+| Метод/путь | Назначение |
+| --- | --- |
+| PATCH /cases/:caseId/publications/:id/target | MASTER/DERIVED: expectedVersion, expectedDeliveryVersion, target FAKE/MANUAL |
+| POST /review/preview | purpose SUBMIT/APPROVE/RETURN/REVOKE/DISPATCH/MANUAL_RECORD; selection SELECTED publicationIds либо ALL_CURRENT_CASE caseId; возвращает token, members, excluded, observed, expiresAt |
+| POST /review/confirm | token + key(стабильный ASCII1..128, например UUID) + необязательная note; четыре review действия |
+| GET /publications/:id/review-history | Неизменные approvals и action events, limit/offset |
+| POST /dispatch/confirm | Отдельный token DISPATCH/MANUAL_RECORD + key + note |
+| GET /publications/:id/dispatches | Команды с попытками, limit/offset |
+| GET /dispatch/:id | Попытки, статус, cancellationGuaranteed, requiresReconciliation |
+| POST /dispatch/:id/cancel | expectedVersion + key; до external boundary |
+| POST /dispatch/:id/reschedule | expectedVersion + key + at(ISO offset) + timeZone(IANA), только READY |
+| POST /dispatch/:id/retry | Те же поля, только FAILED_SAFE и новое действительное gate |
+
+Пример target: `{expectedVersion:1,expectedDeliveryVersion:0,target:{mode:"FAKE",recipientKey:"fake:telegram-demo",label:"Demo",simulation:"success"}}`. Другой разрешённый mode — MANUAL, без simulation. Никаких Integration IDs/access tokens/real provider flags. Fake simulations: success, safe_error, reject_once, timeout_before, timeout_after, slow_success. Они создают только синтетические ID/URL без сетевого вызова.
+
+Для review: `{purpose:"APPROVE",selection:{kind:"SELECTED",publicationIds:["…"]}}`; затем `{token:"…",key:"UUID"}` на /review/confirm. Для DISPATCH preview добавляется plans по каждому включённому материалу: `{publicationId:"…",when:"SCHEDULE",at:"2030-01-02T13:00:00+03:00",timeZone:"Europe/Moscow"}` либо when NOW без at. Без plans выбранные пригодные материалы получают NOW/UTC. Перед confirm показать excluded и точные recipients/revisions; token10min не заменяет повторную серверную проверку.
+
+MANUAL_RECORD preview: одна публикация, `manual:{at:"2026-12-01T10:00:00Z",timeZone:"UTC",url:"https://example.invalid/article"}`; confirm на /dispatch/confirm. URL без credentials, время не в будущем, target MANUAL и current approved/fresh snapshot. Нет автоматического подтверждения исторических/неизвестных результатов.
+
+POST201/PATCH200, чужие UUID404, недостаточные права403, строгий DTO422, version/view/idempotency/state/freshness409. После boundary отмена/повтор UNKNOWN возвращают409 с кодом конфликта; GET достоверно сообщает неизвестный результат и требует сверки. Receipt повторяется только с тем же payload/key и правами, новый payload с тем же key конфликтует. Approval replay не создаёт dispatch. MASTER PATCH дополнительно принимает media:[{assetVersionId,cover}], восстановление сохраняет media history.

@@ -115,3 +115,16 @@ Master остаётся BttyPublication(MASTER)/BttyRevision, без дубли�
 ## ADR-022 — C runtime принят техническими проверками; storage policy остаётся открытой
 
 14.12.2026. C additive SQL прошёл restored/empty/live и startup gate, обновлённый app оставлен healthy после полного restart; факты — STAGE_C.md. Владелец разово разрешил completion при59,5 GiB с stop55; default minimum60/emergency25, Docker4/6 не менялись. Инвентаризация только read-only: каталог/backup малы, Docker images/cache — основной расход; shared bytes не суммировать повторно. Рекомендация40/25 для bounded warm операций и60 для cold/large требует отдельного решения; пока не применяется. Cleanup/GC/volumes/images/Docker.raw не менять без согласования. Свежая pre-live и post-test DB/media копии восстановлены, но off-Mac backup и clean install остаются blockers до production. D/agent/UI не разрешены этим handoff.
+
+## ADR-023 — D approval/dispatch только fake, отдельная граница отмены
+
+Принят к реализации по разрешению владельца. Существующие Publication/Revision дополнены active approval/reviewVersion/target. Четыре сущности Approval/Command/Attempt/ActionEvent отражают разные обязанности; approval immutable, event также idempotency receipt. Bulk confirm связывается HMAC digest конкретного view и повторным CAS набора. Freshness/review/delivery независимы. DB invalidation guards защищают всех writers, master stale trigger заменяет дублирующий application updateMany. Claim EXECUTING — консервативная граница гарантированной отмены. Только bounded fake provider с final gate под locks; native A guard не ослабляется, Temporal не меняется. Unknown не retry; manual confirmation имеет отдельный источник. Реальный transport/UI/AI — вне D. Подробности и фактические тесты — STAGE_D.md.
+
+## ADR-024 — утверждённые ресурсы40/25/60
+
+Владелец утвердил40 normal,25 emergency,60 cold/large; прежняя рекомендация DISK_USAGE теперь принята с явным бюджетом peak перед операцией. run-monitored проверяет также25+estimated growth+5 запас, крупная оценка≥10 требует60. Docker4/6 прежний, prune/удаления user data/backups/volumes/других проектов запрещены без отдельного согласования. Исторические C55/B40 исключения не используются на D.
+
+
+## ADR-025 — техническое завершение D, не разрешение реальной отправки
+
+14.12.2026. D migration/rehearsal/live preservation/105-table restore и full restart/persistence прошли. Full frontend/backend/orchestrator build,unit30,PG46,HTTP192,safety15/HTTP12/gate3,native11+11/canary2 подтверждены.56 runtime source hashes совпадают;7 healthy/PM2online,OOMfalse. Факты/границы/ресурсы — STAGE_D.md. A unconditional deny сохранён, fake transport не открывает native providers, Temporal workflow не меняются. Positive fake tests не являются приёмкой real API. UNKNOWN и manual provenance сохраняются при restart, слепого повтора нет. Остались off-Mac backup/clean install/real transport/reconciliation/UI; после D ждать подтверждения E, merge запрещён. Окончательная продуктовая приёмка D остаётся у владельца.

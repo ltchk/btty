@@ -38,3 +38,14 @@
 Остальные C файлы находятся в libraries/btty/src/editorial, apps/backend/src/btty и infra/local. Temporal workflow/activity/policy/provider wrappers A, Postiz State, frontend/editor/calendar и lockfile на C не меняются. Media/Post compound keys не изменяют прежние PK. Source-level integration ограничена registration/media deletion/schema; upstream merge обязан повторить provider mutation audit, native drafts/media regression и миграционный drift. BTTY sync jobs не используют/не модифицируют Temporal history. Локальный compose добавляет явный private-media volume, backup/restore умеет оба volumes.
 
 C финальная проверка: unit27, PG26, HTTP97, safety matrix15/HTTP12/gate3, native regression11+11, restart/persistence/restore.43 production sources/workflows/migrations/lockfile совпали с image. Host-only operator changes: scripts/btty-local up и database.thaw используют --pull never для имеющихся pinned images (явный pull остаётся отдельно); run-monitored имеет explicit one-time C55 flag, defaults60/25 не изменены. Disk audit только читает и сохраняет private reports. Business runtime исходники после full build не менялись. Итог и ограничения — STAGE_C.md/DISK_USAGE.md.
+
+## Добавления D
+
+| Путь | Причина | Проверка |
+| --- | --- | --- |
+| schema.prisma +20261214150000_btty_approval_dispatch | Четыре BTTY delivery/review модели, tenant FK/immutable snapshots/command transitions/dedup; прежние native поля не меняются | restored/empty/repeat SQL, original-data projection, live drift, PG conflicts/immutability |
+| apps/backend/src/api/api.module.ts | Authenticated BttyDeliveryController и независимый fake worker/services | Full build, session API/role/CSRF/tenant, fake automatic dispatch |
+
+Собственные BTTY Case/Editorial writers используют общий execution guard; master stale marking перенесён из CasesService updateMany в SQL trigger для единой защиты writers. MASTER media переиспользуют Revision.content/RevisionAsset. Новые delivery файлы изолированы в libraries/btty/src/delivery и backend/btty. Нет новых dependencies/lockfile, UI/native editor/calendar не меняются. MediaRepository guard C сохранён. Все frozen Temporal workflows, activities и policy/provider wrappers A не менялись относительно принятого C. Global blanket deny остаётся unconditional, fake path не открывает native allow-ветку.
+
+Upstream merge должен сохранить registration, tenant compound keys и все custom SQL checks/indexes/triggers (Prisma schema не описывает их полностью), повторить миграционный checksum/drift gate, audit новых native mutations и test matrix A–D. Автоматический db push/reset запрещён. Отсутствие Git conflicts не доказывает безопасность. Infrastructure/resource policy40/25/60 — собственные operator files, historical exceptions B/C больше не используются.

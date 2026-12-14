@@ -76,3 +76,7 @@ docker compose -p btty-prod --env-file .secrets/prod.env -f compose.yaml -f comp
 ## Что сейчас выполнено
 
 Подготовлена процедура и критерии; реальные dump/restore, rehearsal и VPS deployment ещё не выполнены. Система не запущена, данные не переносились, DNS не менялся.
+
+## Актуальное локальное состояние A–D
+
+Исторические утверждения «ещё не выполнено» выше относятся к раннему проекту переноса. Локальные application DB + public/private-media backup/restore rehearsals выполнены на A/B/C и повторяются на D; фактические manifest/count/checksums и restart evidence — STAGE_D.md. Перенос на VPS/production, off-Mac encrypted backup/restore и перенос Temporal state не выполнялись и остаются обязательными до эксплуатации. D approvals/commands/attempts/audit — часть DB export; UNKNOWN не превращается в retry после restore. Real publishing по-прежнему запрещён A.

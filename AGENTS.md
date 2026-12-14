@@ -12,7 +12,7 @@
 
 Решение от 13.12.2026 (ADR-013): первоначальная разработка и основные тесты Бэтти выполняются на MacBook. VPS не арендовать, DNS/btty.ru и production не менять до отдельного решения. Не трактовать это как разрешение менять действующие Make или делать реальные публикации.
 
-Проверенный компьютер: Intel x86_64, 8 ядер/16 потоков, 16 GiB RAM; более 86 GiB свободного места после очистки владельцем. Перед install/pull/build/start повторить disk/pressure/port preflight. Инженерный порог свободного диска — минимум 60 GiB, предпочтительно 80; не удалять данные для его достижения без согласования. Наличие около 4 GiB занятого swap требует замера нагрузки, но само по себе не доказывает текущую нехватку RAM.
+Проверенный компьютер: Intel x86_64, 8 ядер/16 потоков, 16 GiB RAM; более 86 GiB свободного места после очистки владельцем. Перед install/pull/build/start повторить disk/pressure/port preflight. Постоянные инженерные пороги (разрешение D): минимум40 GiB для обычной разработки/сборок на существующей базе, аварийная остановка при25 GiB; минимум60 GiB для чистой установки зависимостей, крупных операций и ресурсоёмких перестроений окружения. Перед каждой операцией оценить пиковый дополнительный расход и запас; если его недостаточно, запросить отдельное разрешение. Автоматически ничего не очищать для достижения порога. Наличие около 4 GiB занятого swap требует замера нагрузки, но само по себе не доказывает текущую нехватку RAM.
 
 Использовать существующий Docker Desktop + Compose, dev-контейнер с Node/pnpm по закреплённому upstream и linux/amd64, не менять глобальные Node 24/pnpm 11. Docker VM настроена на 4 CPU/6 GiB RAM; Engine подтверждает 4 CPU и около 5,78 GiB доступной памяти. Один полный контур за раз; измерять CPU/RAM/swap/disk при старте и сборке, не увеличивать лимиты автоматически.
 
@@ -131,3 +131,17 @@ Master Article и session API реализованы, SQL migration примен
 Актуальная приёмка — PROJECT_STATUS и docs/btty/STAGE_C.md. C models/API/rich revisions/immutable media/sync contracts/import/draft references реализованы, SQL применён после свежей verified копии, полный build и unit/PG/HTTP/safety/native regression/restart/persistence/restore пройдены. Все7 сервисов оставлены healthy на loopback14007. ИИ/реальные интеграции/UI/D не начаты, A deny-all сохранён.
 
 Владелец отдельно разрешил только завершение C при59,5 GiB с аварийным55; explicit C flag не меняет постоянный minimum60/default emergency25 и не переносится на D. Docker4 CPU/6 GiB прежний. Read-only диск-аудит/рекомендация40/25 — docs/btty/DISK_USAGE.md; никаких pruning/deletion/перенастроек/удалений backup/volumes не выполнялось. Не применять рекомендации автоматически. До production off-Mac backup/restore и clean-install recheck остаются обязательными. После отчёта C ждать подтверждения владельца, без merge в btty/main.
+
+
+## Разрешение — этап D, C принят владельцем
+
+Разрешены только серверные review/approval/commands/attempts/audit/manual confirmation и fake delivery. MASTER остаётся SSOT. Approval привязан к immutable revision/content/media checksums/platform/recipient/settings; bulk подтверждается конкретным серверным view с проверкой изменения набора. Approval не отправляет. Отдельные commands now/schedule/reschedule/cancel, per-platform times/time zones, CAS/idempotency/worker claims/final gate/unknown result без blind retry. Все реальные провайдеры по-прежнему полностью закрыты A; fake не использует native provider allow path. ИИ/import не получают approve/dispatch capabilities. Новых UI/E, реальных соцсетей/ИИ/OpenAI/Make/Drive/WordPress/DNS/production не начинать. Temporal workflow не менять. Перед live migration свежий verified backup; full build/tests/regressions/restart/restore, docs/коммиты/scan/push без merge. Оставить7 healthy на14007 и ждать подтверждения E.
+
+Утверждена постоянная политика40/25/60 выше; C55 exception завершён и не используется для D. Docker4 CPU/6 GiB прежний. Оценивать disk peak до операций, не удалять user data/backups/volumes/чужие ресурсы автоматически.
+
+
+## Handoff — этап D завершён локально,14.12.2026
+
+A/B/C приняты владельцем. D серверные review/approval/commands/attempts/audit/manual/fake реализованы и проверены; отчёт STAGE_D.md/PROJECT_STATUS. SQL применён после fresh verified backup,105-table/public/private restore, full stop/up и authenticated persistence прошли. Unit30,PG46,HTTP192,safety15/HTTP12/gate3,native11+11,canary2;56 runtime hashes match.7 healthy на14007,PM2 все online. Код782ae13,operators c421404, docs handoff — Git history.
+
+Постоянные40 normal/25 emergency/60 cold-large и оценка peak действуют; Docker4/6 неизменен. Минимальный sample56,11/final≈56,25 GiB,pressure normal,очисток нет. Real providers полностью закрыты A без allow exceptions; fake standalone и не использует Temporal/native provider. UNKNOWN не retry автоматически, manual — USER_CONFIRMATION current approved snapshot, historical backfill/reconciliation real transport — будущие отдельные работы. Agent/OpenAI/Make/Drive/WordPress/DNS/production/UI не подключались/не менялись. Off-Mac backup/restore и clean install остаются до production. После отчёта D ждать владельца; E и merge в btty/main не разрешены.

@@ -6,7 +6,7 @@
 
 Все первоначальные основные работы выполняются локально. Подробный результат диагностики и выбранная Compose-схема — [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md). Docker и Compose установлены; Engine через текущий socket недоступен. Контейнеры не запускались. Mac Intel i9/16 GiB подходит для ограниченного dev-контура после освобождения диска и замера нагрузки.
 
-Начальный ориентир VM — 4 CPU / 6 GiB RAM; свободное место перед downloads/install/build минимум 60 GiB, предпочтительно 80 GiB. Сейчас около 30 GiB. Это инженерный ресурсный порог, не уже настроенный лимит. Сохранение состояния через named volumes и независимые backups; исключить down -v и глобальную очистку.
+Локальная VM ограничена4 CPU/6 GiB RAM. Утверждённая политика D: минимум40 GiB для обычной разработки/сборок на существующей базе, минимум60 GiB для clean install/крупных операций/перестроения окружения, аварийная остановка≤25 GiB. До каждой фазы оценить дополнительный пик и запас; подробности — LOCAL_DEVELOPMENT.md. Сохранение состояния через named volumes и независимые backups; исключить down -v и глобальную очистку.
 
 Используем существующий Docker Desktop; дополнительные runtime/туннельные инструменты сейчас не устанавливаем. Dev и staging на Mac запускаются по очереди с раздельными project names/volumes/secrets. Будущий prod не наследует локальные bind mounts, ports или URL. Переносимый export/restore описан в [MIGRATION.md](MIGRATION.md).
 
@@ -110,3 +110,9 @@ Reverse proxy Caddy либо Nginx перед приложением; выбра
 `compose.local.yaml` использует `btty/postiz-local:editorial-c` и отдельный `btty-dev_btty-assets:/btty-assets` для immutable snapshots. Не раздавать эту директорию статическим сервером. `database.py` включает uploads и существующий private volume в manifest/backup/restore. C migration rehearsal/live application — `infra/local/stage-c-db.py`; SQLsha/verified restore/old-column comparison обязательны. Сборку выполнять с остановленным всем BTTY контуром через run-monitored.py, сохраняя Docker4 CPU/6 GiB и minimum60 GiB. B exception не применяется. Операторские private reports находятся в .local, не в образе/коммите.
 
 C завершён: working migration применена после свежей verified backup, post-test101-table/private-media restore и полный stop/up прошли,7 healthy. up/thaw не обращаются к registry автоматически (`--pull never`); missing image — явная отдельная pull-фаза с preflight. Для этого completion владелец разрешил55 GiB, передавался только --stage-c-resource-exception; default60/25 неизменен. Флаг не разрешает будущие этапы/очистки. Полный storage review — DISK_USAGE.md.
+
+## Текущая конфигурация D
+
+Compose app/gateway используют image editorial-d; gateway остаётся loopback14007. Изменения Temporal workflow отсутствуют; автоматический D worker находится только в backend и принимает исключительно FAKE commands. Startup checksum/drift gate требует миграцию20261214150000_btty_approval_dispatch. Rehearsal/live/verify — infra/local/stage-d-db.py, compiled tests — stage-d-integration.py, runtime HTTP — stage-d-http.py, gate/persistence/runtime checks — одноимённые stage-d-* scripts. Нельзя запускать новый backend поверх pre-D schema или обходить migrate.cjs.
+
+Перед live apply — свежая backup БД/uploads/private-media и restore-check; сравнение данных с замороженным источником обязательно. Сохранить историю approval/intents/attempts/UNKNOWN вместе с контентом. После перемещения среды локальные fake approvals не дают разрешения реальным провайдерам. Работающее приложение после тестов содержит только синтетические fake/manual результаты; real dispatch A deny-all остаётся. Точные итоги — STAGE_D.md.

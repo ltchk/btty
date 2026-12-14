@@ -1,13 +1,13 @@
 # Дорожная карта
 
-14.12.2026. Этап A принят. Этап B локально завершён с Master Article как Single Source of Truth; отчёт STAGE_B.md. B принят владельцем, C реализован и проверен локально (STAGE_C.md). D не начат. Предыдущий исследовательский порядок заменяется текущими A–F из [BACKLOG.md](../../BACKLOG.md).
+14.12.2026. A/B/C приняты владельцем. D разрешён и реализован серверно; фактические проверки и границы — [STAGE_D.md](STAGE_D.md). E/F не начаты и требуют отдельного подтверждения. Текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md).
 
-B: сначала пересмотр архитектуры, затем четыре модели, additive migrations, карточки/master/history/source pointers и session-only API; изоляция, CSRF, optimistic locks, dedup/restore и регрессия A. Никаких ИИ-вызовов или новых UI на этом этапе.
+A: backup/restore, Prisma baseline/versioned migrations, unconditional server/worker/provider deny-all. B: case/history/master/history/source pointers/session API. C: независимые rich derivatives и immutable media, происхождение/restore, безопасные import/sync contracts, CAS/dedup/no-change/incoming защита, Postiz draft reference. Одна Master Article остаётся SSOT.
 
-C: derivatives и происхождение от master revision, отличать initial/current/incoming/approved/published, media, отдельный Postiz adapter, совместимость Make payload.
+D: review/approval точной revision/content/media/platform/recipient/settings, индивидуальный/массовый exact-view confirm, отзыв/доработка; отдельные per-publication dispatch commands с UTC/IANA расписанием/отменой/CAS, final gate/attempt journal/UNKNOWN; исключительно fake/manual. Real publishing полностью закрыт A. Нет AI/OpenAI/внешних connectors или Temporal workflow изменений.
 
-C также включает sync API с target/base revisions, rules snapshots, stale-result CAS и dedup jobs без ИИ. D: approvals и dispatch; реальный Content Sync Agent требует последующей реализации. No-change result фиксирует актуальность без переписывания текста; manual conflict не теряет правки. Отдельные approve и dispatch/freshness checks. Fake provider для всех положительных тестов.
+E: минимальный master-centric UI, Save and Sync в рамках реально доступных возможностей, freshness/diff/history/review, понятные команды и результат отмены/UNKNOWN; максимально использовать компоненты Postiz. Агент не должен изображаться работающим, пока не реализован. E пока не разрешён.
 
-E: редактор одной master статьи, Save and Sync, freshness/diff/ручная корректировка/история/review, переиспользование компонентов Postiz.
+F: полный редакционный цикл, UI/load/resource/restore и окончательная локальная приёмка. Реальный Content Sync Agent, semantic merge/prompt evaluation/outbox/autoSync и real delivery transport — отдельные согласованные работы, не подразумеваются fake результатами D.
 
-F: полный цикл и сохранность, безопасность, UI/ресурсы, обновление документации. Промышленная эксплуатация блокируется до off-Mac backup/restore и clean-install recheck после доступности Docker Hub. Все реальные подключения/Make modifications/production — отдельные разрешения. После C ждать подтверждения D.
+Действующие ресурсы40/25/60 GiB с оценкой пика, Docker4 CPU/6 GiB. До production: off-Mac encrypted backup/restore, clean dependency install после доступности Docker Hub, актуальный security/dependency audit и план Temporal state transfer. Реальные интеграции, Make/WordPress/DNS/production — отдельные разрешения. После отчёта D остановка, merge в btty/main запрещён.

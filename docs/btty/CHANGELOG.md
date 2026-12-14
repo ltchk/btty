@@ -1,5 +1,14 @@
 # История изменений Бэтти
 
+## 2026-12-14 — этап D
+
+- A/B/C приняты владельцем. Добавлены exact revision/media/target approval и batch view confirmation, submit/return/revoke/history.
+- Отдельные fake delivery commands/schedules/time zones/cancel/final gate/CAS/dedup/attempts/UNKNOWN и ручная USER_CONFIRMATION. Real publishing A deny-all сохранён; Temporal/native providers/UI не меняются.
+- Additive SQL после verified pre-live backup и rehearsal; старые101 таблица сохранены. Post-test105-table/media/17-trigger restore и полный restart прошли.
+- Full build,unit30,PG46,HTTP192,safety15/HTTP12/gate3,native11+11/canary2,runtime56 hashes.7 healthy на14007.
+- Утверждены постоянные40/25/60 GiB с оценкой peak; Docker4 CPU/6 GiB прежний, очисток нет. Документы/ограничения/следующий шаг — STAGE_D.md. После отчёта остановка до E.
+
+
 ## 2026-12-14 — первый локальный исходный Postiz
 
 - Настроены Docker 4 CPU/6 GiB, изолированный btty-dev Compose, pinned linux/amd64 images, source build Node22/pnpm10, named volumes и приватные секреты. Код Postiz/lockfile сохранён.

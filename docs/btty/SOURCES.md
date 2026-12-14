@@ -104,3 +104,8 @@ GitHub: только чтение дерева, файлов, release, commit и
 Этап B локально завершён: Case/Master Article/history/source pointers и session API реализованы. Отчёт — [STAGE_B.md](STAGE_B.md), текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md). Новые frontend экраны — будущий E, derivatives/import/media — C, обязательный Content Sync Agent и разрешённая отправка — D. Guard A сохраняет полный запрет внешней отправки. Сам Agent/OpenAI/реальные каналы/Make/WordPress/DNS/production не подключались. Перед C ждать подтверждения владельца.
 
 Чистая установка зависимостей после восстановления Docker Hub и off-Mac backup/restore обязательны до промышленной эксплуатации; текущие derived source builds и локальные backups этого не доказывают. Разовый ресурсный флаг B имеет floor40; постоянный minimum60 в AGENTS не изменён.
+
+
+## Локальная доказательная база D —14.12.2026
+
+Accepted C baseline d75047a; delivery implementation782ae13,operators c421404. Источники: libraries/btty/src/delivery,apps/backend/src/btty/delivery.controller.ts,schema.prisma и migration20261214150000_btty_approval_dispatch. Наблюдаемые local build/PG/HTTP/gate/restore/restart/privacy/resource проверки сведены в STAGE_D.md; подробные логи/manifest остаются в приватных .local/reports/stage-d и .local/backups. Документ не обновляет исследование официальных внешних API и не утверждает их проверку реальными вызовами. Все положительные D delivery tests — fake либо USER_CONFIRMATION. Native Postiz guard A и frozen Temporal workflow сохранены.

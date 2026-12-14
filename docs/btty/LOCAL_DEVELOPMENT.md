@@ -26,7 +26,9 @@ Node 24.19.0 и pnpm 11.22.0 на Mac не менялись. В контейне
 
 ## Ресурсы и ограничения
 
-Перед тяжёлой фазой `run-monitored.py` проверяет минимум 60 GiB свободно, настройки VM и отсутствие работающего BTTY при build. Мониторирует disk/pressure/swap/stats; прекращает собственную нагрузку при disk <25 GiB или устойчивом critical pressure. Не увеличивает лимиты и не удаляет файлы. Состояние macOS и места перепроверять перед повторной полной сборкой; старые 86 GiB не являются постоянным запасом.
+Постоянная политика, утверждённая владельцем на D: минимум40 GiB перед обычной разработкой/сборкой на существующей базе, минимум60 GiB перед clean install/крупными операциями/перестроением окружения, аварийная остановка при≤25 GiB. `run-monitored.py` проверяет также бюджет ожидаемого пика: входной минимум=max(политика,25+ожидаемый прирост+5 GiB запаса). Для cold/pull или оценки≥10 GiB требуется60. Передавать осмысленную оценку `--expected-growth-gib`; обычный build по наблюдениям A–D оценён6 GiB, тест/малый backup —1 GiB. Более крупные входящие медиа требуют иной оценки. Если запаса недостаточно — отдельное разрешение, автоматической очистки нет.
+
+Проверяются настройки VM4 CPU/6 GiB и отсутствие работающего BTTY при build. Мониторируются disk/pressure/swap/stats, при устойчивом critical pressure останавливается собственная нагрузка. Значения из исторических handoff B/C ниже отражают прежнюю политику, не действующие пороги. Состояние macOS и места перепроверять перед каждой фазой.
 
 Сеть runtime `internal=true` закрывает исходящий доступ. Нет действительных токенов площадок, SMTP/AI/платежей; тестовый Telegram Integration использует явно недействительный токен и вымышленный channel ID. В исходном Postiz пока нет обязательного серверного согласования Бэтти. Реальные подключения и публикации не разрешены.
 
@@ -53,3 +55,8 @@ Loopback доступен только на этом MacBook; со смартф�
 Unit: docker network-none source-tests.sh; backend typecheck: stage-c-typecheck.sh (build tsconfig); prebuild PostgreSQL tests: stage-c-prebuild-tests.sh с verified restored database и dedicated media volumes. Финальные compiled tests: stage-c-integration.py; actual API: stage-c-http.py; миграция: stage-c-db.py rehearse/apply/verify; full build: run-monitored.py build --report-stage stage-c при остановленных сервисах. Все вспомогательные scripts не печатают DATABASE_URL/токены. До production — отдельный off-Mac backup/restore и clean dependency install после восстановления Docker Hub.
 
 Final C evidence: runtime-source check, persistence-checks.json (отдельно от resource persistence-result.json), restart now/schedule canaries; reports остаются private. `disk-audit.py` выполняет только read-only du/Docker metadata и пишет .local отчёт. См. DISK_USAGE.md; не выполнять очистку/40-порог автоматически. Завершение C разово контролировалось55 GiB, обычный инженерный минимум60 сохранён.
+
+
+## Приёмка D
+
+Актуальная политика40/25/60 выше supersedes старые B/C minimum60 statements. Результаты/команды/backup paths — STAGE_D.md. Собственный image editorial-d,7 healthy после stop/up,PM2 четыре процесса online. D persistence проверяет принятые B/C данные, approvals/intents/attempts/UNKNOWN/manual и4 будущих fake commands. Source check сравнивает56 файлов. Для final process check использовать PM2 CLI jlist и выводить только name/status: pm2 глобальный CLI, require('pm2') из /app не является доступной локальной зависимостью; это не ошибка приложения. Полный pm2/env output содержит secrets, не выводить его в чат/коммит.

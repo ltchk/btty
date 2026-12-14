@@ -1,9 +1,10 @@
 # Local-only overlay; the application remains on its egress-blocked network.
 services:
   app:
+    image: btty/postiz-local:editorial-a
     build:
       context: .
-      dockerfile: infra/local/Dockerfile
+      dockerfile: infra/local/Dockerfile.stage-a
       args:
         BTTY_PUBLIC_ORIGIN: ${BTTY_ORIGIN:?Run scripts/btty-local init}
     volumes:
@@ -11,7 +12,7 @@ services:
       - ./infra/local/healthcheck.cjs:/app/infra/local/healthcheck.cjs:ro
   gateway:
     # Reuse installed Nginx; no extra image download and no app secrets here.
-    image: btty/postiz-local:v2.26.4
+    image: btty/postiz-local:editorial-a
     pull_policy: never
     platform: linux/amd64
     entrypoint: [/usr/sbin/nginx, -c, /etc/nginx/btty-gateway.conf, -g, 'daemon off;']

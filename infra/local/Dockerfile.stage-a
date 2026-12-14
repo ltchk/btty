@@ -1,0 +1,9 @@
+# Local incremental build: reuse the already verified Node22/pnpm10 dependencies.
+# Base image ID: sha256:e4a5a08b36a16691530267c1839f79bf2293a0a9b97e349a295d0733fb250600
+# Full clean bootstrap remains infra/local/Dockerfile; no dependencies changed.
+FROM btty/postiz-local:v2.26.4
+WORKDIR /app
+ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=3072
+COPY . /app
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build JWT_SECRET=build-placeholder-not-a-runtime-secret pnpm run build
+RUN chmod +x /app/infra/local/entrypoint.sh

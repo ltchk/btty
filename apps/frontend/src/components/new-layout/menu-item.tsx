@@ -11,7 +11,7 @@ export const MenuItem: FC<{ label: string; icon: ReactNode; path: string; onClic
   onClick,
 }) => {
   const currentPath = usePathname();
-  const isActive = currentPath.indexOf(path) === 0;
+  const isActive = path === '/btty' ? currentPath === path : currentPath.indexOf(path) === 0;
 
   const className = clsx(
     'group w-full min-w-0 minCustom:h-[54px] custom:h-[44px] minCustom:py-[8px] custom:py-[4px] px-0 minCustom:gap-[4px] custom:gap-[2px] flex flex-col font-[600] items-center justify-center rounded-[12px] hover:text-textItemFocused hover:bg-boxFocused transition-colors',

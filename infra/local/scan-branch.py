@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 parser=argparse.ArgumentParser()
-parser.add_argument('--stage', choices=['stage-b','stage-c','stage-d'], default='stage-b')
+parser.add_argument('--stage', choices=['stage-b','stage-c','stage-d','stage-e'], default='stage-b')
 args=parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 def git(*args):

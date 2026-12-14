@@ -10,9 +10,9 @@ parser.add_argument('--operation-class', choices=['normal','cold'], default='nor
 parser.add_argument('--expected-growth-gib', type=float, default=None)
 parser.add_argument('--phase-name', default=None)
 parser.add_argument('--command', nargs=argparse.REMAINDER)
-parser.add_argument('--report-stage', choices=['stage-c','stage-d'])
+parser.add_argument('--report-stage', choices=['stage-c','stage-d','stage-e'])
 args = parser.parse_args()
-if args.stage_b_resource_exception and (args.report_stage in ['stage-c','stage-d'] or args.action in ['stage-c-apply','stage-d-apply']):
+if args.stage_b_resource_exception and (args.report_stage in ['stage-c','stage-d','stage-e'] or args.action in ['stage-c-apply','stage-d-apply']):
     raise SystemExit('The one-time B resource exception is not authorized for C')
 if args.stage_c_resource_exception and (args.stage_b_resource_exception or args.report_stage != 'stage-c' or args.action in ['pull','build']):
     raise SystemExit('C exception is limited to final tests/migration/start, report-stage C')
@@ -72,9 +72,9 @@ with (reports / (phase + '.log')).open('w') as log, (reports / (phase + '-resour
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
-            if args.stage_c_resource_exception or args.report_stage == 'stage-d' or args.action in ['up', 'stage-b-apply', 'stage-c-apply', 'stage-d-apply']:
+            if args.stage_c_resource_exception or args.report_stage in ['stage-d','stage-e'] or args.action in ['up', 'stage-b-apply', 'stage-c-apply', 'stage-d-apply']:
                 subprocess.run([str(root/'scripts/btty-local'), 'stop'], timeout=60)
-            if args.stage_c_resource_exception or args.report_stage == 'stage-d':
+            if args.stage_c_resource_exception or args.report_stage in ['stage-d','stage-e']:
                 oneoffs = subprocess.check_output(['docker','ps','-q','--filter','label=com.docker.compose.project=btty-dev','--filter','label=com.docker.compose.oneoff=True'], text=True).split()
                 if oneoffs: subprocess.run(['docker','stop']+oneoffs,timeout=60)
             raise SystemExit('Host resource guard stopped local setup; inspect private metrics')

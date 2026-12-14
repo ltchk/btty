@@ -21,6 +21,7 @@ export const useMenuItem = () => {
   const t = useT();
 
   const firstMenu = [
+    ...[{name:'Обзор',path:'/btty',symbol:'◫'},{name:'Объекты',path:'/btty/cases',symbol:'▣'},{name:'Согласование',path:'/btty/review',symbol:'✓'},{name:'Каналы',path:'/btty/channels',symbol:'◎'}].map(item=>({...item,icon:<span aria-hidden="true" style={{fontSize:23}}>{item.symbol}</span>})),
     {
       name: isGeneral ? t('calendar', 'Calendar') : t('launches', 'Launches'),
       icon: (

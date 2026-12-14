@@ -1,3 +1,5 @@
+import { BttyWorkspaceController } from '../btty/workspace.controller';
+import { BttyWorkspaceService } from '@btty/workspace/workspace.service';
 import { BttyDeliveryController } from '../btty/delivery.controller';
 import { BttyReviewService } from '@btty/delivery/review.service';
 import { BttySnapshotsService } from '@btty/delivery/snapshots.service';
@@ -72,6 +74,7 @@ import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.pr
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 
 const authenticatedController = [
+  BttyWorkspaceController,
   BttyCasesController,
   BttyEditorialController,
   BttyDeliveryController,
@@ -121,6 +124,7 @@ const authenticatedController = [
         ...authenticatedController,
       ],
   providers: [
+    BttyWorkspaceService,
     BttyCasesService,
     BttyEditorialService,
     BttyReviewService,

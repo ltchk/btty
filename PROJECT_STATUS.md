@@ -1,5 +1,7 @@
 # Текущее состояние Бэтти
 
+**Текущий этап: D принят владельцем, E в разработке. E1 проверен (frontend3/unit30/PG1/full frontend tsc/backend compile). App/gateway временно остановлены на время тяжёлых проверок; по завершении E вернуть7 healthy. Подробности — docs/btty/STAGE_E.md. Дальше E2, F не начинать. Ниже сохранён handoff D.**
+
 14.12.2026. **A/B/C приняты владельцем. D реализован, собран и проверен локально; ожидает приёмки. E не начат.** Ветка `btty/editorial-core`, Postiz v2.26.4.
 
 Приложение работает на **http://127.0.0.1:14007**, все семь сервисов healthy, image `editorial-d`. PM2 backend/frontend/orchestrator/nginx — online. Одна Master Article остаётся SSOT. D добавляет review/approval точных редакций и медиа, индивидуальные/массовые действия с проверкой набора, отзыв/доработку, отдельные fake dispatch commands now/schedule/reschedule/cancel, CAS/claims/final gate, attempts/audit/UNKNOWN и manual USER_CONFIRMATION. Нового UI/реального ИИ нет.

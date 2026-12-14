@@ -131,3 +131,7 @@ Authorization содержит ключ организации; текущий m
 Предлагаемые события: import.ready, import.failed, publication.review_required, publication.approved, publication.approval_revoked, publication.published, publication.failed, publication.outcome_unknown.
 
 Каждое событие: event_id, schema_version, occurred_at UTC, organization/project context, entity ID/revision, attempt ID, итог и ссылка при наличии. Подпись HMAC по точным bytes + timestamp с отдельным webhook secret; получатель проверяет окно времени и дедуплицирует event_id. Доставка at-least-once через outbox, с ограниченными повторами и журналом неуспеха. Уведомление не может менять approval. Из payload исключить адрес объекта и секреты, если они не нужны получателю.
+
+## Редакционное ядро — этап A, 14.12.2026
+
+План утверждён владельцем; текущая реализация ограничена безопасностью и БД. Актуальный отчёт — [STAGE_A.md](STAGE_A.md), согласованные следующие этапы — ../../BACKLOG.md. Объекты, независимые варианты без Integration, импорт и согласования пока не реализованы. На A сервер запрещает внешнюю отправку для всех организаций; API now/schedule возвращает BTTY_PUBLISHING_DISABLED. Реальные подключения, Make, WordPress и production не изменяются. Визуальная проверка исходного календаря/редактора/списка интеграций выполнена владельцем по сообщению в чате; проверка новых экранов не заявляется.

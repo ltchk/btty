@@ -1,25 +1,15 @@
 # Текущее состояние Бэтти
 
-Обновлено: **14.12.2026**. Первый локальный исходный Postiz **v2.26.4 запущен**, API-приёмка и сохранность после пересоздания контейнеров подтверждены. Приложение оставлено работающим. Визуальная UI-приёмка остаётся открытой: управляемый браузер не разрешил открытие loopback, обход не выполнялся.
+Обновлено: **14.12.2026**. **Этап A редакционного ядра завершён** в ветке `btty/editorial-core`. Приложение доступно на **http://127.0.0.1:14007**; образ `btty/postiz-local:editorial-a`, база Postiz v2.26.4.
 
-Адрес только на MacBook: **http://127.0.0.1:14007**. Email `admin@btty.local`; пароль — в `.secrets/local-admin.json` (локально, вне Git/образа). Workspace BTTY Local уже создан.
+Сделаны приватные backup БД приложения/медиа и проверка восстановления: 91 таблица, один файл, все отпечатки/checksum совпали. Ключи отдельно. Baseline проверен на пустой/восстановленной БД, принят рабочей БД без изменения прежних данных. Startup использует версионированные миграции, проверяет checksum истории и drift, блокирует worker при ошибке. Db push/reset через package scripts запрещены.
 
-## Сделано
+Сервер запрещает внешние публикации во всех организациях: HTTP/API, сервисы/очередь, activities, автоматизация, plugs и экземпляры провайдеров. Утверждённой отправки пока нет. Временно закрыты и remote provider helpers до read-only allowlist. Черновики, редактор, локальные медиа и календарь сохранены. Реальных аккаунтов/публикаций нет; internal-сеть сохранена.
 
-- Отдельный форк/каталог, btty/main, origin/upstream и baseline 2174aebd2a17663f7617c6e84d481e81a67130d0 сохранены. Приложение upstream и lockfile не менялись.
-- Docker Desktop настроен на 4 CPU/6 GiB; исходная сборка Node 22.23.4/pnpm 10.6.1 выполнена в linux/amd64 без изменения Node/pnpm Mac.
-- Compose btty-dev: app, PostgreSQL, Redis, Temporal, Temporal PostgreSQL, Elasticsearch и маленький loopback gateway. Все 7 healthy; постоянные named volumes.
-- Регистрация/вход/SUPERADMIN/workspace, upload/read PNG, создание/изменение DRAFT, чтение данных редактора, calendar API, отклонение неверного API-ключа проверены. Down без -v / up сохранили прежние ID, текст и checksum; 11 повторных verify проверок прошли.
-- Все прежние 29 Docker image references, контейнер/том Tuzemun сохранены. Реальные каналы не подключались, публикации не вызывались. WordPress/Make/DNS/VPS не менялись.
+Проверки: unit 11/11; compiled 15/15 (35 провайдеров/235 методов); HTTP 12/12; regression smoke 11/11; полная сборка успешна; семь сервисов healthy. Протоколы — .local/reports/stage-a. Данные/секреты/backup не входят в Git/образ. Temporal workflow и schema.prisma не изменены. Визуальный UI новых изменений не проверялся, нагрузочная/production приёмка не заявляется.
 
-## Ресурсы и ограничения
+Известные ограничения и исправленные проблемы (SQL stdout truncation, первый Jest exit137, Docker Hub timeout и локальный build workaround) — [STAGE_A.md](docs/btty/STAGE_A.md). Это локальный backup на том же Mac; off-host backup и полный Temporal restore не выполнены. Чистая установка зависимостей заново не проверялась: используется прежний verified image с полной пересборкой исходников.
 
-Свободно около 63 GiB; установившиеся контейнеры около 1,97 GiB RAM, 11–17% одного CPU core за три коротких замера. VM целиком имеет бюджет 6 GiB и накладные расходы; macOS pressure normal, swap около 5,4 GiB занят. Это не нагрузочная приёмка. Сборку и работающий стек параллельно не запускать.
+Подробный отчёт: [STAGE_A.md](docs/btty/STAGE_A.md). Изменения Postiz: [UPSTREAM_TOUCHPOINTS.md](docs/btty/UPSTREAM_TOUCHPOINTS.md). Следующие этапы: [BACKLOG.md](BACKLOG.md). **Остановиться и ждать подтверждения этапа B.** Merge в btty/main, реальные каналы, Make/WordPress/DNS/production не разрешены.
 
-Визуальный UI/телефон, реальные площадки и backup restore ещё не проверены. Сеть app/worker закрыта; единственный LOCAL TEST - cannot publish — фиктивный Telegram Integration с недействительным токеном. Согласование и импорт Бэтти пока не реализованы; обычный ключ Postiz не давать Make для рабочего процесса.
-
-Команды, версии, конфиги, volumes, проблемы и результаты: [FIRST_LOCAL_RUN.md](docs/btty/FIRST_LOCAL_RUN.md), [LOCAL_DEVELOPMENT.md](docs/btty/LOCAL_DEVELOPMENT.md). Приватные протоколы `.local/reports/first-local-run/` не входят в Git/GitHub.
-
-## Следующее действие
-
-Владельцу открыть приложение на Mac и войти. После этого подтвердить следующий этап. Разработка функций Бэтти, реальные соцсети/публикации, туннель/публичный доступ и production сейчас не разрешены.
+Финальный restart app/gateway проверен повторными 11 smoke tests; новый synthetic draft сохранён. Ресурсы: около 60.77 GiB свободно, 2.11 GiB контейнерной RAM, pressure normal; VM 4 CPU/6 GiB.

@@ -72,3 +72,7 @@
 - Созданы PROJECT_STATUS.md и DISK_BUDGET.md, обновлены постоянные инструкции и состояние. Никаких Postiz install/pull/build/start, реальных публикаций, изменений Local/Make/DNS/VPS. Детальные журналы/ID — только исключённая .local/reports.
 
 Проверки этапа: все 88 разрешённых cache ID отсутствуют; защищённые образы/теги/digests, контейнер и том сохранены; 81 файл библиотеки Resolve сверён по SHA256. Проверены 20 Markdown-файлов, 57 локальных ссылок и JSON; ошибок не найдено. Сборка/запуск/restore Бэтти не выполнялись.
+
+## 2026-12-14 — редакционное ядро, этап A
+
+План утверждён с уточнениями владельца. Выполнены backup/restore 91 таблицы и одного файла; baseline/migrations без изменения прежних данных, startup history/drift gate, запрет внешней отправки по общим API/worker/provider paths. Unit 11, compiled 15, HTTP 12 и regression 11 проверок прошли; полная source rebuild успешна. Temporal workflow/schema.prisma/lockfile сохранены. Docker Hub timeout обойдён локальным derived build из прежнего verified image, без изменения зависимостей. Проблемы и ограничения описаны в STAGE_A; реальные сети/Make/WordPress/DNS/production не тронуты. После A — остановка до подтверждения B.

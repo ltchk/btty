@@ -48,12 +48,12 @@ export class BttyDeliveryService {
     },{timeout:30000}));
   }
   async command(org:string,id:string) {
-    const c=await this.db.bttyDispatchCommand.findFirst({where:{id,organizationId:org},include:{attempts:{orderBy:{number:'asc'}}}});
+    const c=await this.db.bttyDispatchCommand.findFirst({where:{id,organizationId:org},include:{revision:{select:{number:true,title:true}},attempts:{orderBy:{number:'asc'}}}});
     if(!c)throw new NotFoundException();return {...c,cancellationGuaranteed:['READY','CANCELLED','BLOCKED','FAILED_SAFE'].includes(c.status),externalResultSource:c.mode==='MANUAL'?'USER_CONFIRMATION':'FAKE_API',requiresReconciliation:c.status==='UNKNOWN'};
   }
   async list(org:string,publicationId:string,limit:number,offset:number) {
     await this.snapshots.publication(this.db,org,publicationId);
-    return this.db.bttyDispatchCommand.findMany({where:{organizationId:org,publicationId},orderBy:{createdAt:'desc'},take:limit,skip:offset,include:{attempts:{orderBy:{number:'asc'}}}});
+    return this.db.bttyDispatchCommand.findMany({where:{organizationId:org,publicationId},orderBy:{createdAt:'desc'},take:limit,skip:offset,include:{revision:{select:{number:true,title:true}},attempts:{orderBy:{number:'asc'}}}});
   }
   async action(org:string,actor:string,id:string,input:unknown,action:'CANCEL'|'RESCHEDULE'|'RETRY') {
     const data:any=parse(action==='CANCEL'?commandActionSchema:rescheduleSchema,input),requestHash=fingerprint({actor,id,action,...data});

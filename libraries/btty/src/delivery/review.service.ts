@@ -120,7 +120,7 @@ export class BttyReviewService {
   async history(org:string,id:string,limit:number,offset:number) {
     await this.snapshots.publication(this.db,org,id);
     const [approvals,events]=await Promise.all([
-      this.db.bttyApproval.findMany({where:{organizationId:org,publicationId:id},orderBy:{createdAt:'desc'},take:limit,skip:offset}),
+      this.db.bttyApproval.findMany({where:{organizationId:org,publicationId:id},orderBy:{createdAt:'desc'},take:limit,skip:offset,include:{revision:{select:{number:true,title:true}}}}),
       this.db.bttyActionEvent.findMany({where:{organizationId:org,publicationId:id},orderBy:{createdAt:'desc'},take:limit,skip:offset}),
     ]);return {approvals,events};
   }

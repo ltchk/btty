@@ -80,6 +80,12 @@ export class BttyWorkspaceService {
     const revision=await this.db.bttyRevision.findFirst({where:{id,organizationId:org,caseId},include:{sourceMasterRevision:{select:{id:true,number:true,title:true}},publication:{select:{kind:true,platformKey:true,formatKey:true,case:{select:{title:true}}}},assets:{orderBy:{position:'asc'},select:{assetVersionId:true,position:true,cover:true,assetVersion:{select:{mime:true,sha256:true,byteSize:true}}}}}});
     if(!revision)throw new NotFoundException();return revision;
   }
+  async calendar(org:string,input:unknown) {
+    const q=parse(z.object({from:z.string().datetime({offset:true}).optional(),to:z.string().datetime({offset:true}).optional(),filter:z.enum(['scheduled','all','errors','published']).default('scheduled'),limit:z.coerce.number().int().min(1).max(100).default(30),offset:z.coerce.number().int().min(0).max(10000).default(0)}).strict().refine(v=>(!v.from&&!v.to)||!!v.from&&!!v.to&&new Date(v.from)<new Date(v.to)),input);
+    const statuses:any=q.filter==='scheduled'?['READY']:q.filter==='errors'?['FAILED_SAFE','UNKNOWN','BLOCKED']:q.filter==='published'?['SENT','MANUAL_RECORDED']:null;
+    const where:Prisma.BttyDispatchCommandWhereInput={organizationId:org,...(statuses?{status:{in:statuses}}:{}),...(q.from?{scheduledAt:{gte:new Date(q.from),lt:new Date(q.to!)}}:{})};
+    return this.db.$transaction(async tx=>({total:await tx.bttyDispatchCommand.count({where}),rows:await tx.bttyDispatchCommand.findMany({where,orderBy:[{scheduledAt:'asc'},{id:'asc'}],take:q.limit,skip:q.offset,include:{revision:{select:{title:true,number:true}},publication:{select:{kind:true,platformKey:true,formatKey:true,case:{select:{title:true}}}}}})}),{isolationLevel:'RepeatableRead'});
+  }
   async assetUsage(org:string,caseId:string) {
     if(!await this.db.bttyCase.count({where:{organizationId:org,id:caseId}}))throw new NotFoundException();
     return this.db.bttyRevisionAsset.findMany({where:{organizationId:org,caseId},select:{assetVersionId:true,position:true,cover:true,revision:{select:{number:true,publicationId:true,title:true,origin:true}}},orderBy:{revisionId:'asc'},take:1000});

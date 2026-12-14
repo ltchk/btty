@@ -11,6 +11,10 @@ export const errorText=(status:number,code='')=>{
   if(code==='BTTY_EMBEDDED_MEDIA_UNFROZEN')return 'В тексте есть изображения без защищённой версии файла. Выберите медиа объекта вместо внешнего изображения.';
   if(code==='BTTY_MEDIA_INTEGRITY')return 'Контрольная сумма файла не совпала. Действие остановлено.';
   if(code==='BTTY_DELIVERY_DUPLICATE')return 'Для этого материала уже есть команда или зафиксированная публикация. Проверьте журнал.';
+  if(code==='BTTY_RECIPIENT_REQUIRED')return 'Сначала выберите способ публикации и получателя материала.';
+  if(code==='BTTY_VIEW_EXPIRED')return 'Перечень устарел. Откройте новый просмотр перед подтверждением.';
+  if(code==='BTTY_SCHEDULE_IN_PAST')return 'Выберите время публикации в будущем.';
+  if(code==='BTTY_PLAN_SELECTION_MISMATCH')return 'Расписание должно быть заполнено для каждого выбранного материала.';
   if(code==='BTTY_APPROVAL_REQUIRED')return 'Сначала одобрите актуальную редакцию материала.';
   if(code==='BTTY_TIMEZONE_OFFSET_MISMATCH')return 'Выбранное время не соответствует часовому поясу.';
   if(status===409)return 'Данные изменились в другом окне или операция конфликтует с отправкой. Ваш текст сохранён на экране. Обновите данные и сравните редакции.';

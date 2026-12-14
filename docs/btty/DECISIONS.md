@@ -142,3 +142,8 @@ D принят владельцем. E разрешён последовател
 ## ADR-028 — защищённые inline media и ручная проверка актуальности
 
 E media UI использует существующие Postiz storage/upload/Media и C immutable assets. Inline image marker btty-assets.invalid/assetVersionId связывается с тем же immutable RevisionAsset; renderer никогда не fetch marker как внешний URL, только scoped authenticated bytes. D snapshot gate разрешает лишь exact marker/data-attr/ref и checksum; unbound media и реальные провайдеры закрыты. Это не транспортный URL будущей WordPress публикации: real adapter/export mapping — отдельная реализация. Manual no-change UI требует человеческого сравнения и expectedMasterRevisionId, проверяемого сервером под case lock до job creation; это не ИИ и не approve/dispatch. История файлов и старые refs не заменяются новой версией. Модели/миграции не дублируются.
+
+
+## ADR-029 — UI использует подписанный review и отдельный слой расписания
+
+В E4 UI не вычисляет полномочия отправки самостоятельно: D signed exact preview/confirm и final gate остаются authority. Preview читает immutable revision ID, не текущий текст «по похожему заголовку». Unknown HTTP response повторяется с прежним receipt key/payload; UNKNOWN внешней попытки не retry. Calendar Postiz зависит от native Post/Integration/repeats; для независимых BTTY материалов его нельзя безопасно наполнить поддельными Post. Поэтому D command schedule читается отдельным scoped слоем, а оригинальный LaunchesComponent доступен вкладкой/исходным маршрутом. Real native dispatch не включается, Temporal не меняется.

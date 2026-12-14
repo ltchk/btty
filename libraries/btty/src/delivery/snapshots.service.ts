@@ -45,7 +45,7 @@ export class BttySnapshotsService {
     const joins=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,caseId:p.caseId,revisionId:r.id},orderBy:{position:'asc'},include:{assetVersion:true}});
     if (fingerprint(media)!==fingerprint(joins.map(x=>({assetVersionId:x.assetVersionId,cover:x.cover})))) throw conflict('BTTY_MEDIA_REFERENCE_MISMATCH');
     if (verifyBytes) {
-      if (hasUnfrozenMedia(r.body,media.map((m:any)=>m.assetVersionId))) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
+      if (hasUnfrozenMedia(r.body,joins.filter(x=>x.assetVersion.mime.startsWith('image/')).map(x=>x.assetVersionId))) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       for (const [k,v] of Object.entries((content as any).settings || {})) if (/cover|thumb|image|video|media/i.test(k) && typeof v==='string' && /^https?:/i.test(v)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       await this.assets.verify(org,p.caseId,media.map((m:any)=>m.assetVersionId));
     }

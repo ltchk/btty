@@ -15,6 +15,8 @@ test('workspace projections use real tenant data and strict bounded filters',asy
   assert.equal((await workspace.cases(org,{q:'Чужой'})).total,0);
   assert.equal((await workspace.cases(org,{q:"%' OR true --"})).total,0);
   assert.equal((await workspace.cases(org,{limit:1,offset:1})).rows.length,0);
+  assert.equal((await workspace.calendar(org,{filter:'all'})).total,0);
+  await assert.rejects(workspace.calendar(org,{from:'2030-01-02T10:00:00Z',to:'2030-01-01T10:00:00Z'}),e=>e.getStatus()===422);
   await assert.rejects(workspace.cases(org,{limit:101}),e=>e.getStatus()===422);
   await assert.rejects(workspace.workbench(other,c.id),e=>e.getStatus()===404);
   const master=await cases.master(org,c.id),p=await ed.create(org,actor,c.id,{variantKey:'tg-e',platformKey:'telegram',formatKey:'post',sourceMasterRevisionId:master.revision.id,content:{body:'Производная'}});

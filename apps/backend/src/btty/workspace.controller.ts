@@ -7,6 +7,7 @@ import { BttySessionGuard } from './session.guard';
 @UseGuards(BttySessionGuard)
 export class BttyWorkspaceController {
   constructor(private readonly workspace:BttyWorkspaceService) {}
+  @Get('/calendar') calendar(@Req() r:any,@Query() q:unknown){return this.workspace.calendar(r.org.id,q);}
   @Get('/workspace') overview(@Req() r:any){return this.workspace.overview(r.org.id);}
   @Get('/catalog/cases') cases(@Req() r:any,@Query() q:unknown){return this.workspace.cases(r.org.id,q);}
   @Get('/catalog/publications') publications(@Req() r:any,@Query() q:unknown){return this.workspace.publications(r.org.id,q);}

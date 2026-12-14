@@ -8,7 +8,7 @@
 | B | Принят владельцем | Case/history/master/history/source pointers/session API |
 | C | Принят владельцем | Rich derivatives/immutable revisions/media; sync API/CAS/dedup/no-change/manual conflicts; synthetic import; explicit Postiz draft reference; STAGE_C.md |
 | D | Принят владельцем | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit/errors/unknown outcome, fake provider |
-| E | В работе: E1–E3 проверены, E4/E5 впереди | Master-centric UI, Save and Sync, diff/freshness/history/review; компоненты Postiz |
+| E | В работе: E1–E4 проверены, E5 впереди | Master-centric UI, Save and Sync, diff/freshness/history/review; компоненты Postiz |
 | F | Не начат | Полный редакционный цикл, UI/load/resource/restore приёмка |
 
 Реальный Sync Agent: source validation, прежний стиль/точечные semantic changes и three-way merge; индивидуальные prompt/rules UI и проверенные platform format limits; outbox/claim/autoSync и явный retry terminal job. Всё требует следующего согласованного объёма; OpenAI и расход токенов на C запрещены и не выполнялись.

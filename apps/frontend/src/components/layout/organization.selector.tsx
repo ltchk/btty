@@ -1,13 +1,25 @@
 'use client';
 
-import React, { FC, useCallback, useMemo } from 'react';
+import React, { FC, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import clsx from 'clsx';
-export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
+export const OrganizationSelector: FC<{
+  asOpenSelect?: boolean;
+  btty?: boolean;
+  disabled?: boolean;
+  beforeChange?: () => boolean;
+  beforeReload?: () => void;
+}> = ({
   asOpenSelect,
+  btty = false,
+  disabled = false,
+  beforeChange,
+  beforeReload,
 }) => {
+  const [changing, setChanging] = useState(false),
+    [error, setError] = useState('');
   const fetch = useFetch();
   const user = useUser();
   const load = useCallback(async () => {
@@ -28,16 +40,63 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
   }, [current, data]);
   const changeOrg = useCallback(
     (org: { name: string; id: string }) => async () => {
-      await fetch('/user/change-org', {
-        method: 'POST',
-        body: JSON.stringify({
-          id: org.id,
-        }),
-      });
-      window.location.reload();
+      if (disabled || changing || (beforeChange && !beforeChange())) return;
+      if (btty) {
+        setChanging(true);
+        setError('');
+      }
+      try {
+        const response = await fetch('/user/change-org', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: org.id,
+          }),
+        });
+        if (btty && !response.ok)
+          throw new Error(
+            'Смена рабочего пространства не выполнена. Повторите попытку.'
+          );
+        beforeReload?.();
+        window.location.reload();
+      } catch (e) {
+        if (!btty) throw e;
+        setError(
+          'Не удалось сменить рабочее пространство. Текущий материал остаётся открыт.'
+        );
+      } finally {
+        if (btty) setChanging(false);
+      }
     },
-    []
+    [fetch, disabled, changing, beforeChange, beforeReload, btty]
   );
+  if (btty)
+    return (
+      <div className="b-shell-workspace">
+        <label htmlFor="btty-workspace">Рабочее пространство</label>
+        <select
+          id="btty-workspace"
+          value={user?.orgId || ''}
+          disabled={disabled || changing || isLoading || !data?.length}
+          onChange={(e) => {
+            const org = data?.find((o: any) => o.id === e.target.value);
+            if (org && org.id !== user?.orgId) void changeOrg(org)();
+          }}
+        >
+          {!data?.length && (
+            <option value={user?.orgId || ''}>
+              {isLoading ? 'Загрузка…' : 'Текущее пространство'}
+            </option>
+          )}
+          {data?.map((org: { id: string; name: string }) => (
+            <option key={org.id} value={org.id}>
+              {org.name}
+            </option>
+          ))}
+        </select>
+        {changing && <span role="status">Переключение…</span>}
+        {error && <span role="alert">{error}</span>}
+      </div>
+    );
   if (isLoading || (!isLoading && data?.length === 1)) {
     return null;
   }
@@ -46,12 +105,18 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
       <div className="hover:text-newTextColor">
         <div className="group text-[12px] relative">
           {asOpenSelect && (
-            <div className="bg-btnPrimary !flex !relative max-w-[500px] mx-auto py-[12px] px-[12px]">Select Organization</div>
+            <div className="bg-btnPrimary !flex !relative max-w-[500px] mx-auto py-[12px] px-[12px]">
+              Select Organization
+            </div>
           )}
           {!asOpenSelect && (
             <div className="flex items-center gap-[6px]">
               <svg
-                className={user?.tier.current === 'FREE' ? 'animate-bounce drop-shadow-glow': ''}
+                className={
+                  user?.tier.current === 'FREE'
+                    ? 'animate-bounce drop-shadow-glow'
+                    : ''
+                }
                 width="24"
                 height="24"
                 viewBox="0 0 26 26"
@@ -64,7 +129,9 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
                 />
               </svg>
               {!!current?.name && (
-                <div className="max-w-[240px] truncate mobile:hidden">{current?.name}</div>
+                <div className="max-w-[240px] truncate mobile:hidden">
+                  {current?.name}
+                </div>
               )}
             </div>
           )}
@@ -72,7 +139,9 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
             <div
               className={clsx(
                 'hidden py-[12px] px-[12px] group-hover:flex absolute top-[100%] end-0 w-max max-w-[400px] bg-third border-tableBorder border gap-[12px] cursor-pointer flex-col',
-                asOpenSelect ? '!flex !relative max-w-[500px] mx-auto mb-[10px]' : '',
+                asOpenSelect
+                  ? '!flex !relative max-w-[500px] mx-auto mb-[10px]'
+                  : ''
               )}
             >
               {withoutCurrent?.map(
@@ -106,7 +175,9 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
           )}
         </div>
       </div>
-      {!asOpenSelect && <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />}
+      {!asOpenSelect && (
+        <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />
+      )}
     </>
   );
 };

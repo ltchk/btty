@@ -67,3 +67,12 @@ Upstream merge должен сохранить registration, tenant compound key
 ## J0 — после визуальной приёмки E
 
 J0: изменений оригинальных компонентов Postiz нет. design/j0 — автономные static assets вне apps/libraries и сборки. Изменены только документация/порядок этапов; все A–E upstream touchpoints выше сохраняются.
+
+
+## J1.1 — оболочка A
+
+- `apps/frontend/src/components/new-layout/layout.component.tsx`: только route-scoped presentation branch; общие providers, overlays, billing/impersonation/timezone сохранены. При upstream merge проверить обе оболочки и точность префикса.
+- `apps/frontend/src/components/layout/organization.selector.tsx`: optional btty select, disabled/beforeChange/beforeReload; native default view сохранён. Используется прежний /user/change-org с последующей серверной проверкой членства.
+- Собственные shell/navigation/icons, scoped tokens и unsaved registry находятся в components/btty. Backend/Prisma/Temporal/policy/API и зависимости не меняются.
+- Локальный image pipeline `Dockerfile.frontend-incremental` повторно использует E runtime и dependencies, компилирует только frontend без сети; конфигурация production не затрагивается.
+- Проверки common providers/payment boundary, native route branch, роли/menu, dirty workspace cancellation/denial и runtime/browser — STAGE_J1_1.md. Исторические A–E proofs не заменяются демонстрацией оболочки.

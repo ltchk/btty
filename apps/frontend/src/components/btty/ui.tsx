@@ -1,9 +1,7 @@
 'use client';
 import React from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { Button } from '@gitroom/react/form/button';
-import { BttyProvider, useBtty } from './api';
+import { useBtty } from './api';
 import './btty.css';
 import { getTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 export const platforms: Record<string, string> = {
@@ -154,45 +152,4 @@ export function Status({
 export function WriteOnly({ children }: { children: React.ReactNode }) {
   const { role } = useBtty();
   return ['ADMIN', 'SUPERADMIN'].includes(role) ? <>{children}</> : null;
-}
-export function BttyShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const nav = [
-    ['/btty', 'Обзор'],
-    ['/btty/cases', 'Объекты'],
-    ['/btty/review', 'Согласование'],
-    ['/btty/calendar', 'Календарь'],
-    ['/media', 'Медиатека'],
-    ['/btty/channels', 'Каналы'],
-    ['/settings', 'Настройки'],
-  ];
-  return (
-    <main className="btty" lang="ru">
-      <header className="b-heading">
-        <div>
-          <span className="b-eyebrow">БЭТТИ · РЕДАКЦИЯ</span>
-          <p className="b-muted">Одна статья. Все площадки.</p>
-        </div>
-        <Link className="b-link" href="/launches">
-          Календарь Postiz ↗
-        </Link>
-      </header>
-      <nav className="b-nav" aria-label="Разделы Бэтти">
-        {nav.map(([href, label]) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={
-              (href === '/btty' ? pathname === href : pathname.startsWith(href))
-                ? 'page'
-                : undefined
-            }
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-      <BttyProvider>{children}</BttyProvider>
-    </main>
-  );
 }

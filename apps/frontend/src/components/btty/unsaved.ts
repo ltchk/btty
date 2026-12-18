@@ -1,9 +1,23 @@
 'use client';
 import { useEffect } from 'react';
+const dirtyEditors = new Set<symbol>();
+let confirmedReload = false;
+export const confirmWorkspaceChange = () =>
+  !dirtyEditors.size ||
+  window.confirm(
+    'Есть несохранённые изменения. Сменить рабочее пространство и закрыть редактор?'
+  );
+// Called only after the existing organization endpoint accepts the switch.
+export const allowWorkspaceReload = () => {
+  confirmedReload = true;
+};
 export function useUnsaved(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;
+    const token = Symbol();
+    dirtyEditors.add(token);
     const unload = (e: BeforeUnloadEvent) => {
+      if (confirmedReload) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -24,6 +38,8 @@ export function useUnsaved(dirty: boolean) {
     window.addEventListener('beforeunload', unload);
     document.addEventListener('click', click, true);
     return () => {
+      dirtyEditors.delete(token);
+      if (!dirtyEditors.size) confirmedReload = false;
       window.removeEventListener('beforeunload', unload);
       document.removeEventListener('click', click, true);
     };

@@ -1,0 +1,8 @@
+# Local J1: reuse the accepted E dependencies and unchanged backend/orchestrator.
+# No install, migration, external build network or runtime permission changes.
+FROM btty/postiz-local:editorial-e
+ARG BTTY_PUBLIC_ORIGIN=http://127.0.0.1:14007
+ENV FRONTEND_URL=$BTTY_PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$BTTY_PUBLIC_ORIGIN/api
+WORKDIR /app
+COPY apps/frontend/src /app/apps/frontend/src
+RUN cd apps/frontend && NODE_OPTIONS=--max-old-space-size=2560 /app/node_modules/.bin/next build

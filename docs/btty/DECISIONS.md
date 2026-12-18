@@ -173,3 +173,14 @@ E media UI использует существующие Postiz storage/upload/M
 Статус: выбор владельцем утверждён; технический план J1 предложен, реализация не разрешена.
 
 A «Редакционный стол» становится основным интерфейсом Бэтти. C «Фокус» — дополнительное представление той же статьи, а не второй редактор или независимая версия. B не входит в реализацию. Сохраняются существующие модели/API/Tiptap и функциональность/защита A–E. Предложены единая BTTY оболочка с сохранением общих Postiz providers, scoped tokens и переключение A↔C без потери draft/undo и создания revision. Файлы, риски, этапы и проверки — UI_IMPLEMENTATION_PLAN.md. Сейчас разрешена только документация; код приложения/прототипов, БД и сервисы не меняются.
+
+
+## ADR-033 — единая оболочка Бэтти с сохранением контекстов Postiz
+
+Статус: J1.1 разрешён владельцем; frontend реализация и целевые проверки, runtime приёмка фиксируется в STAGE_J1_1.md.
+
+Для точного /btty и /btty/* LayoutComponent сохраняет ContextWrapper/CopilotKit/Mantine/CheckPayment, shared media overlays, billing gate, impersonation и timezone, но не рисует native chrome. Для остальных маршрутов native chrome сохранён. BttyShell рисует единственную навигацию A, использует существующие OrganizationSelector/ModeComponent/NotificationComponent и источник native menu с теми же role/billing фильтрами. Новых моделей, API или publishing permissions нет.
+
+OrganizationSelector получил дополнительное accessible select представление для Бэтти. Отказ от смены пространства проверяется до POST; успешная смена использует прежний endpoint и полный reload. Несохранённые редакторы регистрируются в useUnsaved; подтверждённый reload не запрашивает второе подтверждение. Серверный membership guard остаётся authority, произвольный showorg не даёт доступ. C не реализуется в J1.1.
+
+Дизайн-токены и font ограничены .btty, используются существующие cookie mode/body light-dark, глобальная тема Postiz не меняется. Media/settings пока ведут в существующие /media,/settings до соответствующих J1.4/J1.5. Для локальной проверки новый frontend собирается из принятого образа E без install/сети/пересборки backend/orchestrator; Runtime source hashes обязательны перед сдачей. Полный холодный install остаётся отдельной задачей.

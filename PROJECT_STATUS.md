@@ -1,5 +1,8 @@
 # Текущее состояние Бэтти
 
+**Раскрывающиеся select меню:** shared CSS base-select/::picker, фон/отступы10,5px/radius10,5px/hover и выбранный пункт по PostMyPost. Нажатие select/кнопок смещает их вниз на1px. Локальный Chrome159, progressive enhancement с native fallback для неподдерживаемых браузеров. CSS-only layer editorial-pmp-8; React/API/БД/защита не менялись, полных повторных тестов и сборки нет. Ограничения — POSTMYPOST_VISUAL_MATCH.md.
+
+
 **Поля и списки унифицированы:** shared CSS во всех разделах/диалогах Бэтти; select36,75px/radius8,75px/inset14px/hover по «Требуется ответ» PostMyPost, обычные поля38,5px и общие состояния. Поиск/фильтры/выбор пространства/textarea учтены, rich editor сохраняет типографику. Native выбор/клавиатура/API/защита без изменений. CSS-only layer editorial-pmp-7, без полной frontend сборки и повторных тестов/визуальной приёмки. Измерения — POSTMYPOST_VISUAL_MATCH.md.
 
 

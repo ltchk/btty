@@ -930,3 +930,90 @@ body.dark .btty.b-pmp :is(select, .b-article-toolbar select):not([multiple]):not
   border: 0 !important;
   outline: none;
 }
+
+/* Shared select pickers: PostMyPost menu surfaces and press feedback. */
+.btty.b-pmp {
+  --b-menu-hover: var(--b-control);
+  --b-menu-hover-ink: var(--b-ink);
+  --b-menu-shadow: 0 0 14px rgb(0 0 0 / .15);
+}
+body.dark .btty.b-pmp {
+  --b-menu-hover-ink: #c5ccd3;
+  --b-menu-shadow: 0 0 14px rgb(0 0 0 / .3);
+}
+.btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']):active:not(:disabled),
+.btty.b-pmp :is(.b-a-button, .b-button):active:not(:disabled) {
+  transform: translateY(1px);
+}
+/* The actual select/value/change handlers stay native. Unsupported browsers
+   retain the existing system picker instead of a separate JS implementation. */
+@supports (appearance: base-select) {
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']),
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1'])::picker(select) {
+    appearance: base-select !important;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1'])::picker-icon {
+    display: none;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1'])::picker(select) {
+    box-sizing: border-box;
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(480px, calc(100vw - 28px));
+    max-block-size: min(360px, calc(100dvh - 28px));
+    margin-block-start: 2px;
+    padding: 10.5px;
+    border: 0;
+    border-radius: 10.5px;
+    background: var(--b-menu-bg) !important;
+    color: var(--b-select-ink);
+    box-shadow: var(--b-menu-shadow);
+    overflow: auto;
+    overscroll-behavior: contain;
+    font: 400 14px/19.6px var(--b-font);
+  }
+  /* Reference nav has negative5.25px wrapper margins inside its10.5px menu. */
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) option {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    min-block-size: 36.75px;
+    margin: 0 -5.25px 3.5px;
+    padding: 5.25px 14px;
+    border: 0;
+    border-radius: 8.75px;
+    background: transparent !important;
+    color: var(--b-select-ink);
+    font: 400 14px/19.6px var(--b-font);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) > option:first-child {
+    margin-block-start: -5.25px;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) > option:last-child {
+    margin-block-end: -5.25px;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) option::checkmark {
+    display: none;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) option:is(:hover, :focus-visible, :checked):not(:disabled) {
+    background: var(--b-menu-hover) !important;
+    color: var(--b-menu-hover-ink);
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) option:focus-visible {
+    outline: 2px solid var(--b-accent);
+    outline-offset: -2px;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) option:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']) :is(option, optgroup)[hidden] {
+    display: none !important;
+  }
+  .btty.b-pmp select:not([multiple]):is(:not([size]), [size='0'], [size='1']):focus:not(:focus-visible) {
+    outline: none;
+  }
+}

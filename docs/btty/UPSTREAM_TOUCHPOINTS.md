@@ -49,3 +49,16 @@ C финальная проверка: unit27, PG26, HTTP97, safety matrix15/HTT
 Собственные BTTY Case/Editorial writers используют общий execution guard; master stale marking перенесён из CasesService updateMany в SQL trigger для единой защиты writers. MASTER media переиспользуют Revision.content/RevisionAsset. Новые delivery файлы изолированы в libraries/btty/src/delivery и backend/btty. Нет новых dependencies/lockfile, UI/native editor/calendar не меняются. MediaRepository guard C сохранён. Все frozen Temporal workflows, activities и policy/provider wrappers A не менялись относительно принятого C. Global blanket deny остаётся unconditional, fake path не открывает native allow-ветку.
 
 Upstream merge должен сохранить registration, tenant compound keys и все custom SQL checks/indexes/triggers (Prisma schema не описывает их полностью), повторить миграционный checksum/drift gate, audit новых native mutations и test matrix A–D. Автоматический db push/reset запрещён. Отсутствие Git conflicts не доказывает безопасность. Infrastructure/resource policy40/25/60 — собственные operator files, historical exceptions B/C больше не используются.
+
+## Добавления E
+
+| Путь | Причина | Проверка |
+| --- | --- | --- |
+| apps/frontend/src/proxy.ts | Авторизованный вход ведёт в обзор Бэтти; исходные пути Postiz сохранены | build/browser/native regression |
+| frontend/components/layout/top.menu.tsx, title.tsx | Дополнительные пункты Бэтти, корректный заголовок вложенных маршрутов | responsive/browser |
+| frontend/components/layout/mode.component.tsx | Доступное имя и крупная кнопка смены существующей темы | light/dark browser |
+| apps/backend/src/api/api.module.ts | Authenticated WorkspaceController и read-only projections | session/tenant/strict query HTTP |
+
+Новые маршруты `/btty` и компоненты изолированы в frontend app/components/btty. Tiptap использует уже установленные зависимости; schema.prisma, migrations, package/lockfile и frozen Temporal workflow на E не меняются. Родной редактор/календарь/медиатека/каналы доступны; календарь Postiz переиспользован отдельной вкладкой, команды Бэтти читаются отдельно без подставных Posts/Integration. Глобальные CSS и дизайн-система не заменяются; собственные CSS ограничены `.btty`.
+
+Собственные BTTY изменения: canonical HTML sanitizer отдельно от upstream social sanitizer, frozen inline-image refs с actual-byte gate, дополнительные immutable read DTO/номера редакций, expectedMasterRevisionId в startSync. Эти изменения не открывают native publishing path: A unconditional deny сохранён. Основные точки upstream merge — menu/proxy/module registration, установленная версия Next/Tiptap и безопасные media/read contracts. После обновления повторять rich-content roundtrip, unknown-markup source fallback, tenant/CAS/review/fake/security и native regression. Отдельный E миграционный шаг отсутствует.

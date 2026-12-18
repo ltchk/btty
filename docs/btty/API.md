@@ -206,3 +206,23 @@ Sync result от устаревшего context возвращает201 с statu
 MANUAL_RECORD preview: одна публикация, `manual:{at:"2026-12-01T10:00:00Z",timeZone:"UTC",url:"https://example.invalid/article"}`; confirm на /dispatch/confirm. URL без credentials, время не в будущем, target MANUAL и current approved/fresh snapshot. Нет автоматического подтверждения исторических/неизвестных результатов.
 
 POST201/PATCH200, чужие UUID404, недостаточные права403, строгий DTO422, version/view/idempotency/state/freshness409. После boundary отмена/повтор UNKNOWN возвращают409 с кодом конфликта; GET достоверно сообщает неизвестный результат и требует сверки. Receipt повторяется только с тем же payload/key и правами, новый payload с тем же key конфликтует. Approval replay не создаёт dispatch. MASTER PATCH дополнительно принимает media:[{assetVersionId,cover}], восстановление сохраняет media history.
+
+## Stage E — рабочее пространство и интерфейс
+
+Все пути ниже имеют prefix `/api/btty/v1`, используют тот же session guard и текущую Organization. API key не заменяет пользовательскую сессию. Клиент перед каждым изменением получает свежий session/CSRF, не повторяет записи автоматически. Review/dispatch используют ранее реализованные D endpoints; клиент не выдаёт разрешения сам.
+
+| GET | Содержимое |
+| --- | --- |
+| /workspace | Реальные счётчики и последние изменённые объекты; тестовые результаты отдельно от ручных отметок |
+| /catalog/cases | Поиск q, filter, sort, direction, limit до100 и offset; итоги публикаций/внимания |
+| /catalog/publications | Очередь проверки с фильтрами и текущими независимыми состояниями |
+| /cases/:id/workbench | Карточка и текущие редакции/актуальность/последние команды |
+| /cases/:id/revisions/:revisionId | Точная неизменяемая редакция, её материалы и номер source master; не подменяется текущей версией |
+| /cases/:id/asset-usage | Связи файлов и редакций, до1000 записей с явным ограничением в UI |
+| /calendar | Команды Бэтти, from/to, filter, limit/offset; отдельная read projection, без фиктивных Postiz Posts |
+
+Неизвестные query-поля отклоняются. Tenant ID не принимается от клиента. Поиск параметризован; сортировка выбирается из фиксированного списка. Read projection не меняет approval/freshness/dispatch.
+
+Start sync дополнительно принимает `expectedMasterRevisionId`: интерфейс ручной проверки всегда передаёт просмотренную редакцию. Если master уже изменился, сервер отклоняет запрос до создания job. `no_change` фиксирует ручную проверку без новой текстовой редакции; агент не реализован.
+
+HTML канонической статьи сохраняется отдельным sanitizer без изменения штатного social sanitizer. Неизвестная визуальная разметка редактируется как исходный HTML, без молчаливой потери. Inline image marker — `https://btty-assets.invalid/<assetVersionId>` плюс совпадающий `data-btty-asset-version`, обязательна image RevisionAsset reference. UI получает защищённые bytes через существующий download endpoint; gate проверяет refs и actual SHA256. Внешние изображения не загружаются автоматически, data:/javascript: изображения удаляются. Новая миграция на E не требуется.

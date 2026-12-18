@@ -97,3 +97,11 @@ D добавляет только FAKE/MANUAL server path. A unconditional publi
 EXECUTING с durable attempt/lease — граница, после которой отмена не гарантируется. Edit/master/revoke/cancel сериализованы, final gate fail-closed. Timeout/lease expiry дают UNKNOWN и RECONCILE_REQUIRED, без слепого повтора. Только известный safe rejection позволяет явный retry. Manual result помечен USER_CONFIRMATION, а не API success. Системный администратор БД остаётся доверенным; append-only trigger не является защитой от superuser.
 
 Фактические проверки, восстановление и ограничения — STAGE_D.md. Это не независимый penetration audit и не готовность реальных transport adapters. Off-Mac backup/restore, clean dependency install после доступности Docker Hub и отдельный дизайн/приёмка real delivery обязательны до промышленного использования.
+
+## UI E
+
+Новые read projections имеют тот же session tenant guard; query organizationId не принимается. Клиентский role/disabled не заменяет серверную проверку. Review/dispatch используют D signed exact preview/confirm, CAS/idempotency; импорт/агент/API keys не получают human capabilities. После ошибки ambiguous confirm сохраняет тот же token/key/payload, UNKNOWN не предлагает blind retry.
+
+Preview и редактор не исполняют active HTML и не запрашивают произвольные внешние картинки. Canonical HTML очищается отдельно, inline local images требуют immutable refs и повторной проверки SHA256 перед fake/manual approval/delivery. Native upload byte validation не ослабляется; UI локально предлагает JPEG/PNG/WebP/GIF/MP4, окончательное решение остаётся у сервера. No-change freshness attestation привязана к просмотренному master revision ID и не выдаёт approve.
+
+Визуальная приёмка использует вымышленные материалы и fake/manual targets. Fake success не означает реальную публикацию, manual result обозначен подтверждением пользователя. Real provider wrappers/activities/automations A и frozen Temporal workflow на E не меняются.

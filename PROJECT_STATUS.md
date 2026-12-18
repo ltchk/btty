@@ -1,6 +1,6 @@
 # Текущее состояние Бэтти
 
-**Текущий этап: D принят владельцем, E в разработке. E1–E4 проверены (E4 frontend14/unit30/compiled+safety65/full frontend tsc/backend compile). App/gateway временно остановлены на время тяжёлых проверок; по завершении E вернуть7 healthy. Подробности — docs/btty/STAGE_E.md. Дальше E5, F не начинать. Ниже сохранён handoff D.**
+**Текущий этап: E завершён локально:7 healthy,4 PM2 online, полный restart/persistence PASS; ветка подготовлена к сохранению в origin. Итог — docs/btty/STAGE_E_RESULT.md. Приёмка владельцем и F не выполнялись. Ниже — исторический handoff D.**
 
 14.12.2026. **A/B/C приняты владельцем. D реализован, собран и проверен локально; ожидает приёмки. E не начат.** Ветка `btty/editorial-core`, Postiz v2.26.4.
 

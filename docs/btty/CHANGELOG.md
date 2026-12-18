@@ -1,3 +1,7 @@
+# Этап E — интерфейс Бэтти
+
+Объектный обзор/каталог/карточка, rich master editor и append-only history/restore, derivatives/media, exact review и fake/manual dispatch UI, календарь и responsive/light-dark. Без новой SQL/dependencies/Temporal изменений. Исправлены dirty events редактора и обновление журнала. Фактические проверки/ограничения — STAGE_E_RESULT.md, инструкция — UI_ACCEPTANCE.md. F не начат.
+
 # История изменений Бэтти
 
 ## 2026-12-14 — этап D

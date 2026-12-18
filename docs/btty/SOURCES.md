@@ -109,3 +109,10 @@ GitHub: только чтение дерева, файлов, release, commit и
 ## Локальная доказательная база D —14.12.2026
 
 Accepted C baseline d75047a; delivery implementation782ae13,operators c421404. Источники: libraries/btty/src/delivery,apps/backend/src/btty/delivery.controller.ts,schema.prisma и migration20261214150000_btty_approval_dispatch. Наблюдаемые local build/PG/HTTP/gate/restore/restart/privacy/resource проверки сведены в STAGE_D.md; подробные логи/manifest остаются в приватных .local/reports/stage-d и .local/backups. Документ не обновляет исследование официальных внешних API и не утверждает их проверку реальными вызовами. Все положительные D delivery tests — fake либо USER_CONFIRMATION. Native Postiz guard A и frozen Temporal workflow сохранены.
+
+## Этап E ·14.12.2026
+
+- Подтверждённые локальные исходники frontend Postiz v2.26.4, API B–D и текущий D Prisma schema использованы без повторного исследования внешних интеграций.
+- Перед App Router изменениями прочитана документация установленного Next.js16.4.6 в образе: `node_modules/next/dist/docs/01-app/01-getting-started/{03-layouts-and-pages,05-server-and-client-components,10-error-handling}.md`. Эти сведения относятся к фактически установленной версии, не к произвольной latest.
+- Tiptap extensions и native media/calendar/theme/role components изучены в существующих dependencies/source. Новых пакетов/lockfile изменений нет. Type/script/compiled/HTTP/browser результаты — STAGE_E.md и исключённые private operator reports.
+- Визуальные наблюдения получены через реальное localhost приложение в IAB с обычной локальной сессией. Новая явно разрешённая браузерная проверка не является обходом исторического отказа origin. Снимки — фактические JPEG, не макеты/рендеры.

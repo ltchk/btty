@@ -1,3 +1,5 @@
+> Итоговая сводка и точные границы: [STAGE_E_RESULT.md](STAGE_E_RESULT.md). Ниже — журнал выполнения.
+
 # Этап E — пользовательский интерфейс
 
 D принят владельцем, E1–E5 разрешены. F не начат. Ветка btty/editorial-core. Документ ведётся по ходу реализации; завершение не заявляется до итоговой приёмки.
@@ -40,3 +42,15 @@ E3: frontend9/9, unit30/30, full frontend tsc/backend compile, compiled B/C/D/wo
 Календарь Бэтти — scoped read projection D commands с period/filter/pagination; native LaunchesComponent переиспользован отдельной вкладкой и исходный /launches сохранён. BTTY commands не материализуются как фиктивные native Posts/Integration. IANA conversion использует native user timezone default, explicit offset и reject nonexistent DST wall time. MASTER/DERIVED/current state независимы от review/delivery. Sources/write models не дублируются, SQL migration не требуется.
 
 E4: frontend14/14, unit30/30, full frontend tsc/backend compile, compiled/safety65/65 (e4-checked). Два useRef initial values исправлены по TypeScript19 React declarations. Проверены exact token/case/revision UI, no dispatch from approval, stable key after failure, stale exclusion, UNKNOWN without retry, Moscow offset/DST gap и календарный scoped range validation. Реальный браузер/full build/API/runtime screenshots — E5, ещё не объявлены выполненными.
+
+## E5 — финализация и фактическая приёмка (в работе)
+
+Первый полный образ editorial-e собран: frontend production/TypeScript, backend и orchestrator PASS. Минимальный disk sample сборки около54 GiB; VM4/6, pressure1, emergency25 не достигнут. Перед запуском создана fresh working backup stage-e-before-live-20261214; восстановлены105 таблиц и public/private media, checksums/drift PASS. Schema/migrations E не меняет, применять новую SQL не требуется.
+
+Подготовлены stage-e-http/demo/runtime-check/persistence операторы и UI_ACCEPTANCE.md. Fixtures — две детерминированные схемы и двухсекундный H.264/MP4 на системном AVFoundation, без нового инструмента/зависимости/сети. Браузер localhost доступен; результаты реальных визуальных действий и снимки будут зафиксированы ниже только после выполнения.
+
+Повторный E5 source/type/backend/PG/security прогон после браузерных исправлений: frontend16/16, unit30/30, full frontend tsc/backend compile и compiled65/65 PASS (`e5-final-source`). Включены новые негативные проверки: переключение editable/source/load не создаёт правки; очередь обновляет worker, закрытые journal не загружаются заранее. Минимальный sample этой фазы53,12 GiB, pressure1, VM4/6.
+
+На первом live E образе: HTTP216/216 B–E и native publishing negatives12/12 PASS. Через UI создана отдельная «Демо · Проверка интерфейса», сохранена длинная русская rich-статья; выявлен и исправлен ложный dirty Tiptap. Каталог проверен390/768/1024/1440 без горизонтального overflow, просмотрены обе темы и защищённые фото. Основное демо содержит master+7 derivatives и3 media. Через браузер показаны/прочитаны exact8 review snapshots, выполнено массовое одобрение без dispatch; затем отдельно выданы3 FAKE commands. Telegram journal подтвердил тестовый SENT без реального внешнего вызова. Выявлен и исправлен устаревавший read journal/queue. Две промежуточные JPEG сохранены; окончательные снимки/результаты будут получены на финальном образе, а не объявляются проверенными заранее.
+
+Повторная полная сборка `final-build` выполняется на той же закреплённой dependency base, без install/pull. Тестовые fixture encoder и operator Python scripts проверены; macOS Objective-C encoder создаёт отсутствующие схемы и H.264/MP4, не перезаписывает существующие. Schema/SQL/dependencies/frozen workflows/A policy по diff к принятому D не изменены.

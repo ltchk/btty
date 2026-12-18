@@ -147,3 +147,13 @@ E media UI использует существующие Postiz storage/upload/M
 ## ADR-029 — UI использует подписанный review и отдельный слой расписания
 
 В E4 UI не вычисляет полномочия отправки самостоятельно: D signed exact preview/confirm и final gate остаются authority. Preview читает immutable revision ID, не текущий текст «по похожему заголовку». Unknown HTTP response повторяется с прежним receipt key/payload; UNKNOWN внешней попытки не retry. Calendar Postiz зависит от native Post/Integration/repeats; для независимых BTTY материалов его нельзя безопасно наполнить поддельными Post. Поэтому D command schedule читается отдельным scoped слоем, а оригинальный LaunchesComponent доступен вкладкой/исходным маршрутом. Real native dispatch не включается, Temporal не меняется.
+
+## ADR-030 — E5: достоверное состояние редактора и журнала
+
+Статус: реализовано и локально проверено; результаты STAGE_E_RESULT.md. Дата:14.12.2026.
+
+Браузер localhost доступен при новом прямом запросе владельца; historical origin denial не обходился. При реальном просмотре обнаружены ложные dirty events Tiptap при смене editable и устаревшие заранее загруженные journal read models. Исправление: setEditable без emitUpdate, только docChanged сообщает содержательные правки; загрузка/блокировка/source update не переписывают draft. История/журнал запрашиваются при раскрытии, меняют read snapshot после review/command state changes. Активные READY/EXECUTING состояния обновляются каждые5 секунд только в видимом окне, без flow confirmation и параллельного запроса; есть явное обновление. Серверные CAS/approval/final gate остаются единственной защитой.
+
+Диалог имеет доступное имя/focus trap, закреплённый заголовок и неизменяемые preview IDs. Restore добавляет редакцию после одного явного предупреждения, не сообщает об успехе отменённого действия. Сложный HTML остаётся source. Inline images требуют immutable ref/actual checksum. Ресурсы40/25/60 и VM4/6 не меняются, новая SQL/dependency/Temporal история не вводится.
+
+Нативный upload принимает MP4, WebM отрицательно отклонён. UI не расширяет upstream MIME policy; демо использует локально закодированный H.264/MP4 и схемы. Системный Swift SDK оказался несовместим (SwiftBridging), его не исправляли/не переустанавливали; демонстрационный encoder использует существующий clang/Objective-C AVFoundation. Это operator fixture, не зависимость приложения.

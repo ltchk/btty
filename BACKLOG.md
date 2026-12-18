@@ -8,7 +8,7 @@
 | B | Принят владельцем | Case/history/master/history/source pointers/session API |
 | C | Принят владельцем | Rich derivatives/immutable revisions/media; sync API/CAS/dedup/no-change/manual conflicts; synthetic import; explicit Postiz draft reference; STAGE_C.md |
 | D | Принят владельцем | Approval конкретной revision/hash, отзыв/доработка, отдельный dispatch command, cancel/claim/final freshness checks, audit/errors/unknown outcome, fake provider |
-| E | В работе: E1–E4 проверены, E5 впереди | Master-centric UI, Save and Sync, diff/freshness/history/review; компоненты Postiz |
+| E | Реализован и локально проверен; ожидает приёмки владельцем | Master-centric UI, Save and Sync, diff/freshness/history/review; компоненты Postiz |
 | F | Не начат | Полный редакционный цикл, UI/load/resource/restore приёмка |
 
 Реальный Sync Agent: source validation, прежний стиль/точечные semantic changes и three-way merge; индивидуальные prompt/rules UI и проверенные platform format limits; outbox/claim/autoSync и явный retry terminal job. Всё требует следующего согласованного объёма; OpenAI и расход токенов на C запрещены и не выполнялись.
@@ -19,6 +19,6 @@ Media/import: large-data pagination списков publications/assets (теку
 
 До промышленной эксплуатации: независимые off-Mac encrypted backups + restore; повтор clean dependency install после нормальной доступности Docker Hub; план Temporal state transfer. Текущие копии локальны. Реальные каналы — отдельная приёмка, Make/WordPress/DNS/production не менять.
 
-Ресурсы: владелец утвердил40 GiB normal /25 emergency /60 cold-large. Перед фазой оценивать peak и запас; Docker4 CPU/6 GiB. DISK_USAGE.md сохраняет исторический read-only C inventory; новая политика описана в LOCAL_DEVELOPMENT.md. Очистка не разрешена: не выполнять pruning/deletion/Docker.raw/GC. После D остановка до подтверждения E, merge запрещён.
+Ресурсы: владелец утвердил40 GiB normal /25 emergency /60 cold-large. Перед фазой оценивать peak и запас; Docker4 CPU/6 GiB. DISK_USAGE.md сохраняет исторический read-only C inventory; новая политика описана в LOCAL_DEVELOPMENT.md. Очистка не разрешена: не выполнять pruning/deletion/Docker.raw/GC. После E остановка до подтверждения F, merge запрещён.
 
-D границы/follow-up: реальная provider materialization и gate по точному native payload требуют отдельной реализации/приёмки; A не ослабляется. UNKNOWN reconciliation workflow без blind retry, historical manual backfill вне current approved snapshot, UI экспорта/копирования медиа и осмысленного preview остаются дальнейшими задачами. Повторная новая публикация после SENT требует явного отдельного variant, автоматическое update/delete не реализовано. Fake500ms worker не считается real network reliability design. Реальная semantic проверка no-change пока human/fake, не доказательство истинности генерации.
+D границы/follow-up: реальная provider materialization и gate по точному native payload требуют отдельной реализации/приёмки; A не ослабляется. UNKNOWN reconciliation workflow без blind retry, historical manual backfill вне current approved snapshot, UI копирования текста/скачивания медиа/точного preview реализован на E; расширенный экспорт пакета — дальнейшая задача. Повторная новая публикация после SENT требует явного отдельного variant, автоматическое update/delete не реализовано. Fake500ms worker не считается real network reliability design. Реальная semantic проверка no-change пока human/fake, не доказательство истинности генерации.

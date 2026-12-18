@@ -116,3 +116,11 @@ C завершён: working migration применена после свежей
 Compose app/gateway используют image editorial-d; gateway остаётся loopback14007. Изменения Temporal workflow отсутствуют; автоматический D worker находится только в backend и принимает исключительно FAKE commands. Startup checksum/drift gate требует миграцию20261214150000_btty_approval_dispatch. Rehearsal/live/verify — infra/local/stage-d-db.py, compiled tests — stage-d-integration.py, runtime HTTP — stage-d-http.py, gate/persistence/runtime checks — одноимённые stage-d-* scripts. Нельзя запускать новый backend поверх pre-D schema или обходить migrate.cjs.
 
 Перед live apply — свежая backup БД/uploads/private-media и restore-check; сравнение данных с замороженным источником обязательно. Сохранить историю approval/intents/attempts/UNKNOWN вместе с контентом. После перемещения среды локальные fake approvals не дают разрешения реальным провайдерам. Работающее приложение после тестов содержит только синтетические fake/manual результаты; real dispatch A deny-all остаётся. Точные итоги — STAGE_D.md.
+
+## E — интерфейс без новой миграции
+
+Актуальная локальная конфигурация app/gateway использует editorial-e. Сервер остаётся на проверенной105-table D schema; E не меняет schema.prisma/migrations и не запускает db push. Перед первым live запуском E выполнен fresh backup/restore stage-e-before-live-20261214 с обеими медиатеками и drift check. Native real publishing blanket deny A не снимается, fake worker D не использует Temporal/native provider.
+
+Сборка на существующей закреплённой dependency base: `run-monitored.py build --report-stage stage-e --expected-growth-gib 6`; до неё весь BTTY stack остановлен, память VM4/6 не увеличивается. E source-check использует отдельные test DB/uploads/assets/cache и останавливает app/gateway для тяжёлого typecheck. Рабочие volumes/backup и чужие ресурсы не очищаются. Полные проверки и конкретные результаты — STAGE_E.md; пользовательская инструкция — UI_ACCEPTANCE.md.
+
+После production-переноса local approvals/fixtures не становятся разрешением реальной отправки. Независимый off-Mac encrypted backup/restore и clean dependency installation с доступным Docker Hub остаются отдельными обязательными задачами до промышленной эксплуатации.

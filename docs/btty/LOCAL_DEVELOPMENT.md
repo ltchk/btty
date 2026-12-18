@@ -60,3 +60,11 @@ Final C evidence: runtime-source check, persistence-checks.json (отдельн�
 ## Приёмка D
 
 Актуальная политика40/25/60 выше supersedes старые B/C minimum60 statements. Результаты/команды/backup paths — STAGE_D.md. Собственный image editorial-d,7 healthy после stop/up,PM2 четыре процесса online. D persistence проверяет принятые B/C данные, approvals/intents/attempts/UNKNOWN/manual и4 будущих fake commands. Source check сравнивает56 файлов. Для final process check использовать PM2 CLI jlist и выводить только name/status: pm2 глобальный CLI, require('pm2') из /app не является доступной локальной зависимостью; это не ошибка приложения. Полный pm2/env output содержит secrets, не выводить его в чат/коммит.
+
+## E — воспроизведение проверок
+
+`infra/local/stage-e-check.py` запускает frontend/unit/types/backend/PG/security в отдельном bounded container, без install/pull. `stage-e-http.py` повторяет B–D HTTP matrix и E read/CAS/tenant projections; `stage-e-demo.py` создаёт или продолжает только явно названное демо через обычную session API, не перезаписывая завершённый объект. Локальные credentials/промежуточный progress — исключённые `.secrets/.local`.
+
+Fixtures можно создать существующим macOS clang/AVFoundation: скомпилировать `stage-e-fixtures.m` с Foundation/AVFoundation/CoreVideo/CoreGraphics/ImageIO/CoreMedia в `.local/fixtures/stage-e/encoder`, запустить с каталогом `.local/fixtures/stage-e`. Оператор создаёт только недостающие явно названные demo PNG/MP4 и сохраняет существующие. Сеть и новые packages не нужны. Не использовать реальные материалы клиентов.
+
+`stage-e-owner-persistence.py capture|verify` сравнивает доступные владельцу демонстрационные карточки, точные редакции, результаты и SHA256 всех исторических media bytes через обычную login/session API. `stage-e-persistence.py` проверяет также принятые B/C/D fixtures; `stage-e-runtime-check.py` сверяет runtime source hashes и отсутствие private paths/OpenAI key. Скриншоты получают только из фактически работающего браузера. Resource policy40/25/60 и Docker4/6 сохраняются.

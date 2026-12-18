@@ -150,3 +150,8 @@ A/B/C приняты владельцем. D серверные review/approval/
 ## Разрешение — этап E, D принят владельцем
 
 Разрешён только E1–E5: object-centric русский UI, обзор/каталог/карточка/master editor/derivatives/media/history/review/controlled fake-manual dispatch/calendar integration/responsive/light-dark. Использовать защищённые B–D API, дополнительные scoped read projections допустимы без дублирования write logic. MASTER остаётся SSOT; Save and Sync явно disabled до агента, no AI calls. Тесты/логический коммит после каждого E подэтапа, full build/API/security/native regression/browser/screenshots/manual acceptance/docs/scan/push в конце. Реальные провайдеры A закрыты без allow exceptions; Temporal/Make/Drive/WordPress/DNS/production не менять. Ресурсы40/25/60 и Docker4/6, без очисток. Браузер localhost доступен при новом прямом запросе владельца; не обходить будущий отказ. После E ждать приёмки, F/merge запрещены.
+
+
+## Handoff E — интерфейс реализован
+
+A–D приняты владельцем. E1–E5 реализованы; точный отчёт STAGE_E_RESULT.md, инструкция UI_ACCEPTANCE.md. Master остаётся главным редактором, Save and Sync явно disabled, Agent/OpenAI отсутствуют. Исходные Postiz функции сохранены, реальные провайдеры закрыты A. Schema/migrations/dependencies/frozen Temporal workflow на E не менялись. Frontend16/unit30/compiled65/HTTP216/native negatives12/regression11/gate3 и responsive56 проверены; сохранены реальные скриншоты. Повторный запуск и итоговый SHA — PROJECT_STATUS/Git history. Ресурсы40/25/60 и Docker4/6, очисток нет. После отчёта ждать приёмки владельца, F/merge запрещены. Off-Mac backup/restore и clean install остаются до production.

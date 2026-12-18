@@ -42,8 +42,11 @@ export function Overview() {
           <p>Одна основная статья объединяет все материалы объекта.</p>
         </div>
         <WriteOnly>
-          <Link className="b-a-button primary b-create-object" href="/btty/cases?new=1">
-            Создать объект
+          <Link
+            className="b-a-button primary b-create-object"
+            href="/btty/cases?new=1"
+          >
+            Создать
           </Link>
         </WriteOnly>
       </header>
@@ -85,7 +88,7 @@ export function Overview() {
                       <h2>{current.title}</h2>
                       <p>{current.address || 'Адрес не указан'}</p>
                       <Link
-                        className="b-a-button primary b-create-object"
+                        className="b-a-button primary"
                         href={'/btty/cases/' + current.id + '?tab=article'}
                       >
                         <BttyIcon name="edit" />
@@ -246,7 +249,7 @@ export function Catalog() {
             className="b-a-button primary b-create-object"
             onClick={() => setCreating(true)}
           >
-            Создать объект
+            Создать
           </button>
         </WriteOnly>
       </header>
@@ -472,7 +475,7 @@ function CreateCase({
           loading={busy}
           disabled={!title.trim()}
         >
-          Создать объект
+          Создать
         </Action>
       </form>
     </div>

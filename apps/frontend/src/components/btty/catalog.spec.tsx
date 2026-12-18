@@ -163,7 +163,7 @@ test('reader cannot open creation from query or overview action', () => {
   });
   render(<Catalog />);
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Создать объект' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Создать' })).toBeNull();
 });
 test('create dialog keeps payload and receipt key when a request fails', async () => {
   mockRequest.mockRejectedValue(new Error('offline'));
@@ -174,12 +174,12 @@ test('create dialog keeps payload and receipt key when a request fails', async (
     reload: jest.fn(),
   });
   render(<Catalog />);
-  fireEvent.click(screen.getByRole('button', { name: 'Создать объект' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
   const d = within(screen.getByRole('dialog'));
   fireEvent.change(d.getByLabelText('Название объекта'), {
     target: { value: 'Новая липа' },
   });
-  fireEvent.click(d.getByRole('button', { name: 'Создать объект' }));
+  fireEvent.click(d.getByRole('button', { name: 'Создать' }));
   await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(1));
   const first = mockRequest.mock.calls[0];
   expect(first[0]).toBe('/cases');
@@ -189,7 +189,7 @@ test('create dialog keeps payload and receipt key when a request fails', async (
     workDate: null,
   });
   expect(first[3]).toBeTruthy();
-  fireEvent.click(d.getByRole('button', { name: 'Создать объект' }));
+  fireEvent.click(d.getByRole('button', { name: 'Создать' }));
   await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(2));
   expect(mockRequest.mock.calls[1]).toEqual(first);
   expect((d.getByLabelText('Название объекта') as HTMLInputElement).value).toBe(
@@ -205,7 +205,7 @@ test('dirty create dialog remains open after cancelled close', () => {
     reload: jest.fn(),
   });
   render(<Catalog />);
-  fireEvent.click(screen.getByRole('button', { name: 'Создать объект' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
   const d = within(screen.getByRole('dialog'));
   fireEvent.change(d.getByLabelText('Название объекта'), {
     target: { value: 'Не терять' },

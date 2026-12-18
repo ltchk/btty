@@ -774,15 +774,25 @@ body.dark .btty.b-pmp .b-shell-crumbs {
 .btty.b-pmp .b-shell-brand-row {
   min-height: 36.75px;
 }
+/* Text inset = outer7px + inner7px in the reference. */
 .btty.b-pmp .b-a-pagehead .b-create-object {
-  min-height: 36.75px;
-  height: 36.75px;
-  padding: 0 7px;
+  min-height: 36.75px !important;
+  height: 36.75px !important;
+  padding: 0 14px !important;
   border: 0;
   border-radius: 7.29167px;
   gap: 0;
   font: 400 14px/19.6px var(--b-font);
   letter-spacing: normal;
   background: var(--b-accent);
-  color: #fff;
+  color: #fff !important;
+  transition: background-color 50ms ease-in-out, color 50ms ease-in-out,
+    border 50ms ease-in-out, box-shadow 50ms ease-in-out;
+}
+.btty.b-pmp .b-a-pagehead .b-create-object:hover:not(:disabled) {
+  background: hsl(210, 100%, 50%) !important;
+  filter: none;
+}
+body.dark .btty.b-pmp .b-a-pagehead .b-create-object:hover:not(:disabled) {
+  background: #0680f9 !important;
 }

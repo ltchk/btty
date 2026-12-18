@@ -1,5 +1,8 @@
 # Текущее состояние Бэтти
 
+**Кнопка «Создать» уточнена:** надпись сокращена, effective horizontal inset14px, hover dark#0680f9/transition50ms без brightness. Высота36,75px адресно перекрывает общий !important стиль. Одна frontend build/typecheck exit0, editorial-pmp-5; повторных тестов и browser acceptance по указанию владельца нет. Сервер/БД/защита не менялись.
+
+
 **Последняя визуальная правка:** панель226,5px/inset14px и nav spacing по календарю PostMyPost; create CTA36,75px/primary/14px без прежнего плюса. Раздел «Контент» вместо «Посты». Серверная логика/защита/данные не менялись; по указанию владельца повторные тесты/визуальная приёмка не проводятся. Измерения — POSTMYPOST_VISUAL_MATCH.md; предыдущие записи ниже исторические. Локальный image —editorial-pmp-4, frontend сборка/typecheck exit0.
 
 

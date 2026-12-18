@@ -59,3 +59,10 @@ Read-only измерение той же открытой страницы ка�
 По прямому указанию владельца — только diff и необходимая frontend сборка, без повторных unit/API/browser checks. Серверные/DB/Temporal/dependency изменения отсутствуют; прежние proofs безопасности переиспользуются. Контроль ресурсов40/25/60 и Docker4/6 сохраняется.
 
 Frontend сборка/typecheck editorial-pmp-4 завершилась exit0; повторных тестов и browser acceptance не было.
+
+
+## Кнопка «Создать»: уточнённые отступы и hover
+
+Read-only computed styles + наведение на исходную кнопку календаря: button inset7px, вложенный .button__text inset7px, суммарно14px с каждой стороны. Dark normal rgb(31,140,249), hover rgb(6,128,249)/#0680f9, без brightness/transform/shadow, transition background-color/color/border/box-shadow50ms ease-in-out. В Бэтти effective padding14px, hover dark#0680f9/light hsl(210,100%,50%), без старого brightness(.97). Общие !important размеры/padding кнопок перекрыты адресно для create CTA (36,75px); прежняя запись этих размеров без !important проигрывала общей кнопке. Надпись в header и форме — «Создать». Лишний create class у CTA открытия статьи убран. Механика формы/прав/отправки не менялась. По указанию владельца unit/API/browser acceptance не повторяются, нужна только одна frontend сборка для нового текста.
+
+Уточнение кнопки собралось exit0 на editorial-pmp-5; повторных tests/browser acceptance нет.

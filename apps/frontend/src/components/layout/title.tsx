@@ -7,7 +7,11 @@ export const Title = () => {
   const path = usePathname();
   const { all: menuItems } = useMenuItem();
   const currentTitle = useMemo(() => {
-    return [...menuItems].sort((a,b)=>b.path.length-a.path.length).find((item) => path===item.path || path.startsWith(item.path+'/'))?.name;
+    if (path === '/btty/calendar') return 'Календарь';
+    return [...menuItems]
+      .sort((a, b) => b.path.length - a.path.length)
+      .find((item) => path === item.path || path.startsWith(item.path + '/'))
+      ?.name;
   }, [path]);
 
   return <h1 className="truncate">{currentTitle}</h1>;

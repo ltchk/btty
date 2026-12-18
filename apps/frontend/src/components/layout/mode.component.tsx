@@ -19,7 +19,7 @@ const ModeComponent = () => {
     document.body.classList.add(mode);
   }, [mode]);
   return (
-    <div onClick={changeMode} className="select-none cursor-pointer">
+    <button type="button" aria-label={mode === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'} onClick={changeMode} className="select-none cursor-pointer inline-flex min-w-[44px] min-h-[44px] items-center justify-center">
       {mode === 'dark' ? (
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -53,7 +53,7 @@ const ModeComponent = () => {
           />
         </svg>
       )}
-    </div>
+    </button>
   );
 };
 export default ModeComponent;

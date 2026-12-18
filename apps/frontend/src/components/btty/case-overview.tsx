@@ -139,7 +139,7 @@ export function CaseOverview({
                 className="b-a-textlink"
                 onClick={() => select('sources')}
               >
-                Сведения и источники →
+                Сведения и источники <BttyIcon name="chevron" />
               </button>
             </div>
             <div className="b-a-pad">
@@ -183,7 +183,7 @@ export function CaseOverview({
             <div className="b-a-sectionhead">
               <h2>Фотографии и видео</h2>
               <button className="b-a-textlink" onClick={() => select('media')}>
-                Все материалы →
+                Все материалы <BttyIcon name="chevron" />
               </button>
             </div>
             <div className="b-a-pad">

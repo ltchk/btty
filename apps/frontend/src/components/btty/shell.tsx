@@ -16,7 +16,7 @@ import { allowWorkspaceReload, confirmWorkspaceChange } from './unsaved';
 export function BttyShell({ children }: { children: React.ReactNode }) {
   const user = useUser();
   return (
-    <div className="btty b-shell-root" lang="ru">
+    <div className="btty b-pmp b-shell-root" lang="ru">
       <BttyProvider key={user?.orgId}>
         <ShellBody>{children}</ShellBody>
       </BttyProvider>
@@ -155,8 +155,19 @@ function ShellBody({ children }: { children: React.ReactNode }) {
           </button>
           <BttyBreadcrumbs pathname={pathname} />
           <div className="b-shell-tools">
-            <ModeComponent />
-            <NotificationComponent />
+            <span className="b-pmp-mode">
+              <ModeComponent />
+              <span className="b-pmp-day">
+                <BttyIcon name="sun" />
+              </span>
+              <span className="b-pmp-night">
+                <BttyIcon name="moon" />
+              </span>
+            </span>
+            <span className="b-pmp-bell">
+              <NotificationComponent />
+              <BttyIcon name="bell" />
+            </span>
           </div>
         </header>
         <main className="b-shell-content" id="btty-content">

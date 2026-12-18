@@ -104,7 +104,7 @@ export function Overview() {
                 <div className="b-a-sectionhead">
                   <h2>Последние объекты</h2>
                   <Link className="b-a-textlink" href="/btty/cases">
-                    Все объекты →
+                    Все объекты <BttyIcon name="chevron" />
                   </Link>
                 </div>
                 {data.recent.map((c: any) => (

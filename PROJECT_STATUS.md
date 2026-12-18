@@ -1,5 +1,7 @@
 # Текущее состояние Бэтти
 
+**После J1.3 выполнена прямая визуальная корректировка по PostMyPost:** system16/22.4, headings26/22px700, measured light/dark palette,10px cards/16px inset,34 исходных UI SVG.43 targeted tests, frontend build/typecheck,14 security +2 native canaries,85 runtime hashes,750 строк/17 файлов сохранены;48 visual cases +8 целевых CTA passed.7 healthy14007, editorial-pmp-1. Отчёт — [POSTMYPOST_VISUAL_MATCH.md](docs/btty/POSTMYPOST_VISUAL_MATCH.md). Функциональный J1.4 не начат.
+
 **J1.3 завершён локально: редактор статьи A + режим C на одном Tiptap/draft.24 целевых frontend tests, frontend build/typecheck,18 article HTTP +14 security +2 native canaries,83 runtime hashes,729 прежних строк/17 файлов persistence и16 responsive комбинаций прошли.7 healthy на14007. Ожидается подтверждение J1.4.**
 
 Отчёт и границы: [STAGE_J1_3.md](docs/btty/STAGE_J1_3.md). J1.1–J1.2 приняты владельцем. Модели/API/серверная защита A–E сохранены; J1.4–6/F/G не начаты.

@@ -3,6 +3,7 @@ import React from 'react';
 import { Button } from '@gitroom/react/form/button';
 import { useBtty } from './api';
 import './btty.css';
+import './postmypost.css';
 import { getTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 export const platforms: Record<string, string> = {
   wordpress: 'WordPress',
@@ -62,7 +63,7 @@ export const freshnessState = (p: any) =>
     : p.syncStatus;
 export function Action(props: React.ComponentProps<typeof Button>) {
   return (
-    <Button {...props} className={'b-button ' + (props.className || '')} />
+    <Button {...props} className={'b-button ' + (props.secondary ? 'b-secondary ' : 'b-primary ') + (props.className || '')} />
   );
 }
 export function Panel({

@@ -1,0 +1,40 @@
+# Визуальная корректировка по PostMyPost
+
+Прямое указание владельца после J1.3: повторить шрифт, цвета, поверхности, размеры/отступы и исходные SVG, а не предложенную самостоятельную палитру J0. Рабочая ветка btty/editorial-core, база9f90e4b. Эта задача не начинает функциональные J1.4/F/G.
+
+## Измеренный источник
+
+Авторизованная страница https://app.postmypost.io/ru/project/384225/home, версия кабинета40befcc6. Измерения выполнены read-only DOM/computed styles; обе темы проверены через штатную кнопку и исходная тёмная возвращена. В текущей сессии root/body16px (ранние J0 измерения12px относятся к другой плотности и не используются как текущая цель). Системный font stack: `-apple-system, system-ui, "system-ui", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`. В наблюдаемом inventory нет загружаемых font assets; закрытые файлы шрифтов не переносились.
+
+| Параметр | Текущее значение источника |
+| --- | --- |
+| Базовый текст |16px/22.4px, weight400, normal tracking |
+| Заголовок страницы |26px/31.2px, weight700 |
+| Заголовок секции |22px/26.4px, weight700 |
+| Вторичный текст |14px/19.6px |
+| Поверхность/радиус/внутренний отступ |card radius10px, inset16px, без рамки/тени |
+| Обычная кнопка |42px,16px/22.4px, weight400, horizontal inset8px, radius10px |
+| Light background/card/text/headings |hsl(0,0%,95%)/white/hsl(0,0%,27%)/black и hsl(0,0%,13%) |
+| Dark background/bar/card/text |hsl(211,13%,12%)/15%/18%/84% lightness |
+| Light/dark primary |hsl(210,100%,55%)/hsl(210,95%,55%) |
+
+Файл `components/btty/postmypost.css` содержит scoped параметры и соответствия собственных компонентов. Общая дизайн-система Postiz за пределами Бэтти не переопределяется. Содержание/сущности/рабочие действия Бэтти сохраняются; исходные account/project данные PostMyPost не переносились. A/C остаются одной статьёй/редактором. Реальные интеграции и отправка не открываются.
+
+## SVG
+
+34 применяемых UI SVG извлечены из static symbol definitions страницы по прямому указанию владельца: arrows, home, folder, post-independent calendar/media, formatting, history, toolbar, settings, theme и bell. Сохранены viewBox/path/stroke исходника вместо перерисовки. Только собственный брендовый лист Бэтти сохранён как бренд. Файл `reference-icons.ts` содержит постоянный проверенный markup, не пользовательский HTML. XML whitelist/запрет scripts/events/foreignObject/external href/active URLs проверены при импорте. В приложение не переносились JS/CSS bundles сервиса, session/cookies, аккаунты, посты или AI-брендинг. Полный reference CSS использован только как локальный измерительный материал вне Git; импортированы численные параметры и выбранные SVG. Отдельная лицензия SVG в наблюдаемом ресурсе не указана; этот файл фиксирует происхождение, не приписывает им лицензию Postiz.
+
+## Проверки и сохранность
+
+43 целевых frontend tests PASS: shell/catalog/case-pages/master/article-editor. Исходные безопасные API, schema, Temporal, deps/lockfile и guards A–E не менялись. Успешные независимые proofs переиспользуются; полного повтора серверной матрицы нет. Backend/orchestrator не пересобираются. Working DB writes и миграций не было: перед запуском сняты read-only fingerprints17 таблиц и inventories17 медиафайлов для последующего сравнения. Проверенная копия предыдущего этапа остаётся; новая DB restore операция для visual-only изменений не выполняется.
+
+Production frontend build/typecheck/prerender прошёл:Next179,7с, exit0. Browser/computed styles подтвердили точное совпадение базового stack/font16/22.4, H1 70026/31.2, section70022/26.4, light/dark background/card/text/heading RGB, card radius10/inset16/border0 и desktop42px controls с измеренным источником.40 комбинаций5 основных экранов ×4 ширины ×2 темы без горизонтальной прокрутки; дополнительно8 проверок review/calendar/channels/media на1440/390px. История/preview и режим C открываются через прежние компоненты.
+
+Визуальная проверка выявила старую mobile CTA width132px, рассчитанную на14px font: с16px label переносился. Исправлены только width/nowrap CTA и заголовочных ссылок, выполняется необходимая CSS пересборка и целевая повторная проверка;43 успешных tests/14 security API и остальные независимые visual proofs не прогоняются заново. При первой auxiliary проверке был ошибочный test selector .b-panel на пустой review; заменён только этот шаг на фактический heading, страница работала нормально.
+
+Runtime первого image:85 исходников совпали, private paths исключены, OPENAI_API_KEY отсутствует. Все17 таблиц и inventories17 медиафайлов до/после запуска идентичны; DB writes не выполнялись. Session/role/tenant/CSRF/native deny checks14/14 и public now/schedule canaries2/2 прошли. Окончательный image также сверён:85 source hashes, идентичные fingerprints всех750 строк17 таблиц и inventories17 файлов, private paths исключены.7 healthy, OOMKilled=false; приложение14007 на editorial-pmp-1. Public now/schedule canaries на окончательном image также403. После CSS поправки повторены только8 вариантов overview/CTA:4 ширины ×2 темы, button height42px/nowrap и overflow0 во всех8. Остальные успешные48 visual cases не повторялись. В консоли3 ошибки известного upstream CopilotKit runtime info, других ошибок в захваченном наборе не было; ИИ не подключался. Ресурсы40/25/60GiB, Docker4CPU/6GiB сохранены; оценка пика3GiB. Первая сборка45,34→44,98GiB, minimum44,07; CSS исправление43,73→43,38GiB, minimum43,38, pressure normal. Очисток нет. Артефакты сравнения/скриншоты находятся в `outputs/postmypost-match` задачи, приватные runtime proofs в исключённой `.local/reports/pmp-1`.
+
+
+Основные снимки и SCREENSHOTS.md — outputs/postmypost-match задачи. Измерительные reference screenshots/JSON/raw CSS хранятся там же вне Git, без sessions/tokens. Финальные overview desktop/mobile обновлены после поправки CTA; остальные основные экраны относятся к тому же оформлению до независимой поправки ширины CTA. Старые пользовательские вкладки/материалы не перезагружались и не редактировались. Тема Бэтти/источника возвращена к исходной тёмной, viewport overrides сняты.
+
+Сохранённые ссылки на самостоятельные native /launches,/media,/settings используют штатную оболочку Postiz; здесь переработаны собственные разделы Бэтти и общие UI primitives. Эти совместимые native окна не выдаются за копию PostMyPost. J1.4 и merge не выполнялись.

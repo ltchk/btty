@@ -122,3 +122,8 @@ J0: исследован авторизованный кабинет PostMyPost;
 ## J1.3 — одна статья в A и C
 
 Редактор основной статьи получил полотно A, toolbar со стилями блоков/иконками, переносимый заголовок, реальные источники/структуру и media rail. C меняет только компоновку того же Tiptap/draft; mode toggle не сохраняет/не сбрасывает undo, selection, dirty или CAS. Existing history/diff/preview/restore переиспользуются в Dialog. Усилены409 restore/busy media/keyboard guards; отображается revision.number отдельно от publication.version. Server/Prisma/Temporal/dependencies/real publishing остаются неизменными. Целевые проверки/ресурсы и границы — STAGE_J1_3.md; J1.4 не начат.
+
+
+## Визуальная корректировка после J1.3
+
+По прямому указанию владельца самостоятельная палитра J0 заменена точными параметрами текущего PostMyPost:system font16/22.4,26/22px headings700, measured light/dark surfaces,10px radius/16px inset, исходные34 UI SVG. Изменены только presentation/CSS/static glyphs, без сторонних JS/font binaries или данных кабинета. Сохраняются API/editor state/A–E; J1.4 не начинается. Доказательства/ресурсы — POSTMYPOST_VISUAL_MATCH.md.

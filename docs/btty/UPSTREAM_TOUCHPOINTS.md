@@ -86,3 +86,8 @@ J0: изменений оригинальных компонентов Postiz н
 ## J1.3 — статья A и режим C
 
 Оригинальные компоненты Postiz не меняются. Собственные master/article-editor/workbench/icons и новые editor-layout/focus-mode/editor-layout.css: одно дерево Tiptap/state, scoped shell class с cleanup, existing history/preview/media/API. ArticleEditor studio presentation включается только для Master; производные сохраняют прежний toolbar. Extensions, sanitizer/visualSafe, frozen image refs и server authority не меняются. Локальная сборка основана на принятом J1.2 без install/сети/пересборки backend/orchestrator. При обновлении Next/React/Tiptap проверить A↔C identity/undo/selection, latest callbacks,409/restore, source fallback и чтение protected media; layout не должен re-key/remount editor.
+
+
+## Визуальная корректировка PostMyPost после J1.3
+
+Оригинальные компоненты Postiz не меняются. Добавлены scoped postmypost.css/reference-icons.ts; собственные shell/dialog/ui и CTA используют выбранные glyphs и точные параметры источника. Theme/notification handlers, счётчик уведомлений, role/session/billing и dirty guards не переписываются; SVG decoration сохраняет исходные компоненты внутри оболочки. Rich content и данные не преобразуются ради темы. При upstream merge проверить cascade scoped CSS, checkbox/disabled/focus, popup layering, реальные темы и источник статических SVG. Native routes сохраняют самостоятельную штатную оболочку Postiz; текущая корректировка не переносит туда BTTY chrome. Backend/Prisma/Temporal/lockfile неизменны. Источник и доказательства — POSTMYPOST_VISUAL_MATCH.md.

@@ -215,11 +215,11 @@ export function MasterForm({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  {x.label || 'Исходный документ'} ↗
+                  {x.label || 'Исходный документ'} <BttyIcon name="external" />
                 </a>
               ))}
             <a href={'/btty/cases/' + caseId + '?tab=sources'}>
-              Все сведения и источники →
+              Все сведения и источники <BttyIcon name="chevron" />
             </a>
           </section>
           <ArticleOutline
@@ -241,7 +241,7 @@ export function MasterForm({
               body: draft.body,
             })}
             <a href={'/btty/cases/' + caseId + '?tab=media'}>
-              Общие медиа объекта →
+              Общие медиа объекта <BttyIcon name="chevron" />
             </a>
           </details>
         </>

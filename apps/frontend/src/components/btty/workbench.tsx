@@ -74,7 +74,7 @@ function WorkbenchBody({ caseId }: { caseId: string }) {
     <section className={tab === 'overview' ? 'b-a-page' : 'b-a-workbench'}>
       <div className="b-a-case-toolbar">
         <Link href="/btty/cases" className="b-a-textlink">
-          ← Все объекты
+          <BttyIcon name="arrow" /> Все объекты
         </Link>
         <div>
           {tab === 'overview' ? (

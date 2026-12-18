@@ -30,7 +30,7 @@ export function Dialog({
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div
-      className="btty b-dialog-backdrop"
+      className="btty b-pmp b-dialog-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) callback.current();
       }}

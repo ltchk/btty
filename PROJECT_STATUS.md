@@ -1,5 +1,8 @@
 # Текущее состояние Бэтти
 
+**Мелкая правка владельца:** нижняя линия breadcrumb bar и правая линия sidebar —#282e34. Source CSS + локальный CSS layer editorial-pmp-3 поверх принятого pmp-2, без Next rebuild/DB writes/повторных тестов. Исходный CSS включится в следующую обычную сборку; для обновления сохранённого браузером CSS — Cmd+Shift+R. Экономный порядок уточнён в AGENTS.md; защита не менялась.
+
+
 **Последнее уточнение владельца выполнено:** полоса65,75px/иконки21px по открытой вкладке Chrome PostMyPost, базовый UI14/19,6px400 normal, dark#D1D6DC. Разделы «Главная»/«Посты».19 targeted tests, одна frontend build/typecheck, native publishing canaries403,85 runtime hashes и750 строк/17 файлов сохранены; Chrome desktop/mobile390 обе темы проверены.7 healthy14007, editorial-pmp-2. Подробности — [POSTMYPOST_VISUAL_MATCH.md](docs/btty/POSTMYPOST_VISUAL_MATCH.md). Серверная защита A–E неизменна. Нижеследующие записи исторические.
 
 

@@ -752,3 +752,11 @@ body.dark .btty.b-pmp .b-shell-crumbs {
   width: 21px;
   height: 21px;
 }
+
+/* Shell separators requested by the owner. */
+.btty.b-pmp .b-shell-topbar {
+  border-bottom-color: #282e34;
+}
+.btty.b-pmp .b-shell-sidebar {
+  border-right-color: #282e34;
+}

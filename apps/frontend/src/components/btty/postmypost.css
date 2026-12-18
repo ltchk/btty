@@ -774,25 +774,31 @@ body.dark .btty.b-pmp .b-shell-crumbs {
 .btty.b-pmp .b-shell-brand-row {
   min-height: 36.75px;
 }
-/* Text inset = outer7px + inner7px in the reference. */
-.btty.b-pmp .b-a-pagehead .b-create-object {
+/* Shared text buttons: apply reference spacing and hover across BTTY. */
+.btty.b-pmp {
+  --b-control-hover: hsl(0, 0%, 85%);
+  --b-accent-hover: hsl(210, 100%, 50%);
+}
+body.dark .btty.b-pmp {
+  --b-control-hover: hsl(211, 13%, 16%);
+  --b-accent-hover: #0680f9;
+}
+.btty.b-pmp :is(.b-a-button, .b-button):not(.b-article-toolbar .b-button) {
   min-height: 36.75px !important;
-  height: 36.75px !important;
-  padding: 0 14px !important;
+  height: auto !important;
+  padding: 7.875px 14px !important;
   border: 0;
   border-radius: 7.29167px;
-  gap: 0;
   font: 400 14px/19.6px var(--b-font);
   letter-spacing: normal;
-  background: var(--b-accent);
-  color: #fff !important;
   transition: background-color 50ms ease-in-out, color 50ms ease-in-out,
     border 50ms ease-in-out, box-shadow 50ms ease-in-out;
 }
-.btty.b-pmp .b-a-pagehead .b-create-object:hover:not(:disabled) {
-  background: hsl(210, 100%, 50%) !important;
+.btty.b-pmp :is(.b-a-button, .b-button):not(.b-article-toolbar .b-button):hover:not(:disabled) {
+  background: var(--b-control-hover);
   filter: none;
 }
-body.dark .btty.b-pmp .b-a-pagehead .b-create-object:hover:not(:disabled) {
-  background: #0680f9 !important;
+.btty.b-pmp :is(.b-a-button.primary, .b-button.b-primary, .b-a-save):hover:not(:disabled) {
+  background: var(--b-accent-hover) !important;
+  filter: none;
 }

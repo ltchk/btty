@@ -1,5 +1,8 @@
 # Текущее состояние Бэтти
 
+**Кнопки унифицированы по указанию владельца:** общий стиль .b-a-button/.b-button распространяет отступы14px, min-height36,75px, radius7,29167px и hover/transition50ms на все аналогичные текстовые кнопки, включая открытие статьи и обновление состояний. Icon-only controls отдельно. CSS layer editorial-pmp-6 поверх pmp-5, без полной frontend сборки и повторных тестов; API/БД/защита неизменны.
+
+
 **Кнопка «Создать» уточнена:** надпись сокращена, effective horizontal inset14px, hover dark#0680f9/transition50ms без brightness. Высота36,75px адресно перекрывает общий !important стиль. Одна frontend build/typecheck exit0, editorial-pmp-5; повторных тестов и browser acceptance по указанию владельца нет. Сервер/БД/защита не менялись.
 
 

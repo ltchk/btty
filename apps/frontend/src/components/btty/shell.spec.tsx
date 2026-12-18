@@ -95,7 +95,7 @@ test('shell retains content/workspace and filters native menu with existing role
   );
   expect(
     screen
-      .getAllByRole('link', { name: 'Посты' })[0]
+      .getAllByRole('link', { name: 'Контент' })[0]
       .getAttribute('aria-current')
   ).toBe('page');
   expect(

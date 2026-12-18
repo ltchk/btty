@@ -22,7 +22,7 @@ export function Overview() {
     data = state.error ? undefined : state.data;
   const metrics: [string, number, string, BttyIconName][] = data
     ? [
-        ['Посты', data.counts.cases, '/btty/cases', 'cases'],
+        ['Контент', data.counts.cases, '/btty/cases', 'cases'],
         ['Черновики', data.counts.drafts, '/btty/cases?filter=draft', 'edit'],
         [
           'Нужна актуализация',
@@ -42,8 +42,7 @@ export function Overview() {
           <p>Одна основная статья объединяет все материалы объекта.</p>
         </div>
         <WriteOnly>
-          <Link className="b-a-button primary" href="/btty/cases?new=1">
-            <BttyIcon name="plus" />
+          <Link className="b-a-button primary b-create-object" href="/btty/cases?new=1">
             Создать объект
           </Link>
         </WriteOnly>
@@ -60,7 +59,7 @@ export function Overview() {
                 </span>
                 <strong>{count}</strong>
                 <small>
-                  {label === 'Посты'
+                  {label === 'Контент'
                     ? 'В рабочем пространстве'
                     : 'Материалы редакции'}
                 </small>
@@ -86,7 +85,7 @@ export function Overview() {
                       <h2>{current.title}</h2>
                       <p>{current.address || 'Адрес не указан'}</p>
                       <Link
-                        className="b-a-button primary"
+                        className="b-a-button primary b-create-object"
                         href={'/btty/cases/' + current.id + '?tab=article'}
                       >
                         <BttyIcon name="edit" />
@@ -102,9 +101,9 @@ export function Overview() {
               </section>
               <section className="b-a-surface">
                 <div className="b-a-sectionhead">
-                  <h2>Последние посты</h2>
+                  <h2>Недавние материалы</h2>
                   <Link className="b-a-textlink" href="/btty/cases">
-                    Все посты <BttyIcon name="chevron" />
+                    Весь контент <BttyIcon name="chevron" />
                   </Link>
                 </div>
                 {data.recent.map((c: any) => (
@@ -239,15 +238,14 @@ export function Catalog() {
     <section className="b-a-page">
       <header className="b-a-pagehead">
         <div>
-          <h1>Посты</h1>
+          <h1>Контент</h1>
           <p>От исходных материалов до опубликованной истории.</p>
         </div>
         <WriteOnly>
           <button
-            className="b-a-button primary"
+            className="b-a-button primary b-create-object"
             onClick={() => setCreating(true)}
           >
-            <BttyIcon name="plus" />
             Создать объект
           </button>
         </WriteOnly>

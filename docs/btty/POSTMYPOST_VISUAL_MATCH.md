@@ -50,3 +50,12 @@ Runtime первого image:85 исходников совпали, private pat
 Проверено:19/19 целевых frontend tests (shell/catalog), одна frontend production сборка с typecheck exit0. Первый запуск тестов ошибочно унаследовал NODE_ENV=production от runtime и завершился React.act error; исправлена только команда NODE_ENV=test, исходники ради этого не менялись. В реальном Chrome проверены desktop1680px и mobile390px, обе темы:65,75px,14/19,6px400, normal, dark#D1D6DC, все видимые SVG в полосе21×21; overflow0. Каталог и metadata — «Посты», меню desktop/mobile — «Главная»/«Посты». JPEG: outputs/pmp-2/desktop-dark.jpg и mobile-dark.jpg в рабочем каталоге задачи; measurements.json содержит результаты DOM.
 
 Public native now/schedule canaries оба403 BTTY_PUBLISHING_DISABLED.85 runtime source hashes совпали; все750 строк17 таблиц и inventories17 медиафайлов идентичны исходному baseline pmp-1. Backend/Prisma/Temporal/lockfile/guards не менялись, успешные14 security checks предыдущей корректировки переиспользуются без повторного полного прогона. Working DB writes не было. Семь сервисов healthy,14007/editorial-pmp-2; minimum42,96GiB, pressure normal, Docker4/6 и40/25/60 сохранены. Режим/размер браузера возвращены, пользовательские вкладки не перезагружались. J1.4/merge/интеграции не начинались.
+
+
+## Уточнение панели и кнопки; «Контент»
+
+Read-only измерение той же открытой страницы календаря Chrome: project sidebar226,5px, wrapper inset14px, nav link47,25px/padding5,25px/margin-bottom3,5px/radius8,75px, icon slot36,75px/text margin8,75px. Бэтти использует эти размеры для своей единственной панели с сохранением брендового блока/выбора рабочего пространства и адаптивного компактного режима. Mobile drawer ограничен226,5px. Кнопка создания в правом верхнем углу контента:36,75px,14/19,6px400, primary/white, inset7px/radius7,29167px. Убрана прежняя иконка «плюс»; обработчик создания и ограничения прав не менялись. У PostMyPost рядом отдельный dropdown с его собственными действиями; Бэтти сохраняет одно существующее действие, чужое меню не имитируется. Навигация, каталог, breadcrumbs/ссылки/metadata используют «Контент» вместо «Посты»; модель/API без переименования.
+
+По прямому указанию владельца — только diff и необходимая frontend сборка, без повторных unit/API/browser checks. Серверные/DB/Temporal/dependency изменения отсутствуют; прежние proofs безопасности переиспользуются. Контроль ресурсов40/25/60 и Docker4/6 сохраняется.
+
+Frontend сборка/typecheck editorial-pmp-4 завершилась exit0; повторных тестов и browser acceptance не было.

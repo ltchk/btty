@@ -1,19 +1,15 @@
 'use client';
-import React, { useEffect, useRef, useState } from 'react';
+import './case-pages.css';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useBtty, useBttyData } from './api';
-import {
-  Action,
-  dateText,
-  Empty,
-  Field,
-  LoadState,
-  Panel,
-  WriteOnly,
-} from './ui';
+import { Action, dateText, Empty, Field, LoadState, WriteOnly } from './ui';
+import { BttyIcon, BttyIconName } from './icons';
+import { Dialog } from './dialog';
+import { useUnsaved } from './unsaved';
 const filters = [
-  ['all', 'Все объекты'],
+  ['all', 'Все состояния'],
   ['attention', 'Требуют внимания'],
   ['draft', 'Есть черновики'],
   ['review', 'На согласовании'],
@@ -23,97 +19,189 @@ const filters = [
 ];
 export function Overview() {
   const state = useBttyData('/workspace'),
-    { data } = state;
-  const cards = data
+    data = state.error ? undefined : state.data;
+  const metrics: [string, number, string, BttyIconName][] = data
     ? [
-        ['Объекты', data.counts.cases, '/btty/cases'],
-        ['Черновики', data.counts.drafts, '/btty/cases?filter=draft'],
+        ['Объекты', data.counts.cases, '/btty/cases', 'cases'],
+        ['Черновики', data.counts.drafts, '/btty/cases?filter=draft', 'edit'],
         [
           'Нужна актуализация',
           data.counts.stale,
           '/btty/cases?filter=attention',
+          'history',
         ],
-        ['На согласовании', data.counts.review, '/btty/review'],
-        ['Запланировано · тест', data.counts.scheduled, '/btty/calendar'],
-        [
-          'Опубликовано вручную',
-          data.counts.manualPublished,
-          '/btty/cases?filter=published',
-        ],
-        [
-          'Тестовые отправки',
-          data.counts.testPublished,
-          '/btty/cases?filter=published',
-        ],
-        [
-          'Требуют проверки отправки',
-          data.counts.errors,
-          '/btty/cases?filter=errors',
-        ],
+        ['На согласовании', data.counts.review, '/btty/review', 'review'],
       ]
     : [];
+  const current = data?.recent?.[0];
   return (
-    <>
-      <div className="b-row">
+    <section className="b-a-page">
+      <header className="b-a-pagehead">
         <div>
-          <h1>Рабочий обзор</h1>
-          <p className="b-muted">
-            Начните с объекта — основная статья объединяет все материалы.
-          </p>
+          <h1>Редакционный день</h1>
+          <p>Одна основная статья объединяет все материалы объекта.</p>
         </div>
-        <Link className="b-link" href="/btty/cases?new=1">
-          Создать объект +
-        </Link>
-      </div>
+        <WriteOnly>
+          <Link className="b-a-button primary" href="/btty/cases?new=1">
+            <BttyIcon name="plus" />
+            Создать объект
+          </Link>
+        </WriteOnly>
+      </header>
       <LoadState {...state} />
       {data && (
         <>
-          <div className="b-grid" style={{ marginTop: 24 }}>
-            {cards.map(([label, count, href]) => (
-              <Link className="b-panel" key={label} href={href}>
-                <span className="b-stat">{count}</span>
-                <span>{label}</span>
+          <div className="b-a-stats">
+            {metrics.map(([label, count, href, icon]) => (
+              <Link className="b-a-surface b-a-stat" href={href} key={label}>
+                <span>
+                  {label}
+                  <BttyIcon name={icon} />
+                </span>
+                <strong>{count}</strong>
+                <small>
+                  {label === 'Объекты'
+                    ? 'В рабочем пространстве'
+                    : 'Материалы редакции'}
+                </small>
               </Link>
             ))}
           </div>
-          <Panel title="Последние изменения">
-            {data.recent.length ? (
-              data.recent.map((c: any) => (
-                <Link
-                  className="b-case"
-                  key={c.id}
-                  href={'/btty/cases/' + c.id}
-                >
-                  <div className="b-row">
-                    <h3>{c.title}</h3>
-                    <span className="b-muted">
-                      {dateText(c.lastActivityAt || c.updatedAt)}
-                    </span>
+          <div className="b-a-dashboard">
+            <div className="b-a-stack">
+              <section className="b-a-surface">
+                <div className="b-a-sectionhead">
+                  <h2>Продолжить работу</h2>
+                  <span className="b-a-tag blue">Основная статья</span>
+                </div>
+                {current ? (
+                  <div className="b-a-feature">
+                    <div className="b-a-feature-icon">
+                      <BttyIcon name="leaf" />
+                    </div>
+                    <div>
+                      <span className="b-a-eyebrow">
+                        Последний изменённый объект
+                      </span>
+                      <h2>{current.title}</h2>
+                      <p>{current.address || 'Адрес не указан'}</p>
+                      <Link
+                        className="b-a-button primary"
+                        href={'/btty/cases/' + current.id + '?tab=article'}
+                      >
+                        <BttyIcon name="edit" />
+                        Открыть основную статью
+                      </Link>
+                    </div>
                   </div>
-                  <p className="b-muted">{c.address || 'Адрес не указан'}</p>
+                ) : (
+                  <div className="b-a-pad">
+                    <Empty>Объектов пока нет. Создайте первый кейс.</Empty>
+                  </div>
+                )}
+              </section>
+              <section className="b-a-surface">
+                <div className="b-a-sectionhead">
+                  <h2>Последние объекты</h2>
+                  <Link className="b-a-textlink" href="/btty/cases">
+                    Все объекты →
+                  </Link>
+                </div>
+                {data.recent.map((c: any) => (
+                  <Link
+                    className="b-a-listrow"
+                    href={'/btty/cases/' + c.id}
+                    key={c.id}
+                  >
+                    <span className="b-a-object-icon">
+                      <BttyIcon name="cases" />
+                    </span>
+                    <div>
+                      <h3>{c.title}</h3>
+                      <p>{c.address || 'Адрес не указан'}</p>
+                      <small>{dateText(c.lastActivityAt || c.updatedAt)}</small>
+                    </div>
+                    <BttyIcon name="chevron" />
+                  </Link>
+                ))}
+              </section>
+            </div>
+            <aside className="b-a-stack">
+              <section className="b-a-surface">
+                <div className="b-a-sectionhead">
+                  <h2>Требуют внимания</h2>
+                </div>
+                <Link
+                  className="b-a-attention"
+                  href="/btty/cases?filter=attention"
+                >
+                  <BttyIcon name="history" />
+                  <div>
+                    <strong>Актуальность публикаций</strong>
+                    <p>
+                      {data.counts.stale} требуют проверки после изменений
+                      статьи
+                    </p>
+                  </div>
                 </Link>
-              ))
-            ) : (
-              <Empty>Объектов пока нет. Создайте первый кейс.</Empty>
-            )}
-          </Panel>
-          <p className="b-muted">
-            Счётчики относятся к текущему рабочему пространству. Тестовые
-            отправки не являются публикациями в социальных сетях.
-          </p>
+                <Link className="b-a-attention" href="/btty/review">
+                  <BttyIcon name="review" />
+                  <div>
+                    <strong>Проверка материалов</strong>
+                    <p>{data.counts.review} на согласовании</p>
+                  </div>
+                </Link>
+                <Link
+                  className="b-a-attention"
+                  href="/btty/cases?filter=errors"
+                >
+                  <BttyIcon name="info" />
+                  <div>
+                    <strong>Результаты отправки</strong>
+                    <p>{data.counts.errors} требуют проверки</p>
+                  </div>
+                </Link>
+              </section>
+              <section className="b-a-surface">
+                <div className="b-a-sectionhead">
+                  <h2>Расписание и результаты</h2>
+                </div>
+                <div className="b-a-results">
+                  <Link href="/btty/calendar">
+                    <span>Запланировано · тест</span>
+                    <strong>{data.counts.scheduled}</strong>
+                  </Link>
+                  <Link href="/btty/cases?filter=published">
+                    <span>Опубликовано вручную</span>
+                    <strong>{data.counts.manualPublished}</strong>
+                  </Link>
+                  <Link href="/btty/cases?filter=published">
+                    <span>Тестовые отправки</span>
+                    <strong>{data.counts.testPublished}</strong>
+                  </Link>
+                </div>
+                <p className="b-a-footnote">
+                  Тестовый провайдер не публикует материалы в социальных сетях.
+                </p>
+              </section>
+            </aside>
+          </div>
         </>
       )}
-    </>
+    </section>
   );
 }
 export function Catalog() {
-  const router = useRouter();
+  const router = useRouter(),
+    { busy, role } = useBtty();
   const [q, setQ] = useState(''),
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all'),
     [sort, setSort] = useState('updated'),
     [offset, setOffset] = useState(0),
-    [creating, setCreating] = useState(false);
+    [creating, setCreating] = useState(false),
+    [createDirty, setCreateDirty] = useState(false);
+  const onDirty = useCallback((v: boolean) => setCreateDirty(v), []);
   useEffect(() => {
     const u = new URL(window.location.href);
     setCreating(u.searchParams.get('new') === '1');
@@ -136,98 +224,160 @@ export function Catalog() {
       direction: sort === 'title' ? 'asc' : 'desc',
     }),
     state = useBttyData('/catalog/cases?' + params),
-    { data } = state;
+    data = state.error ? undefined : state.data;
+  const close = () => {
+    if (
+      !busy &&
+      (!createDirty ||
+        window.confirm(
+          'Есть несохранённые изменения. Закрыть создание объекта?'
+        ))
+    )
+      setCreating(false);
+  };
   return (
-    <>
-      <div className="b-row">
+    <section className="b-a-page">
+      <header className="b-a-pagehead">
         <div>
-          <h1>Объекты и кейсы</h1>
-          <p className="b-muted">
-            Исходные материалы, одна основная статья и её публикации.
-          </p>
+          <h1>Объекты</h1>
+          <p>От исходных материалов до опубликованной истории.</p>
         </div>
         <WriteOnly>
-          <Action onClick={() => setCreating(!creating)}>
-            {creating ? 'Закрыть форму' : 'Создать объект'}
-          </Action>
+          <button
+            className="b-a-button primary"
+            onClick={() => setCreating(true)}
+          >
+            <BttyIcon name="plus" />
+            Создать объект
+          </button>
         </WriteOnly>
-      </div>
-      {creating && (
-        <CreateCase done={(id) => router.push('/btty/cases/' + id)} />
+      </header>
+      {creating && ['ADMIN', 'SUPERADMIN'].includes(role) && (
+        <Dialog title="Новый объект" close={close} busy={busy}>
+          <CreateCase
+            onDirty={onDirty}
+            done={(id) => router.push('/btty/cases/' + id)}
+          />
+        </Dialog>
       )}
-      <div className="b-grid" style={{ margin: '24px 0' }}>
-        <Field label="Поиск по названию или адресу">
+      <div className="b-a-filterbar">
+        <label className="b-a-search">
+          <BttyIcon name="search" />
           <input
             type="search"
+            aria-label="Поиск по названию или адресу"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Название или адрес"
           />
-        </Field>
-        <Field label="Состояние объекта">
-          <select
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setOffset(0);
-            }}
-          >
-            {filters.map(([v, t]) => (
-              <option key={v} value={v}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Сортировка">
-          <select
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="updated">Недавно изменённые</option>
-            <option value="title">Название · А–Я</option>
-            <option value="workDate">Дата работ · новые</option>
-          </select>
-        </Field>
+        </label>
+        <select
+          aria-label="Состояние объекта"
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setOffset(0);
+          }}
+        >
+          {filters.map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Сортировка"
+          value={sort}
+          onChange={(e) => {
+            setSort(e.target.value);
+            setOffset(0);
+          }}
+        >
+          <option value="updated">Недавно изменённые</option>
+          <option value="title">Название · А–Я</option>
+          <option value="workDate">Дата работ · новые</option>
+        </select>
+        {data && <span className="b-a-muted">Найдено: {data.total}</span>}
       </div>
       <LoadState {...state} />
       {data && (
         <>
-          <p className="b-muted">Найдено объектов: {data.total}</p>
-          <div className="b-stack" style={{ margin: '16px 0' }}>
-            {data.rows.map((c: any) => (
-              <Link className="b-case" key={c.id} href={'/btty/cases/' + c.id}>
-                <div className="b-row">
-                  <h2 style={{ margin: 0 }}>{c.title}</h2>
-                  <span className="b-badge">
-                    {c.attention ? 'Требует внимания' : 'Материалы в работе'}
-                  </span>
-                </div>
-                <p style={{ margin: '12px 0' }}>
-                  {c.address || 'Адрес не указан'}
-                </p>
-                <div className="b-row b-muted">
-                  <span>Работы: {dateText(c.workDate?.slice(0, 10))}</span>
-                  <span>
-                    Материалов: {c.publications} · Требуют внимания:{' '}
-                    {c.attention}
-                  </span>
-                  <span>
-                    Изменён: {dateText(c.lastActivityAt || c.updatedAt)}
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
-          {!data.rows.length && (
-            <Empty>
-              Ничего не найдено. Измените фильтры или создайте объект.
-            </Empty>
-          )}
-          <div className="b-row">
+          <section className="b-a-surface">
+            <table className="b-a-case-table">
+              <thead>
+                <tr>
+                  <th>Название и адрес</th>
+                  <th>Дата работ</th>
+                  <th>Материалы</th>
+                  <th>Состояние материалов</th>
+                  <th className="b-a-updated">Изменён</th>
+                  <th>
+                    <span className="b-a-sr">Переход</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((c: any) => (
+                  <tr key={c.id}>
+                    <td>
+                      <Link
+                        className="b-a-case-title"
+                        href={'/btty/cases/' + c.id}
+                      >
+                        <span className="b-a-object-icon">
+                          <BttyIcon name="cases" />
+                        </span>
+                        <span>
+                          <strong>{c.title}</strong>
+                          <small>{c.address || 'Адрес не указан'}</small>
+                        </span>
+                      </Link>
+                    </td>
+                    <td data-label="Работы">
+                      {dateText(c.workDate?.slice(0, 10))}
+                    </td>
+                    <td data-label="Материалы">
+                      <span>Материалов: {c.publications}</span>
+                      <small className="b-a-table-note">
+                        Статья и публикации
+                      </small>
+                    </td>
+                    <td data-label="Внимание">
+                      <span
+                        className={
+                          'b-a-tag ' + (c.attention ? 'amber' : 'green')
+                        }
+                      >
+                        {c.attention
+                          ? 'Требуют внимания: ' + c.attention
+                          : 'Без замечаний'}
+                      </span>
+                    </td>
+                    <td className="b-a-updated">
+                      {dateText(c.lastActivityAt || c.updatedAt)}
+                    </td>
+                    <td className="b-a-open">
+                      <Link
+                        href={'/btty/cases/' + c.id}
+                        className="b-a-icon-button"
+                        aria-label={'Открыть объект: ' + c.title}
+                      >
+                        <BttyIcon name="chevron" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!data.rows.length && (
+              <div className="b-a-pad">
+                <Empty>
+                  Ничего не найдено. Измените фильтры или создайте объект.
+                </Empty>
+              </div>
+            )}
+          </section>
+          <div className="b-a-pagination">
             <Action
               secondary
               disabled={offset === 0 || state.loading}
@@ -235,7 +385,7 @@ export function Catalog() {
             >
               Назад
             </Action>
-            <span className="b-muted">
+            <span>
               {data.total ? offset + 1 : 0}–{Math.min(offset + 20, data.total)}{' '}
               из {data.total}
             </span>
@@ -249,20 +399,32 @@ export function Catalog() {
           </div>
         </>
       )}
-    </>
+    </section>
   );
 }
-function CreateCase({ done }: { done: (id: string) => void }) {
+function CreateCase({
+  done,
+  onDirty,
+}: {
+  done: (id: string) => void;
+  onDirty: (v: boolean) => void;
+}) {
   const { run, request, busy } = useBtty();
   const [title, setTitle] = useState(''),
     [address, setAddress] = useState(''),
     [date, setDate] = useState('');
+  const dirty = Boolean(title || address || date);
+  useUnsaved(dirty);
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
   const key = useRef('');
   useEffect(() => {
     key.current = crypto.randomUUID();
   }, [title, address, date]);
   return (
-    <Panel title="Новый объект">
+    <div className="b-a-dialog-body">
       <form
         className="b-stack"
         onSubmit={(e) => {
@@ -306,10 +468,15 @@ function CreateCase({ done }: { done: (id: string) => void }) {
           Основная статья WordPress будет создана вместе с объектом. Подключать
           канал не требуется.
         </p>
-        <Action type="submit" loading={busy} disabled={!title.trim()}>
+        <Action
+          type="submit"
+          className="b-a-save"
+          loading={busy}
+          disabled={!title.trim()}
+        >
           Создать объект
         </Action>
       </form>
-    </Panel>
+    </div>
   );
 }

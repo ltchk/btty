@@ -76,3 +76,8 @@ J0: изменений оригинальных компонентов Postiz н
 - Собственные shell/navigation/icons, scoped tokens и unsaved registry находятся в components/btty. Backend/Prisma/Temporal/policy/API и зависимости не меняются.
 - Локальный image pipeline `Dockerfile.frontend-incremental` повторно использует E runtime и dependencies, компилирует только frontend без сети; конфигурация production не затрагивается.
 - Проверки common providers/payment boundary, native route branch, роли/menu, dirty workspace cancellation/denial и runtime/browser — STAGE_J1_1.md. Исторические A–E proofs не заменяются демонстрацией оболочки.
+
+
+## J1.2 — обзор, каталог и карточка A
+
+Изменений оригинальных компонентов Postiz нет. Перекомпоновка ограничена собственными `components/btty/catalog.tsx`, `workbench.tsx`, `icons.tsx` и новыми `case-details.tsx`, `case-overview.tsx`, `case-pages.css`. CaseDetails/CaseHistory извлечены из workbench без дублирующих компонентов. Существующие MasterPane/Publications/ReviewQueue/CaseMedia и защищённый API переиспользуются; backend/schema/Temporal/dependencies неизменны. При upstream merge сохранить tenant/session контексты J1.1 и rich editor, не применять page typography к содержимому статьи. Локальный incremental image использует принятый J1.1 runtime вместо E, компилирует только frontend без install/сети. Production-конфигурация не меняется.

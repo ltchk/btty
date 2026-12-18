@@ -190,3 +190,13 @@ A–D приняты владельцем. E1–E5 реализованы; то�
 ## Handoff J1.1 — завершён
 
 Результат — docs/btty/STAGE_J1_1.md. Оболочка A/одна навигация/scoped tokens/theme/mobile реализованы,33 frontend tests/tsc/production frontend build/14 HTTP/77 runtime hashes/17-table persistence/browser проверки прошли. Image editorial-j1-1,7 healthy на14007. Native chrome/providers/payment/impersonation/timezone/media overlays сохранены; server/Prisma/Temporal/API A–E неизменны. Медиа/настройки пока используют native routes. Новых зависимостей/working DB writes/реальных интеграций/очисток нет. Docker4/6,40/25/60 соблюдены. После отчёта ждать подтверждения J1.2; C относится к J1.3, не реализован сейчас. Полную матрицу A–E без изменения серверных путей не повторять; targeted proofs и границы в отчёте.
+
+
+## Разрешение J1.2
+
+J1.1 принят владельцем. Разрешён только J1.2: обзор/каталог/карточка A поверх существующих API, safe case edit/history и реальные данные. A–E/ресурсные40/25/60/Docker4/6/экономный порядок сохранить. Перед working DB writes — verified backup; нельзя перезаписывать принятые материалы. J1.3/C и следующие этапы не начинать. После targeted tests/browser/docs/commit/report остановка до подтверждения.
+
+
+## Handoff J1.2 — завершён
+
+Результат — docs/btty/STAGE_J1_2.md. Обзор/каталог/master-first карточка A реализованы поверх прежних API; CaseDetails/CaseHistory переиспользуются без копий,409 сохраняет пользовательские поля.46 frontend tests; frontend builds/typecheck;19 case HTTP +14 security +2 final restart canaries;80 runtime hashes; все718 прежних строк17 таблиц и17 файлов медиа сохранены.105-table backup/restore перед demo writes проверен.7 healthy на14007, image editorial-j1-2. Новые записи — только два demo объекта/история/master; accepted data не редактировались. Браузер:4 ширины, обе темы, реальные создание/edit/history, native calendar;13 JPEG в outputs/stage-j1-2 задачи. Upstream CopilotKit runtime info504/network отмечены в отчёте/backlog, не маскируются; Agent/OpenAI не подключён. Docker4/6,40/25/60 соблюдены, очисток нет. Общая серверная защита/API/schema/Temporal/dependencies A–E неизменны. После отчёта остановиться до подтверждения J1.3; C, F/G, интеграции и merge не начинать. Успешные независимые proofs не повторять без относящегося изменения.

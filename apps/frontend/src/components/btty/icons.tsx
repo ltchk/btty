@@ -1,5 +1,41 @@
 import React from 'react';
 const paths = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  edit: (
+    <>
+      <path d="m14 5 5 5M3 21l5-1L21 7l-5-5L3 15Z" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v6M12 7h.01" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10" cy="10" r="6" />
+      <path d="m15 15 5 5" />
+    </>
+  ),
+  doc: (
+    <>
+      <path d="M5 3h10l4 4v14H5Z" />
+      <path d="M14 3v5h5M8 12h8M8 16h6" />
+    </>
+  ),
+  video: (
+    <>
+      <rect x="3" y="5" width="13" height="14" rx="2" />
+      <path d="m16 10 5-4v12l-5-4" />
+    </>
+  ),
+
   home: (
     <>
       <path d="m3 10 9-7 9 7v10H3Z" />

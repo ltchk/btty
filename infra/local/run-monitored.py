@@ -37,7 +37,9 @@ if args.action == 'build':
     running = subprocess.check_output(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=btty-dev'], text=True, timeout=10).strip()
     if running:
         raise SystemExit('Stop the local BTTY stack before a source build; the 6 GiB VM budget is shared')
-info = json.loads(subprocess.check_output(['docker', 'info', '--format', '{{json .}}'], text=True, timeout=10))
+# Docker Desktop can take more than 10s to report metadata after an image export.
+# Still fail closed if unavailable; resource limits and emergency checks stay intact.
+info = json.loads(subprocess.check_output(['docker', 'info', '--format', '{{json .}}'], text=True, timeout=30))
 if info['NCPU'] != 4 or not 5.5 * 2**30 < info['MemTotal'] <= 6 * 2**30:
     raise SystemExit('Expected Docker VM budget 4 CPU / 6 GiB; stopped')
 

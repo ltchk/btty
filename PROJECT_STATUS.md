@@ -1,8 +1,8 @@
 # Текущее состояние Бэтти
 
-**J1.1 завершён локально: оболочка A, темы и навигация реализованы;33 frontend tests, TypeScript, production frontend build,14 HTTP,77 runtime hashes,17 таблиц persistence и browser проверки прошли.7 сервисов healthy на14007. Ожидается подтверждение J1.2.**
+**J1.2 завершён локально: обзор, каталог и карточка A.46 frontend tests, production frontend build,19 case HTTP +14 security +2 restart canaries,80 runtime hashes,718 прежних строк/17 файлов persistence и browser проверки прошли.7 healthy на14007; ожидается подтверждение J1.3.**
 
-Отчёт и границы: [STAGE_J1_1.md](docs/btty/STAGE_J1_1.md). Основной интерфейс A, режим C остаётся J1.3; внутренние экраны E ещё не переработаны. Модели/API/серверная защита A–E сохранены.
+Отчёт и границы: [STAGE_J1_2.md](docs/btty/STAGE_J1_2.md). Режим C/редактор — J1.3, сейчас не начат. Модели/API/серверная защита A–E сохранены.
 
 Конкретные файлы, API, этапы, безопасность и критерии приёмки — [UI_IMPLEMENTATION_PLAN.md](docs/btty/UI_IMPLEMENTATION_PLAN.md).
 

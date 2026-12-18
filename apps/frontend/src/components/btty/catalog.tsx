@@ -22,7 +22,7 @@ export function Overview() {
     data = state.error ? undefined : state.data;
   const metrics: [string, number, string, BttyIconName][] = data
     ? [
-        ['Объекты', data.counts.cases, '/btty/cases', 'cases'],
+        ['Посты', data.counts.cases, '/btty/cases', 'cases'],
         ['Черновики', data.counts.drafts, '/btty/cases?filter=draft', 'edit'],
         [
           'Нужна актуализация',
@@ -60,7 +60,7 @@ export function Overview() {
                 </span>
                 <strong>{count}</strong>
                 <small>
-                  {label === 'Объекты'
+                  {label === 'Посты'
                     ? 'В рабочем пространстве'
                     : 'Материалы редакции'}
                 </small>
@@ -102,9 +102,9 @@ export function Overview() {
               </section>
               <section className="b-a-surface">
                 <div className="b-a-sectionhead">
-                  <h2>Последние объекты</h2>
+                  <h2>Последние посты</h2>
                   <Link className="b-a-textlink" href="/btty/cases">
-                    Все объекты <BttyIcon name="chevron" />
+                    Все посты <BttyIcon name="chevron" />
                   </Link>
                 </div>
                 {data.recent.map((c: any) => (
@@ -239,7 +239,7 @@ export function Catalog() {
     <section className="b-a-page">
       <header className="b-a-pagehead">
         <div>
-          <h1>Объекты</h1>
+          <h1>Посты</h1>
           <p>От исходных материалов до опубликованной истории.</p>
         </div>
         <WriteOnly>

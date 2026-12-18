@@ -10,8 +10,8 @@ export const bttyNavigation: {
   label: string;
   icon: BttyIconName;
 }[] = [
-  { href: '/btty', label: 'Обзор', icon: 'home' },
-  { href: '/btty/cases', label: 'Объекты', icon: 'cases' },
+  { href: '/btty', label: 'Главная', icon: 'home' },
+  { href: '/btty/cases', label: 'Посты', icon: 'cases' },
   { href: '/btty/review', label: 'Согласование', icon: 'review' },
   { href: '/btty/calendar', label: 'Календарь', icon: 'calendar' },
   { href: '/media', label: 'Медиатека', icon: 'media' },
@@ -60,9 +60,9 @@ export function BttyBreadcrumbs({ pathname }: { pathname: string }) {
     <nav className="b-shell-crumbs" aria-label="Путь страницы">
       {detail ? (
         <>
-          <Link href="/btty/cases">Объекты</Link>
+          <Link href="/btty/cases">Посты</Link>
           <BttyIcon name="chevron" />
-          <span aria-current="page">Карточка объекта</span>
+          <span aria-current="page">Карточка поста</span>
         </>
       ) : (
         <span aria-current="page">{item?.label || 'Бэтти'}</span>

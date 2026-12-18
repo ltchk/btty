@@ -1,5 +1,8 @@
 # Текущее состояние Бэтти
 
+**Последнее уточнение владельца выполнено:** полоса65,75px/иконки21px по открытой вкладке Chrome PostMyPost, базовый UI14/19,6px400 normal, dark#D1D6DC. Разделы «Главная»/«Посты».19 targeted tests, одна frontend build/typecheck, native publishing canaries403,85 runtime hashes и750 строк/17 файлов сохранены; Chrome desktop/mobile390 обе темы проверены.7 healthy14007, editorial-pmp-2. Подробности — [POSTMYPOST_VISUAL_MATCH.md](docs/btty/POSTMYPOST_VISUAL_MATCH.md). Серверная защита A–E неизменна. Нижеследующие записи исторические.
+
+
 **После J1.3 выполнена прямая визуальная корректировка по PostMyPost:** system16/22.4, headings26/22px700, measured light/dark palette,10px cards/16px inset,34 исходных UI SVG.43 targeted tests, frontend build/typecheck,14 security +2 native canaries,85 runtime hashes,750 строк/17 файлов сохранены;48 visual cases +8 целевых CTA passed.7 healthy14007, editorial-pmp-1. Отчёт — [POSTMYPOST_VISUAL_MATCH.md](docs/btty/POSTMYPOST_VISUAL_MATCH.md). Функциональный J1.4 не начат.
 
 **J1.3 завершён локально: редактор статьи A + режим C на одном Tiptap/draft.24 целевых frontend tests, frontend build/typecheck,18 article HTTP +14 security +2 native canaries,83 runtime hashes,729 прежних строк/17 файлов persistence и16 responsive комбинаций прошли.7 healthy на14007. Ожидается подтверждение J1.4.**

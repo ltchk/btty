@@ -220,3 +220,8 @@ J1.2 принят владельцем. Разрешён только редак
 ## Handoff визуальной корректировки PostMyPost
 
 Текущая визуальная цель — реальные параметры PostMyPost, не старая палитра J0. Результат/источник/SVG provenance — docs/btty/POSTMYPOST_VISUAL_MATCH.md. Scoped postmypost.css +34 static UI SVG; leaf Бэтти собственный.43 targeted frontend PASS;14 security +2 final native canaries; frontend build/typecheck;85 runtime hashes;750 строк17 таблиц и17 файлов идентичны baseline. Working DB writes/migration/restore в этой задаче не было.40 основных +8 auxiliary visual cases и8 финальных mobile CTA проверок passed.7 healthy14007, editorial-pmp-1, minimum43,38GiB, Docker4/6/40/25/60 сохранены; очисток нет. Общая защита/API/Prisma/Temporal/deps A–E неизменны. Native compatibility screens сохраняют штатную оболочку. После отчёта ждать дальнейшего указания; J1.4/F/G/интеграции/merge не начинать автоматически. Успешные независимые proofs повторно не гонять.
+
+
+## Уточнение владельца — высота полосы и14px
+
+Актуальная цель: измеренная открытая вкладка календаря PostMyPost в Chrome, не историческая плотность IAB16px. Верхняя полоса65,75px, базовый UI14/19,6px400 normal, dark#D1D6DC, SVG21×21px. Навигация/каталог/breadcrumbs «Главная»/«Посты», доменная модель Case без переименования. Результат в POSTMYPOST_VISUAL_MATCH.md:19 targeted tests, одна frontend build/typecheck, два native403 canaries,85 runtime hashes,750 строк/17 файлов сохранены; desktop/mobile390 обе темы, overflow0.7 healthy14007/editorial-pmp-2, minimum42,96GiB, Docker4/6. Сервер/Prisma/Temporal/lockfile A–E неизменны, успешные прежние security proofs переиспользуются. J1.4/F/G/merge/интеграции не начинать автоматически.

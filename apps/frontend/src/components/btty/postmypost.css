@@ -23,7 +23,7 @@
   --new-bgLineColor: var(--b-border);
   --new-textItemBlur: var(--b-muted);
   font-family: var(--b-font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: normal;
@@ -72,7 +72,7 @@ body.dark .btty.b-pmp {
   color: var(--b-heading);
 }
 .btty.b-pmp p {
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.4;
   font-weight: 400;
 }
@@ -89,7 +89,7 @@ body.dark .btty.b-pmp {
 }
 .btty.b-pmp :is(.b-a-button, .b-button, .b-a-textlink, .b-link) {
   font-family: var(--b-font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: normal;
@@ -170,7 +170,7 @@ body.dark .btty.b-pmp {
 }
 .btty.b-pmp
   :is(.b-a-pagehead p, .b-a-feature p, .b-a-listrow p, .b-a-attention p) {
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.4;
   margin-top: 8px !important;
 }
@@ -183,7 +183,7 @@ body.dark .btty.b-pmp {
   font-weight: 700;
 }
 .btty.b-pmp .b-a-stat > span {
-  font-size: 16px;
+  font-size: 14px;
 }
 .btty.b-pmp .b-a-stat > strong {
   font-size: 32px;
@@ -206,7 +206,7 @@ body.dark .btty.b-pmp {
   font-weight: 400;
 }
 .btty.b-pmp .b-a-case-table td strong {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
 }
 .btty.b-pmp .b-a-case-table td small {
@@ -220,7 +220,7 @@ body.dark .btty.b-pmp {
   margin-bottom: 24px;
 }
 .btty.b-pmp .b-a-case-tabs button {
-  font: 500 16px/1.4 var(--b-font);
+  font: 400 14px/1.4 var(--b-font);
   color: var(--b-muted);
   min-height: 42px;
 }
@@ -230,14 +230,14 @@ body.dark .btty.b-pmp {
 }
 .btty.b-pmp
   :is(.b-a-publication-row strong, .b-a-results a, .b-a-results button) {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
 }
 .btty.b-pmp .b-a-publication-row small {
   font-size: 14px;
 }
 .btty.b-pmp .b-a-excerpt {
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.4;
 }
 .btty.b-pmp .b-a-casehero {
@@ -248,7 +248,7 @@ body.dark .btty.b-pmp {
   font-size: 26px;
 }
 .btty.b-pmp .b-a-casehero p {
-  font-size: 16px;
+  font-size: 14px;
 }
 .btty.b-pmp .b-shell {
   grid-template-columns: 260px minmax(0, 1fr);
@@ -275,7 +275,7 @@ body.dark .btty.b-pmp {
 .btty.b-pmp .b-shell-nav a {
   min-height: 42px;
   padding: 9px 6px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   color: var(--b-nav);
@@ -297,7 +297,7 @@ body.dark .btty.b-pmp {
   font-size: 12px;
 }
 .btty.b-pmp .b-shell-workspace select {
-  font-size: 16px;
+  font-size: 14px;
   background: var(--b-bar);
   border: 0;
   padding: 8px 6px;
@@ -351,7 +351,7 @@ body.dark .btty.b-pmp .b-pmp-mode > .b-pmp-night {
 .btty.b-pmp
   :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
   font-family: var(--b-font);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   min-height: 42px;
@@ -377,7 +377,7 @@ body.dark .btty.b-pmp .b-pmp-mode > .b-pmp-night {
   border-color: var(--b-border);
   border-left-color: var(--b-accent);
   border-radius: 10px;
-  font-size: 16px;
+  font-size: 14px;
 }
 .btty.b-pmp .b-dialog {
   background: var(--b-surface);
@@ -412,7 +412,7 @@ body.dark .btty.b-pmp .b-pmp-mode > .b-pmp-night {
   border-radius: 10px;
 }
 .btty.b-pmp .b-article-side :is(h3, summary) {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
 }
 .btty.b-pmp .b-article-side :is(p, a, button) {
@@ -487,11 +487,11 @@ body.dark .btty.b-pmp .b-pmp-mode > .b-pmp-night {
 .btty.b-pmp .b-editor .tiptap {
   padding: 16px;
   border: 0;
-  font: 400 16px/1.4 var(--b-font);
+  font: 400 14px/1.4 var(--b-font);
   color: var(--b-ink);
 }
 .btty.b-pmp .b-editor .tiptap :is(p, li, blockquote) {
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.4;
 }
 .btty.b-pmp .b-editor .tiptap :is(h1, h2, h3) {
@@ -654,15 +654,101 @@ body.dark .btty.b-pmp .b-a-save {
   white-space: normal;
 }
 
-.btty.b-pmp :is(.b-a-textlink,.b-link){min-height:42px}
-.btty.b-pmp :is(strong,small,span,th,td,label){letter-spacing:normal}
-.btty.b-pmp.b-dialog-backdrop{background:rgb(0 0 0 / .25)}
-body.dark .btty.b-pmp.b-dialog-backdrop{background:rgb(0 0 0 / .5)}
+.btty.b-pmp :is(.b-a-textlink, .b-link) {
+  min-height: 42px;
+}
+.btty.b-pmp :is(strong, small, span, th, td, label) {
+  letter-spacing: normal;
+}
+.btty.b-pmp.b-dialog-backdrop {
+  background: rgb(0 0 0 / 0.25);
+}
+body.dark .btty.b-pmp.b-dialog-backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
 
-.btty.b-pmp{--b-nav:var(--b-muted);--b-control-ink:hsl(0,0%,27%)}
-body.dark .btty.b-pmp{--b-nav:var(--b-muted);--b-control-ink:hsl(211,13%,70%)}
-.btty.b-pmp :is(.b-a-button,.b-button){color:var(--b-control-ink)}
-.btty.b-pmp .b-primary{background:var(--b-accent)!important;color:#fff!important}
+.btty.b-pmp {
+  --b-nav: var(--b-muted);
+  --b-control-ink: hsl(0, 0%, 27%);
+}
+body.dark .btty.b-pmp {
+  --b-nav: var(--b-muted);
+  --b-control-ink: hsl(211, 13%, 70%);
+}
+.btty.b-pmp :is(.b-a-button, .b-button) {
+  color: var(--b-control-ink);
+}
+.btty.b-pmp .b-primary {
+  background: var(--b-accent) !important;
+  color: #fff !important;
+}
 /* Old 132px mobile CTA was sized for the former 14px type. */
-.btty.b-pmp .b-a-pagehead>.b-a-button{width:max-content;max-width:100%;white-space:nowrap;flex-shrink:0}
-.btty.b-pmp .b-a-sectionhead>.b-a-textlink{white-space:nowrap;flex-shrink:0}
+.btty.b-pmp .b-a-pagehead > .b-a-button {
+  width: max-content;
+  max-width: 100%;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.btty.b-pmp .b-a-sectionhead > .b-a-textlink {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Owner refinement: measured Chrome calendar bar, not the earlier IAB density. */
+.btty.b-pmp {
+  font-size: 14px;
+  line-height: 19.6px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+body.dark .btty.b-pmp {
+  --b-ink: #d1d6dc;
+}
+.btty.b-pmp .b-shell-topbar {
+  box-sizing: border-box;
+  height: 65.75px;
+  min-height: 65.75px;
+  padding: 14px;
+  gap: 10px;
+}
+.btty.b-pmp .b-shell-crumbs {
+  font: 400 14px/19.6px var(--b-font);
+  letter-spacing: normal;
+}
+body.dark .btty.b-pmp .b-shell-crumbs {
+  color: #d1d6dc;
+}
+.btty.b-pmp svg {
+  width: 21px;
+  height: 21px;
+}
+.btty.b-pmp .b-shell-crumbs svg {
+  width: 21px;
+  height: 21px;
+}
+.btty.b-pmp :is(.b-pmp-mode, .b-pmp-bell) {
+  width: 36.75px;
+  min-width: 36.75px;
+  height: 36.75px;
+}
+.btty.b-pmp :is(.b-pmp-mode > button, .b-pmp-bell > div > div:first-child) {
+  width: 36.75px;
+  min-width: 36.75px;
+  min-height: 36.75px;
+  height: 36.75px;
+}
+.btty.b-pmp .b-pmp-mode > span,
+.btty.b-pmp .b-pmp-bell > svg {
+  inset: 7.875px;
+}
+.btty.b-pmp .b-shell-icon {
+  min-width: 36.75px;
+  min-height: 36.75px;
+}
+.btty.b-pmp .b-a-button svg,
+.btty.b-pmp .b-a-textlink svg,
+.btty.b-pmp .b-article-tools svg,
+.btty.b-pmp .b-article-toolbar svg {
+  width: 21px;
+  height: 21px;
+}

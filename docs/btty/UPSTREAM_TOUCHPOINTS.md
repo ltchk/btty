@@ -91,3 +91,6 @@ J0: изменений оригинальных компонентов Postiz н
 ## Визуальная корректировка PostMyPost после J1.3
 
 Оригинальные компоненты Postiz не меняются. Добавлены scoped postmypost.css/reference-icons.ts; собственные shell/dialog/ui и CTA используют выбранные glyphs и точные параметры источника. Theme/notification handlers, счётчик уведомлений, role/session/billing и dirty guards не переписываются; SVG decoration сохраняет исходные компоненты внутри оболочки. Rich content и данные не преобразуются ради темы. При upstream merge проверить cascade scoped CSS, checkbox/disabled/focus, popup layering, реальные темы и источник статических SVG. Native routes сохраняют самостоятельную штатную оболочку Postiz; текущая корректировка не переносит туда BTTY chrome. Backend/Prisma/Temporal/lockfile неизменны. Источник и доказательства — POSTMYPOST_VISUAL_MATCH.md.
+
+
+Уточнение полосы/плотности и названий: собственные scoped CSS/navigation/catalog/breadcrumbs/route metadata, без правок оригинальных компонентов Postiz или серверных путей. Полоса65,75px/SVG21px, UI14/19,6; image editorial-pmp-2 использует принятый pmp-1 backend/orchestrator. Подробности и проверки в POSTMYPOST_VISUAL_MATCH.md.

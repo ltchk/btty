@@ -8,12 +8,12 @@
 
 | Параметр | Текущее значение источника |
 | --- | --- |
-| Базовый текст |16px/22.4px, weight400, normal tracking |
+| Базовый текст после уточнения владельца |14px/19.6px, weight400, normal tracking |
 | Заголовок страницы |26px/31.2px, weight700 |
 | Заголовок секции |22px/26.4px, weight700 |
 | Вторичный текст |14px/19.6px |
 | Поверхность/радиус/внутренний отступ |card radius10px, inset16px, без рамки/тени |
-| Обычная кнопка |42px,16px/22.4px, weight400, horizontal inset8px, radius10px |
+| Обычная кнопка после уточнения |42px,14px/19.6px, weight400, horizontal inset8px, radius10px |
 | Light background/card/text/headings |hsl(0,0%,95%)/white/hsl(0,0%,27%)/black и hsl(0,0%,13%) |
 | Dark background/bar/card/text |hsl(211,13%,12%)/15%/18%/84% lightness |
 | Light/dark primary |hsl(210,100%,55%)/hsl(210,95%,55%) |
@@ -38,3 +38,15 @@ Runtime первого image:85 исходников совпали, private pat
 Основные снимки и SCREENSHOTS.md — outputs/postmypost-match задачи. Измерительные reference screenshots/JSON/raw CSS хранятся там же вне Git, без sessions/tokens. Финальные overview desktop/mobile обновлены после поправки CTA; остальные основные экраны относятся к тому же оформлению до независимой поправки ширины CTA. Старые пользовательские вкладки/материалы не перезагружались и не редактировались. Тема Бэтти/источника возвращена к исходной тёмной, viewport overrides сняты.
 
 Сохранённые ссылки на самостоятельные native /launches,/media,/settings используют штатную оболочку Postiz; здесь переработаны собственные разделы Бэтти и общие UI primitives. Эти совместимые native окна не выдаются за копию PostMyPost. J1.4 и merge не выполнялись.
+
+
+## Уточнение владельца: полоса календаря,14px и названия разделов
+
+Фактическая открытая вкладка Chrome `/ru/project/384225/publications/all/month` измерена read-only: `.layout-desktop__menu-top`65,75px, SVG21×21px, системный шрифт14/19,6px400 и цветrgb(209,214,220). Именно эта плотность заменяет раннее измерение16px в IAB; исторические проверки выше относятся к предыдущей версии. Высота полосы Бэтти приведена к65,75px; базовый UI текст14/19,6, normal tracking, dark text#D1D6DC; SVG21×21 и соответствующие отступы header controls. Иерархия заголовков и читаемый светлый текст сохранены. Навигация, breadcrumbs, название каталога и metadata: «Главная»/«Посты». Доменная модель Case/API не переименовывается.
+
+Это только представление, без миграций/новых данных/изменения backend/orchestrator/защиты A–E. Проверки этой корректировки приведены ниже для image editorial-pmp-2. Новых зависимостей/иконок/интеграций нет.
+
+
+Проверено:19/19 целевых frontend tests (shell/catalog), одна frontend production сборка с typecheck exit0. Первый запуск тестов ошибочно унаследовал NODE_ENV=production от runtime и завершился React.act error; исправлена только команда NODE_ENV=test, исходники ради этого не менялись. В реальном Chrome проверены desktop1680px и mobile390px, обе темы:65,75px,14/19,6px400, normal, dark#D1D6DC, все видимые SVG в полосе21×21; overflow0. Каталог и metadata — «Посты», меню desktop/mobile — «Главная»/«Посты». JPEG: outputs/pmp-2/desktop-dark.jpg и mobile-dark.jpg в рабочем каталоге задачи; measurements.json содержит результаты DOM.
+
+Public native now/schedule canaries оба403 BTTY_PUBLISHING_DISABLED.85 runtime source hashes совпали; все750 строк17 таблиц и inventories17 медиафайлов идентичны исходному baseline pmp-1. Backend/Prisma/Temporal/lockfile/guards не менялись, успешные14 security checks предыдущей корректировки переиспользуются без повторного полного прогона. Working DB writes не было. Семь сервисов healthy,14007/editorial-pmp-2; minimum42,96GiB, pressure normal, Docker4/6 и40/25/60 сохранены. Режим/размер браузера возвращены, пользовательские вкладки не перезагружались. J1.4/merge/интеграции не начинались.

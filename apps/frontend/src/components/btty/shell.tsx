@@ -99,7 +99,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
           <Link
             className="b-shell-brand"
             href="/btty"
-            aria-label="Бэтти — обзор"
+            aria-label="Бэтти — главная"
           >
             <span>
               <BttyIcon name="leaf" />

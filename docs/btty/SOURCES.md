@@ -116,3 +116,8 @@ Accepted C baseline d75047a; delivery implementation782ae13,operators c421404. �
 - Перед App Router изменениями прочитана документация установленного Next.js16.4.6 в образе: `node_modules/next/dist/docs/01-app/01-getting-started/{03-layouts-and-pages,05-server-and-client-components,10-error-handling}.md`. Эти сведения относятся к фактически установленной версии, не к произвольной latest.
 - Tiptap extensions и native media/calendar/theme/role components изучены в существующих dependencies/source. Новых пакетов/lockfile изменений нет. Type/script/compiled/HTTP/browser результаты — STAGE_E.md и исключённые private operator reports.
 - Визуальные наблюдения получены через реальное localhost приложение в IAB с обычной локальной сессией. Новая явно разрешённая браузерная проверка не является обходом исторического отказа origin. Снимки — фактические JPEG, не макеты/рендеры.
+
+
+## J0 — после визуальной приёмки E
+
+J0: live app.postmypost.io (авторизованный исследовательский проект без каналов), DOM/computed styles, official help publications/workflow/text-editor/video-cover/post-history. Полные ссылки, измеренные факты и границы проверки — design/j0/RESEARCH.md. Историческая статья от23.03.2025 не определяет текущие CSS параметры; видео не просмотрено. Закрытые assets в прототипы не переносились.

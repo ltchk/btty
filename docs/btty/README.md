@@ -65,3 +65,8 @@ README и LICENSE upstream сохранены; в README добавлена сс
 Этап B локально завершён: Case/Master Article/history/source pointers и session API реализованы. Отчёт — [STAGE_B.md](STAGE_B.md), текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md). Новые frontend экраны — будущий E, derivatives/import/media — C, обязательный Content Sync Agent и разрешённая отправка — D. Guard A сохраняет полный запрет внешней отправки. Сам Agent/OpenAI/реальные каналы/Make/WordPress/DNS/production не подключались. Перед C ждать подтверждения владельца.
 
 Чистая установка зависимостей после восстановления Docker Hub и off-Mac backup/restore обязательны до промышленной эксплуатации; текущие derived source builds и локальные backups этого не доказывают. Разовый ресурсный флаг B имеет floor40; постоянный minimum60 в AGENTS не изменён.
+
+
+## J0 — после визуальной приёмки E
+
+Текущий приоритет — J0 перед F/G. Функциональность E предварительно принята, дизайн отклонён. [Исследование и прототипы](../../design/j0/README.md), [отчёт J0](STAGE_J0.md). Ожидается выбор дизайна; рабочий код A–E сохранён.

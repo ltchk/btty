@@ -62,3 +62,8 @@ Upstream merge должен сохранить registration, tenant compound key
 Новые маршруты `/btty` и компоненты изолированы в frontend app/components/btty. Tiptap использует уже установленные зависимости; schema.prisma, migrations, package/lockfile и frozen Temporal workflow на E не меняются. Родной редактор/календарь/медиатека/каналы доступны; календарь Postiz переиспользован отдельной вкладкой, команды Бэтти читаются отдельно без подставных Posts/Integration. Глобальные CSS и дизайн-система не заменяются; собственные CSS ограничены `.btty`.
 
 Собственные BTTY изменения: canonical HTML sanitizer отдельно от upstream social sanitizer, frozen inline-image refs с actual-byte gate, дополнительные immutable read DTO/номера редакций, expectedMasterRevisionId в startSync. Эти изменения не открывают native publishing path: A unconditional deny сохранён. Основные точки upstream merge — menu/proxy/module registration, установленная версия Next/Tiptap и безопасные media/read contracts. После обновления повторять rich-content roundtrip, unknown-markup source fallback, tenant/CAS/review/fake/security и native regression. Отдельный E миграционный шаг отсутствует.
+
+
+## J0 — после визуальной приёмки E
+
+J0: изменений оригинальных компонентов Postiz нет. design/j0 — автономные static assets вне apps/libraries и сборки. Изменены только документация/порядок этапов; все A–E upstream touchpoints выше сохраняются.

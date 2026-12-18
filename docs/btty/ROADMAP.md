@@ -1,5 +1,7 @@
 # Дорожная карта
 
+**Новый порядок после визуальной приёмки E: J0 (исследование/проектирование) → выбор владельца → отдельно разрешённая реализация выбранного интерфейса → F/G/внешние интеграции.** E функционально предварительно принят, дизайн отклонён. J0 не изменяет рабочее приложение; артефакты — [design/j0](../../design/j0/README.md). Историческое описание этапов ниже сохранено; прежнее ожидание приёмки E не определяет актуальный приоритет.
+
 14.12.2026. A–D приняты владельцем. E разрешён: E1–E4 реализованы и проверены, E5 проверен после полной сборки, backup/restore и полного перезапуска; ожидается приёмка владельцем. Факты и границы — [STAGE_E.md](STAGE_E.md). F не начат и требует отдельного подтверждения. Текущий статус — [PROJECT_STATUS.md](../../PROJECT_STATUS.md).
 
 A: backup/restore, Prisma baseline/versioned migrations, unconditional server/worker/provider deny-all. B: case/history/master/history/source pointers/session API. C: независимые rich derivatives и immutable media, происхождение/restore, безопасные import/sync contracts, CAS/dedup/no-change/incoming защита, Postiz draft reference. Одна Master Article остаётся SSOT.

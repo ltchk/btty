@@ -802,3 +802,131 @@ body.dark .btty.b-pmp {
   background: var(--b-accent-hover) !important;
   filter: none;
 }
+
+/* Shared form fields and selects: measured PostMyPost controls. */
+.btty.b-pmp {
+  --b-field-bg: hsl(0, 0%, 96%);
+  --b-field-hover: hsl(0, 0%, 94%);
+  --b-field-ink: var(--b-ink);
+  --b-select-ink: hsl(0, 0%, 27%);
+  --b-select-hover: hsl(0, 0%, 88%);
+  --b-menu-bg: #fff;
+}
+body.dark .btty.b-pmp {
+  --b-field-bg: #2c333a;
+  --b-field-hover: #2f353d;
+  --b-field-ink: #e2e5e9;
+  --b-select-ink: #a9b2bc;
+  --b-select-hover: #31383f;
+  --b-menu-bg: #262b31;
+}
+/* Rich article titles/source editors and non-text controls keep their sizing. */
+.btty.b-pmp :is(input, select, textarea):not(.b-editor *, .b-article-title *, .b-article-toolbar *):not(:where([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset'])) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 38.5px;
+  border: 2px solid transparent;
+  border-radius: 8.75px;
+  padding: 7.875px 12.25px 7px;
+  background-color: var(--b-field-bg);
+  color: var(--b-field-ink);
+  font: 400 14px/19.6px var(--b-font);
+  letter-spacing: normal;
+  box-shadow: none;
+  transition: background-color 150ms ease-in-out, border-color 150ms ease-in-out,
+    box-shadow 150ms ease-in-out;
+}
+.btty.b-pmp :is(input, select, textarea):not(.b-editor *, .b-article-title *, .b-article-toolbar *):not(:where([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset'])):hover:not(:disabled):not([readonly]) {
+  background-color: var(--b-field-hover);
+}
+.btty.b-pmp :is(input, select, textarea):not(.b-editor *, .b-article-title *, .b-article-toolbar *):not(:where([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset'])):focus {
+  border-color: var(--b-accent);
+  outline: 2px solid var(--b-accent);
+  outline-offset: 2px;
+}
+.btty.b-pmp :is(input, select, textarea):not(.b-editor *, .b-article-title *, .b-article-toolbar *):not(:where([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset'])):disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.btty.b-pmp :is(input, select, textarea):not(.b-editor *, .b-article-title *, .b-article-toolbar *):not(:where([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset']))[readonly] {
+  color: var(--b-muted);
+}
+.btty.b-pmp :is(input, select, textarea):not(.b-editor *, .b-article-title *, .b-article-toolbar *):not(:where([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset']))[aria-invalid='true'] {
+  border-color: #e05260;
+}
+.btty.b-pmp input::placeholder,
+.btty.b-pmp textarea::placeholder {
+  color: var(--b-muted);
+  opacity: 1;
+}
+.btty.b-pmp textarea:not(.b-editor *, .b-article-title *) {
+  min-height: 110px;
+  height: auto;
+  resize: vertical;
+}
+.btty.b-pmp :is(select, .b-article-toolbar select) {
+  min-height: 36.75px;
+  border: 0;
+  border-radius: 8.75px;
+  padding: 7.875px 14px;
+  background-color: var(--b-control);
+  color: var(--b-select-ink);
+  cursor: pointer;
+  transition: background-color 50ms ease-in-out, color 50ms ease-in-out;
+}
+.btty.b-pmp :is(select, .b-article-toolbar select):hover:not(:disabled):not([readonly]) {
+  background-color: var(--b-select-hover);
+}
+.btty.b-pmp :is(select, .b-article-toolbar select):not([multiple]):not([size]) {
+  height: 36.75px;
+  appearance: none;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='m8 10 4 4 4-4' stroke='%23454545' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-size: 21px 21px;
+  background-repeat: no-repeat;
+}
+body.dark .btty.b-pmp :is(select, .b-article-toolbar select):not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='m8 10 4 4 4-4' stroke='%23a9b2bc' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.btty.b-pmp select[multiple]:not(.b-article-toolbar select),
+.btty.b-pmp select[size]:not([size='1']):not(.b-article-toolbar select) {
+  min-height: 110px;
+  height: auto;
+}
+.btty.b-pmp select option,
+.btty.b-pmp select optgroup {
+  background: var(--b-menu-bg);
+  color: var(--b-select-ink);
+  font: 400 14px/19.6px var(--b-font);
+}
+/* Search keeps one outer frame and one text inset, including its leading icon. */
+.btty.b-pmp .b-a-search {
+  box-sizing: border-box;
+  min-height: 38.5px;
+  padding: 0 12.25px;
+  border: 2px solid transparent;
+  border-radius: 8.75px;
+  background-color: var(--b-field-bg);
+  transition: background-color 150ms ease-in-out, border-color 150ms ease-in-out;
+}
+.btty.b-pmp .b-a-search:hover {
+  background-color: var(--b-field-hover);
+}
+.btty.b-pmp .b-a-search:focus-within {
+  border-color: var(--b-accent);
+  outline: 2px solid var(--b-accent);
+  outline-offset: 2px;
+}
+.btty.b-pmp .b-a-search input {
+  min-height: 34.5px;
+  border: 0;
+  padding: 7.875px 0 7px;
+  background: transparent;
+}
+.btty.b-pmp .b-a-search input:hover:not(:disabled):not([readonly]),
+.btty.b-pmp .b-a-search input:focus {
+  background: transparent;
+  border: 0;
+  outline: none;
+}

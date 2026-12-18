@@ -20,6 +20,7 @@ import { History } from '@tiptap/extension-history';
 import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list';
 import { Action, Field } from './ui';
 import { frozenImage, imageId } from './content';
+import { BttyIcon, BttyIconName } from './icons';
 const Emphasis = Mark.create({
   name: 'emphasis',
   parseHTML: () => [{ tag: 'em' }, { tag: 'i' }],
@@ -178,9 +179,11 @@ export function ArticleEditor({
   onReady,
   label = 'Текст основной статьи',
   assetUrl,
+  studio = false,
 }: {
   body: string;
   format: string;
+  studio?: boolean;
   label?: string;
   assetUrl?: (id: string) => string;
   onChange: (body: string) => void;
@@ -191,6 +194,7 @@ export function ArticleEditor({
     [link, setLink] = useState(''),
     [linkOpen, setLinkOpen] = useState(false),
     [mounted, setMounted] = useState(false);
+  const [, refreshToolbar] = useState(0);
   const current = useRef(onChange);
   current.current = onChange;
   const editor = useEditor({
@@ -223,12 +227,23 @@ export function ArticleEditor({
   useEffect(() => {
     editor?.setEditable(!disabled, false);
   }, [editor, disabled]);
+  useEffect(() => {
+    if (!editor || !studio) return;
+    const refresh = () => refreshToolbar((v) => v + 1);
+    editor.on('selectionUpdate', refresh);
+    return () => {
+      editor.off('selectionUpdate', refresh);
+    };
+  }, [editor, studio]);
   const safe = mounted && visualSafe(body),
     useSource = source || format !== 'html' || !safe;
   if (!mounted) return <p className="b-muted">Загрузка редактора…</p>;
   return (
     <div className="b-editor">
-      <div className="b-row" style={{ marginBottom: 12 }}>
+      <div
+        className={studio ? 'b-article-editor-meta' : 'b-row'}
+        style={studio ? undefined : { marginBottom: 12 }}
+      >
         <span className="b-muted">
           {body.length.toLocaleString('ru-RU')} / 100 000 знаков
         </span>
@@ -264,7 +279,41 @@ export function ArticleEditor({
         </Field>
       ) : (
         <>
-          <div className="b-toolbar" aria-label="Форматирование статьи">
+          <div
+            className={studio ? 'b-article-toolbar' : 'b-toolbar'}
+            role="toolbar"
+            aria-label="Форматирование статьи"
+          >
+            {studio && (
+              <select
+                aria-label="Стиль блока"
+                disabled={disabled}
+                value={
+                  editor?.isActive('heading')
+                    ? 'h' + editor.getAttributes('heading').level
+                    : 'p'
+                }
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === 'p') editor?.chain().focus().setParagraph().run();
+                  else
+                    editor
+                      ?.chain()
+                      .focus()
+                      .toggleHeading({
+                        level: Number(v.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6,
+                      })
+                      .run();
+                }}
+              >
+                <option value="p">Обычный текст</option>
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={'h' + n}>
+                    Заголовок {n}
+                  </option>
+                ))}
+              </select>
+            )}
             {[
               ['Жирный', () => editor?.chain().focus().toggleBold().run()],
               [
@@ -290,29 +339,87 @@ export function ArticleEditor({
               ['Абзац', () => editor?.chain().focus().setParagraph().run()],
               ['Отменить ввод', () => editor?.chain().focus().undo().run()],
               ['Повторить ввод', () => editor?.chain().focus().redo().run()],
-            ].map(([label, action]) => (
-              <Action
-                key={label as string}
-                secondary
-                disabled={disabled}
-                onClick={action as () => void}
-              >
-                {label as string}
-              </Action>
-            ))}
+            ]
+              .filter(
+                ([label]) =>
+                  !studio || !['Заголовок', 'Абзац'].includes(label as string)
+              )
+              .map(([label, action]) => (
+                <Action
+                  aria-label={label as string}
+                  title={label as string}
+                  aria-pressed={
+                    studio &&
+                    !['Отменить ввод', 'Повторить ввод'].includes(
+                      label as string
+                    )
+                      ? editor?.isActive(
+                          (
+                            {
+                              Жирный: 'bold',
+                              Курсив: 'emphasis',
+                              Подчёркнутый: 'underline',
+                              Список: 'bulletList',
+                              Нумерация: 'orderedList',
+                            } as Record<string, string>
+                          )[label as string]
+                        )
+                      : undefined
+                  }
+                  onMouseDown={studio ? (e) => e.preventDefault() : undefined}
+                  key={label as string}
+                  secondary
+                  disabled={disabled}
+                  onClick={action as () => void}
+                >
+                  {studio ? (
+                    <BttyIcon
+                      name={
+                        (
+                          {
+                            Жирный: 'bold',
+                            Курсив: 'italic',
+                            Подчёркнутый: 'underline',
+                            Список: 'bullet',
+                            Нумерация: 'ordered',
+                            'Отменить ввод': 'undo',
+                            'Повторить ввод': 'redo',
+                          } as Record<string, BttyIconName>
+                        )[label as string]
+                      }
+                    />
+                  ) : (
+                    (label as string)
+                  )}
+                </Action>
+              ))}
             <Action
               secondary
+              aria-label="Ссылка"
+              title="Ссылка"
               disabled={disabled}
+              onMouseDown={studio ? (e) => e.preventDefault() : undefined}
               onClick={() => {
                 setLink(editor?.getAttributes('link').href || '');
                 setLinkOpen(!linkOpen);
               }}
             >
-              Ссылка
+              {studio ? <BttyIcon name="link" /> : 'Ссылка'}
             </Action>
           </div>
           {linkOpen && (
-            <div className="b-panel b-stack">
+            <div
+              className="b-panel b-stack"
+              data-editor-layer
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setLinkOpen(false);
+                  editor?.commands.focus();
+                }
+              }}
+            >
               <Field label="Адрес ссылки">
                 <input
                   value={link}

@@ -117,3 +117,8 @@ J0: исследован авторизованный кабинет PostMyPost;
 ## J1.2 — обзор, каталог и карточка A
 
 Новые компоновки собственных страниц Бэтти поверх прежних workspace/case/media API: master-first hub, server-side каталог, модальное создание/редактирование, сохранение локальных правок при409, доступ к истории и всем прежним редакционным функциям. Данные и права проверяет сервер; новые API/Prisma/Temporal/dependencies и оригинальные Postiz-компоненты не менялись. Целевые tests, backup/restore, runtime/browser и ограничения — STAGE_J1_2.md. J1.3/C не начат.
+
+
+## J1.3 — одна статья в A и C
+
+Редактор основной статьи получил полотно A, toolbar со стилями блоков/иконками, переносимый заголовок, реальные источники/структуру и media rail. C меняет только компоновку того же Tiptap/draft; mode toggle не сохраняет/не сбрасывает undo, selection, dirty или CAS. Existing history/diff/preview/restore переиспользуются в Dialog. Усилены409 restore/busy media/keyboard guards; отображается revision.number отдельно от publication.version. Server/Prisma/Temporal/dependencies/real publishing остаются неизменными. Целевые проверки/ресурсы и границы — STAGE_J1_3.md; J1.4 не начат.

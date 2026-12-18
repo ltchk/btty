@@ -81,3 +81,8 @@ J0: изменений оригинальных компонентов Postiz н
 ## J1.2 — обзор, каталог и карточка A
 
 Изменений оригинальных компонентов Postiz нет. Перекомпоновка ограничена собственными `components/btty/catalog.tsx`, `workbench.tsx`, `icons.tsx` и новыми `case-details.tsx`, `case-overview.tsx`, `case-pages.css`. CaseDetails/CaseHistory извлечены из workbench без дублирующих компонентов. Существующие MasterPane/Publications/ReviewQueue/CaseMedia и защищённый API переиспользуются; backend/schema/Temporal/dependencies неизменны. При upstream merge сохранить tenant/session контексты J1.1 и rich editor, не применять page typography к содержимому статьи. Локальный incremental image использует принятый J1.1 runtime вместо E, компилирует только frontend без install/сети. Production-конфигурация не меняется.
+
+
+## J1.3 — статья A и режим C
+
+Оригинальные компоненты Postiz не меняются. Собственные master/article-editor/workbench/icons и новые editor-layout/focus-mode/editor-layout.css: одно дерево Tiptap/state, scoped shell class с cleanup, existing history/preview/media/API. ArticleEditor studio presentation включается только для Master; производные сохраняют прежний toolbar. Extensions, sanitizer/visualSafe, frozen image refs и server authority не меняются. Локальная сборка основана на принятом J1.2 без install/сети/пересборки backend/orchestrator. При обновлении Next/React/Tiptap проверить A↔C identity/undo/selection, latest callbacks,409/restore, source fallback и чтение protected media; layout не должен re-key/remount editor.

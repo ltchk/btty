@@ -1,5 +1,30 @@
 import React from 'react';
 const paths = {
+  bold: <path d="M6 3h7a5 5 0 0 1 0 10H6V3Zm0 10h8a4 4 0 0 1 0 8H6v-8Z" />,
+  italic: <path d="M9 3h11M4 21h11M15 3 9 21" />,
+  underline: <path d="M6 3v9a6 6 0 0 0 12 0V3M4 21h16" />,
+  bullet: <path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01" />,
+  ordered: (
+    <>
+      <path d="M9 5h12M9 12h12M9 19h12M2 3h2v5M2 11c4-3 5 1 2 3l-2 2h4M2 19h3l-2 2h2" />
+    </>
+  ),
+  undo: <path d="m8 3-6 6 6 6M2 9h12a7 7 0 0 1 0 14" />,
+  redo: <path d="m16 3 6 6-6 6M22 9H10a7 7 0 0 0 0 14" />,
+  link: (
+    <path
+      d="m10 13 4-4M7 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M17 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0"
+      transform="translate(1 0) scale(.9)"
+    />
+  ),
+  focus: <path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5" />,
+  arrow: <path d="m10 5-7 7 7 7M3 12h18" />,
+  eye: (
+    <>
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   edit: (
     <>

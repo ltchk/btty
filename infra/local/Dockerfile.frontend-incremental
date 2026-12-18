@@ -1,6 +1,6 @@
-# Local J1.2: reuse accepted J1.1 dependencies and unchanged backend/orchestrator.
+# Local J1.3: reuse accepted J1.2 dependencies and unchanged backend/orchestrator.
 # No install, migration, external build network or runtime permission changes.
-FROM btty/postiz-local:editorial-j1-1
+FROM btty/postiz-local:editorial-j1-2
 ARG BTTY_PUBLIC_ORIGIN=http://127.0.0.1:14007
 ENV FRONTEND_URL=$BTTY_PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$BTTY_PUBLIC_ORIGIN/api
 WORKDIR /app

@@ -1,8 +1,8 @@
 # Текущее состояние Бэтти
 
-**J1.2 завершён локально: обзор, каталог и карточка A.46 frontend tests, production frontend build,19 case HTTP +14 security +2 restart canaries,80 runtime hashes,718 прежних строк/17 файлов persistence и browser проверки прошли.7 healthy на14007; ожидается подтверждение J1.3.**
+**J1.3 завершён локально: редактор статьи A + режим C на одном Tiptap/draft.24 целевых frontend tests, frontend build/typecheck,18 article HTTP +14 security +2 native canaries,83 runtime hashes,729 прежних строк/17 файлов persistence и16 responsive комбинаций прошли.7 healthy на14007. Ожидается подтверждение J1.4.**
 
-Отчёт и границы: [STAGE_J1_2.md](docs/btty/STAGE_J1_2.md). Режим C/редактор — J1.3, сейчас не начат. Модели/API/серверная защита A–E сохранены.
+Отчёт и границы: [STAGE_J1_3.md](docs/btty/STAGE_J1_3.md). J1.1–J1.2 приняты владельцем. Модели/API/серверная защита A–E сохранены; J1.4–6/F/G не начаты.
 
 Конкретные файлы, API, этапы, безопасность и критерии приёмки — [UI_IMPLEMENTATION_PLAN.md](docs/btty/UI_IMPLEMENTATION_PLAN.md).
 

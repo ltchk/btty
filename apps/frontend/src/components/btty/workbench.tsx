@@ -134,13 +134,14 @@ function WorkbenchBody({ caseId }: { caseId: string }) {
           )}
           {tab === 'article' && (
             <MasterPane
+              caseCard={data.card}
               caseId={caseId}
               onSaved={state.reload}
               onDirty={setDirtyStable}
               extra={({ media, setMedia, editor, format, body }) => (
                 <MediaSelection
                   value={media}
-                  readonly={!['ADMIN', 'SUPERADMIN'].includes(role)}
+                  readonly={!['ADMIN', 'SUPERADMIN'].includes(role) || busy}
                   onChange={setMedia}
                   onInsert={
                     format === 'html' && visualSafe(body)

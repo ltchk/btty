@@ -13,7 +13,8 @@ import {
   platforms,
   Status,
 } from './ui';
-import { defaultZone, localInput, zonedISO } from './time';
+import { defaultZone, localInput, timeZones, zonedISO } from './time';
+import './review-delivery.css';
 const NativeCalendar = dynamic(
   () =>
     import('@gitroom/frontend/components/launches/launches.component').then(
@@ -26,22 +27,26 @@ export function EditorialCalendar() {
     [month, setMonth] = useState(() => localInput(new Date()).slice(0, 7)),
     [all, setAll] = useState(false),
     [filter, setFilter] = useState('scheduled'),
-    [offset, setOffset] = useState(0);
-  const zone = defaultZone();
+    [offset, setOffset] = useState(0),
+    [zone, setZone] = useState(defaultZone),
+    [grid, setGrid] = useState(false),
+    [day, setDay] = useState('');
   let bounds: any = {},
     error = '';
   try {
     if (!all) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+        throw Error('Укажите месяц календаря.');
       const [y, m] = month.split('-').map(Number),
-        nextMonth =
+        next =
           m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
       bounds = {
         from: new Date(zonedISO(month + '-01T00:00', zone)).toISOString(),
-        to: new Date(zonedISO(nextMonth + '-01T00:00', zone)).toISOString(),
+        to: new Date(zonedISO(next + '-01T00:00', zone)).toISOString(),
       };
-    }
-  } catch {
-    error = 'Укажите месяц календаря.';
+    } else new Intl.DateTimeFormat('ru', { timeZone: zone }).format(new Date());
+  } catch (e) {
+    error = (e as Error).message;
   }
   const params = new URLSearchParams({
       ...bounds,
@@ -49,14 +54,35 @@ export function EditorialCalendar() {
       offset: String(offset),
       limit: '30',
     }),
-    state = useBttyData(error ? null : '/calendar?' + params);
+    state = useBttyData(error ? null : '/calendar?' + params),
+    data = error || state.error ? undefined : state.data,
+    shown = day
+      ? data?.rows.filter(
+          (c: any) => localInput(c.scheduledAt, zone).slice(0, 10) === day
+        )
+      : data?.rows;
+  const reset = () => {
+    setOffset(0);
+    setDay('');
+  };
   return (
-    <>
-      <h1>Календарь и расписание</h1>
-      <p className="b-muted">
-        Расписание Бэтти не создаёт штатные Postiz Posts и не обходит
-        согласование. Календарь Postiz сохранён отдельной вкладкой.
-      </p>
+    <div className="b-stack b-calendar-page">
+      <div className="b-row">
+        <div>
+          <h1>Календарь</h1>
+          <p className="b-muted">
+            Расписание тестовых отправок и ручные отметки. У каждой команды свой
+            часовой пояс.
+          </p>
+        </div>
+        <Action
+          secondary
+          disabled={state.loading || native}
+          onClick={() => void state.reload()}
+        >
+          Обновить расписание
+        </Action>
+      </div>
       <div className="b-detail-tabs">
         <Action
           secondary
@@ -68,7 +94,7 @@ export function EditorialCalendar() {
         <Action secondary aria-pressed={native} onClick={() => setNative(true)}>
           Календарь Postiz
         </Action>
-        <Link className="b-link" href="/launches">
+        <Link className="b-a-textlink" href="/launches">
           Открыть Postiz отдельно ↗
         </Link>
       </div>
@@ -78,7 +104,7 @@ export function EditorialCalendar() {
         </div>
       ) : (
         <>
-          <div className="b-grid" style={{ marginBottom: 24 }}>
+          <div className="b-calendar-filters">
             <Field label="Месяц расписания">
               <input
                 type="month"
@@ -86,7 +112,7 @@ export function EditorialCalendar() {
                 disabled={all}
                 onChange={(e) => {
                   setMonth(e.target.value);
-                  setOffset(0);
+                  reset();
                 }}
               />
             </Field>
@@ -95,7 +121,7 @@ export function EditorialCalendar() {
                 value={filter}
                 onChange={(e) => {
                   setFilter(e.target.value);
-                  setOffset(0);
+                  reset();
                 }}
               >
                 <option value="scheduled">Запланированные</option>
@@ -106,68 +132,158 @@ export function EditorialCalendar() {
                 <option value="all">Все состояния</option>
               </select>
             </Field>
+            <Field label="Часовой пояс просмотра">
+              <input
+                list="calendar-zones"
+                value={zone}
+                onChange={(e) => {
+                  setZone(e.target.value);
+                  reset();
+                }}
+              />
+              <datalist id="calendar-zones">
+                {timeZones.map((z) => (
+                  <option key={z} value={z} />
+                ))}
+              </datalist>
+            </Field>
             <label className="b-checkbox">
               <input
                 type="checkbox"
                 checked={all}
                 onChange={(e) => {
                   setAll(e.target.checked);
-                  setOffset(0);
+                  reset();
                 }}
               />
               Все даты
             </label>
           </div>
-          <p className="b-muted">
-            Период календаря: {zone}. У каждой команды сохраняется собственный
-            пояс.
-          </p>
-          {error && <p className="b-alert b-danger">{error}</p>}
+          <div className="b-row">
+            <p className="b-muted">
+              Период: {zone}. В карточках указано время команды в её собственном
+              поясе.
+            </p>
+            <div className="b-actions">
+              <Action
+                secondary
+                aria-pressed={!grid}
+                onClick={() => setGrid(false)}
+              >
+                Список
+              </Action>
+              <Action
+                secondary
+                aria-pressed={grid}
+                disabled={all}
+                onClick={() => setGrid(true)}
+              >
+                Месяц
+              </Action>
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="b-alert b-danger">
+              {error}
+            </p>
+          )}
           <LoadState {...state} />
-          {state.data?.rows.map((c: any) => (
-            <Panel key={c.id}>
-              <div className="b-row">
-                <h3>{c.publication.case.title}</h3>
-                <Status group="delivery" value={c.status} />
-              </div>
-              <p>
-                {platforms[c.platformKey] || c.platformKey} ·{' '}
-                {c.revision.title || 'Без заголовка'} · редакция{' '}
-                {c.revision.number}
-              </p>
-              <p>
-                {dateText(c.scheduledAt, c.timeZone)} · {c.timeZone}
-              </p>
-              <p className="b-muted">
-                {c.mode === 'FAKE'
-                  ? 'Тестовый провайдер · не реальная публикация'
-                  : 'Ручная отметка пользователя'}
-              </p>
-              <Link className="b-link" href={'/btty/review?case=' + c.caseId}>
-                Открыть управление и журнал ↗
-              </Link>
-            </Panel>
-          ))}
-          {state.data?.rows.length === 0 && (
+          {data && (
+            <p className="b-muted">
+              Показано {data.rows.length ? offset + 1 : 0}–
+              {offset + data.rows.length} из {data.total}. Сетка месяца отражает
+              только эту страницу расписания.
+            </p>
+          )}
+          {grid && !all && data && (
+            <MonthGrid
+              month={month}
+              zone={zone}
+              rows={data.rows}
+              selected={day}
+              choose={setDay}
+            />
+          )}
+          {day && (
+            <div className="b-row">
+              <strong>{day} · события текущей страницы</strong>
+              <Action secondary onClick={() => setDay('')}>
+                Показать всю страницу
+              </Action>
+            </div>
+          )}
+          <div className="b-stack">
+            {shown?.map((c: any) => (
+              <Panel key={c.id} className="b-schedule-card">
+                <div className="b-row">
+                  <h3>{c.publication.case.title}</h3>
+                  <Status group="delivery" value={c.status} />
+                </div>
+                <p>
+                  {platforms[c.platformKey] || c.platformKey} ·{' '}
+                  {c.revision.title || 'Без заголовка'} · редакция{' '}
+                  {c.revision.number}
+                </p>
+                <p>
+                  <strong>{dateText(c.scheduledAt, c.timeZone)}</strong> ·{' '}
+                  {c.timeZone}
+                </p>
+                {c.timeZone !== zone && (
+                  <p className="b-muted">
+                    В поясе просмотра: {dateText(c.scheduledAt, zone)} · {zone}
+                  </p>
+                )}
+                <p className="b-muted">
+                  {c.mode === 'FAKE'
+                    ? 'Тестовый провайдер · не реальная публикация'
+                    : 'Ручная отметка пользователя'}
+                </p>
+                {c.status === 'UNKNOWN' && (
+                  <p className="b-alert">
+                    Результат неизвестен. Сначала нужна сверка; слепой повтор
+                    запрещён.
+                  </p>
+                )}
+                <Link
+                  className="b-a-textlink"
+                  href={
+                    '/btty/review?case=' +
+                    c.caseId +
+                    '&publication=' +
+                    c.publicationId
+                  }
+                >
+                  Открыть материал и журнал ↗
+                </Link>
+              </Panel>
+            ))}
+          </div>
+          {shown?.length === 0 && (
             <Empty>
-              В выбранном периоде команд нет. Включите «Все даты» или задайте
-              расписание в разделе согласования.
+              В выбранном периоде или дне команд нет. Измените фильтр или
+              задайте расписание в разделе согласования.
             </Empty>
           )}
-          {state.data && (
+          {data && (
             <div className="b-row">
               <Action
                 secondary
-                disabled={!offset}
-                onClick={() => setOffset(Math.max(0, offset - 30))}
+                disabled={!offset || state.loading}
+                onClick={() => {
+                  setOffset(Math.max(0, offset - 30));
+                  setDay('');
+                }}
               >
                 Предыдущие
               </Action>
-              <span>Всего: {state.data.total}</span>
+              <span>Всего: {data.total}</span>
               <Action
                 secondary
-                disabled={offset + 30 >= state.data.total}
-                onClick={() => setOffset(offset + 30)}
+                disabled={offset + 30 >= data.total || state.loading}
+                onClick={() => {
+                  setOffset(offset + 30);
+                  setDay('');
+                }}
               >
                 Далее
               </Action>
@@ -175,44 +291,121 @@ export function EditorialCalendar() {
           )}
         </>
       )}
-    </>
+    </div>
+  );
+}
+export function MonthGrid({
+  month,
+  zone,
+  rows,
+  selected,
+  choose,
+}: {
+  month: string;
+  zone: string;
+  rows: any[];
+  selected: string;
+  choose: (day: string) => void;
+}) {
+  const [y, m] = month.split('-').map(Number),
+    start = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7,
+    days = new Date(Date.UTC(y, m, 0)).getUTCDate(),
+    length = Math.ceil((start + days) / 7) * 7;
+  return (
+    <div
+      className="b-month-grid"
+      role="group"
+      aria-label="Сетка месяца текущей страницы"
+    >
+      {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => (
+        <span className="b-muted" key={d}>
+          {d}
+        </span>
+      ))}
+      {Array.from({ length }, (_, i) => {
+        const n = i - start + 1;
+        if (n < 1 || n > days) return <span key={i} />;
+        const date = month + '-' + String(n).padStart(2, '0'),
+          items = rows.filter(
+            (c) => localInput(c.scheduledAt, zone).slice(0, 10) === date
+          );
+        return (
+          <button
+            key={i}
+            type="button"
+            disabled={!items.length}
+            aria-pressed={selected === date}
+            aria-label={date + ' · событий ' + items.length}
+            onClick={() => choose(date)}
+          >
+            <strong>{n}</strong>
+            <span>{items.length ? items.length + ' событий' : '—'}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 export function Channels() {
-  const state = useBttyData('/platforms');
+  const state = useBttyData('/platforms'),
+    data = state.error ? undefined : state.data;
   return (
-    <>
-      <h1>Каналы и способы публикации</h1>
+    <div className="b-stack">
+      <div>
+        <h1>Каналы</h1>
+        <p className="b-muted">
+          Материалы для площадок доступны без подключённого аккаунта.
+        </p>
+      </div>
       <p className="b-alert">
-        Реальные провайдеры остаются заблокированными. На этом этапе доступны
-        черновики без аккаунтов, тестовый провайдер и ручная отметка.
+        Реальные провайдеры заблокированы. Доступны тестовый провайдер и
+        подтверждение ручной публикации. Подключать реальные аккаунты пока не
+        нужно.
       </p>
       <Panel title="WordPress · основная статья">
         <p>
-          Каноническая статья существует внутри объекта независимо от
-          подключения WordPress. Её редактирование — главное действие в Бэтти.
+          Одна каноническая статья — источник содержания объекта. Подключение
+          WordPress для редактирования не требуется.
         </p>
+        <Link className="b-a-textlink" href="/btty/cases">
+          Открыть контент →
+        </Link>
       </Panel>
       <LoadState {...state} />
-      <div className="b-grid">
-        {state.data?.map((p: any) => (
+      <div className="b-channel-grid">
+        {data?.map((p: any) => (
           <Panel key={p.key} title={platforms[p.key] || p.key}>
             <p className="b-muted">
-              Материалы и редакции доступны без подключения аккаунта.
+              Черновики, согласование и медиа без подключения аккаунта.
             </p>
-            <p>Форматов: {p.formats.length}</p>
+            <p>
+              Форматы:{' '}
+              {p.formats
+                .map(
+                  (f: any) =>
+                    ((
+                      {
+                        post: 'Публикация',
+                        short_video: 'Короткое видео',
+                        article: 'Статья',
+                      } as Record<string, string>
+                    )[typeof f === 'string' ? f : f.key] ||
+                    (typeof f === 'string' ? f : f.key))
+                )
+                .join(', ')}
+            </p>
           </Panel>
         ))}
       </div>
-      <Panel title="Существующие подключения Postiz">
+      <Panel title="Подключения Postiz">
         <p>
-          Штатные функции управления каналами сохранены в Postiz. Просмотр не
-          разрешает внешнюю отправку. Реальные аккаунты сейчас не подключаем.
+          Статус существующих подключений доступен в штатном разделе. Его
+          открытие не разрешает внешнюю отправку.
         </p>
-        <Link className="b-link" href="/launches">
+        <Link className="b-a-textlink" href="/launches">
           Просмотреть подключения в Postiz ↗
         </Link>
       </Panel>
-    </>
+    </div>
   );
 }

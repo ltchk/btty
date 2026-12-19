@@ -13,6 +13,9 @@ import {
 } from './ui';
 import { Dialog } from './dialog';
 import { defaultZone, localInput, timeZones, zonedISO } from './time';
+import { useReceiptAction } from './receipt-action';
+import { useUnsaved } from './unsaved';
+import './review-delivery.css';
 export function TargetControl({
   publication: p,
   reload,
@@ -20,37 +23,44 @@ export function TargetControl({
   publication: any;
   reload: () => Promise<unknown>;
 }) {
-  const { role } = useBtty();
+  const { role, busy } = useBtty(),
+    [editing, setEditing] = useState<any>();
   return (
-    <details className="b-history-row">
-      <summary>
+    <div className="b-target-control">
+      <span className="b-muted">
         Способ публикации:{' '}
         {p.deliveryConfig?.mode === 'FAKE'
           ? 'тестовый провайдер'
           : p.deliveryConfig?.mode === 'MANUAL'
           ? 'ручная публикация'
           : 'не настроен'}
-      </summary>
-      <p className="b-muted">
-        Реальные провайдеры закрыты. Смена получателя отзывает одобрение и
-        блокирует ожидающие команды.
-      </p>
-      {['ADMIN', 'SUPERADMIN'].includes(role) ? (
-        <TargetForm key={p.deliveryVersion} publication={p} reload={reload} />
-      ) : (
-        <p>{p.deliveryConfig?.label || 'Получатель не выбран'}</p>
+      </span>
+      {['ADMIN', 'SUPERADMIN'].includes(role) && (
+        <Action secondary disabled={busy} onClick={() => setEditing(p)}>
+          Настроить получателя
+        </Action>
       )}
-    </details>
+      {editing && (
+        <TargetForm
+          publication={editing}
+          reload={reload}
+          close={() => setEditing(undefined)}
+        />
+      )}
+    </div>
   );
 }
-function TargetForm({
+export function TargetForm({
   publication: p,
   reload,
+  close,
 }: {
   publication: any;
   reload: () => Promise<unknown>;
+  close: () => void;
 }) {
-  const { request, run, busy } = useBtty();
+  const { request, role, busy: workspaceBusy } = useBtty(),
+    operation = useReceiptAction();
   const [mode, setMode] = useState(p.deliveryConfig?.mode || 'MANUAL'),
     [recipient, setRecipient] = useState(
       p.deliveryConfig?.recipientKey?.startsWith('fake:')
@@ -60,17 +70,35 @@ function TargetForm({
     [label, setLabel] = useState(p.deliveryConfig?.label || ''),
     [simulation, setSimulation] = useState(
       p.deliveryConfig?.simulation || 'success'
-    );
+    ),
+    [dirty, setDirty] = useState(false);
+  useUnsaved(dirty || operation.busy || operation.pending);
+  const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
+  const leave = () => {
+    if (
+      !operation.completed &&
+      (dirty || operation.pending) &&
+      !window.confirm(
+        'Закрыть настройку? При неизвестном ответе сначала проверьте текущего получателя и историю.'
+      )
+    )
+      return;
+    close();
+  };
   return (
-    <form
-      className="b-stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(async () => {
-          await request(
-            '/cases/' + p.caseId + '/publications/' + p.id + '/target',
-            'PATCH',
-            {
+    <Dialog
+      title="Способ публикации и получатель"
+      close={leave}
+      busy={operation.busy}
+    >
+      <form
+        className="b-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!writable || workspaceBusy || operation.busy || operation.blocked)
+            return;
+          void operation.submit(
+            () => ({
               expectedVersion: p.version,
               expectedDeliveryVersion: p.deliveryVersion,
               target:
@@ -87,67 +115,108 @@ function TargetForm({
                       recipientKey: recipient,
                       label: label || recipient,
                     },
+            }),
+            (body) =>
+              request(
+                '/cases/' + p.caseId + '/publications/' + p.id + '/target',
+                'PATCH',
+                body
+              ),
+            async () => {
+              await reload();
+              close();
             }
           );
-          await reload();
-        }, 'Способ публикации сохранён. Материал возвращён в черновик.');
-      }}
-    >
-      <Field label="Способ публикации материала">
-        <select value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="MANUAL">Публикую вручную</option>
-          <option value="FAKE">
-            Тестовый провайдер · без внешней отправки
-          </option>
-        </select>
-      </Field>
-      {mode === 'MANUAL' && (
-        <Field label="Получатель · сайт, канал или сообщество">
-          <input
-            required
-            value={recipient}
-            maxLength={128}
-            placeholder="Например: мой канал Telegram"
-            onChange={(e) => setRecipient(e.target.value)}
-          />
-        </Field>
-      )}
-      <Field label="Понятное название получателя">
-        <input
-          required
-          value={label}
-          maxLength={300}
-          onChange={(e) => setLabel(e.target.value)}
-        />
-      </Field>
-      {mode === 'FAKE' && (
-        <details>
-          <summary>Сценарий тестового провайдера</summary>
-          <Field label="Результат тестовой попытки">
-            <select
-              value={simulation}
-              onChange={(e) => setSimulation(e.target.value)}
-            >
-              <option value="success">Успех без внешнего вызова</option>
-              <option value="safe_error">Отказ без внешнего эффекта</option>
-              <option value="reject_once">
-                Отказ, затем успех при явном повторе
+        }}
+      >
+        <p className="b-alert">
+          Смена получателя отзывает одобрение и блокирует ожидающие команды.
+          Реальные провайдеры закрыты.
+        </p>
+        {operation.error && (
+          <p role="alert" className="b-alert b-danger">
+            {operation.error}
+          </p>
+        )}
+        {operation.pending && !operation.busy && (
+          <p className="b-alert">
+            Ответ не подтверждён. Повтор сохраняет прежнего получателя и
+            ожидаемые версии.
+          </p>
+        )}
+        {operation.blocked && (
+          <p role="alert">
+            Настройки изменились или не приняты. Закройте окно, обновите данные
+            и сравните получателя перед новым действием.
+          </p>
+        )}
+        <fieldset
+          className="b-stack b-flow-fields"
+          disabled={!writable || operation.locked || workspaceBusy}
+          onChange={() => setDirty(true)}
+        >
+          <Field label="Способ публикации материала">
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="MANUAL">Публикую вручную</option>
+              <option value="FAKE">
+                Тестовый провайдер · без внешней отправки
               </option>
-              <option value="timeout_before">
-                Неизвестный результат до эффекта
-              </option>
-              <option value="timeout_after">
-                Неизвестный результат после тестового эффекта
-              </option>
-              <option value="slow_success">Задержка и успех</option>
             </select>
           </Field>
-        </details>
-      )}
-      <Action type="submit" loading={busy}>
-        Сохранить способ публикации
-      </Action>
-    </form>
+          {mode === 'MANUAL' && (
+            <Field label="Получатель · сайт, канал или сообщество">
+              <input
+                required
+                maxLength={128}
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
+              />
+            </Field>
+          )}
+          <Field label="Понятное название получателя">
+            <input
+              required
+              maxLength={300}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </Field>
+          {mode === 'FAKE' && (
+            <details>
+              <summary>Сценарий тестового провайдера</summary>
+              <Field label="Результат тестовой попытки">
+                <select
+                  value={simulation}
+                  onChange={(e) => setSimulation(e.target.value)}
+                >
+                  <option value="success">Успех без внешнего вызова</option>
+                  <option value="safe_error">Отказ без внешнего эффекта</option>
+                  <option value="reject_once">
+                    Отказ, затем успех при явном повторе
+                  </option>
+                  <option value="timeout_before">
+                    Неизвестный результат до эффекта
+                  </option>
+                  <option value="timeout_after">
+                    Неизвестный результат после тестового эффекта
+                  </option>
+                  <option value="slow_success">Задержка и успех</option>
+                </select>
+              </Field>
+            </details>
+          )}
+        </fieldset>
+        <Action
+          type="submit"
+          loading={operation.busy}
+          disabled={!writable || workspaceBusy || operation.blocked}
+        >
+          {operation.completed
+            ? 'Обновить результат'
+            : 'Сохранить способ публикации'}
+        </Action>
+      </form>
+    </Dialog>
   );
 }
 export function DeliveryJournal({
@@ -164,31 +233,35 @@ export function DeliveryJournal({
     { request, run, busy } = useBtty(),
     [action, setAction] = useState<{
       command: any;
-      kind: 'reschedule' | 'retry';
+      kind: 'reschedule' | 'retry' | 'cancel';
     }>();
+  const data = state.error ? undefined : state.data;
   useEffect(() => {
-    if (
-      !state.data?.some((c: any) => ['READY', 'EXECUTING'].includes(c.status))
-    )
+    if (action || busy || state.loading) return;
+    if (!data?.some((c: any) => ['READY', 'EXECUTING'].includes(c.status)))
       return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void state.reload();
     }, 5000);
     return () => clearInterval(timer);
-  }, [state.data, state.reload]);
+  }, [data, state.reload, state.loading, busy, action]);
   return (
     <Panel title="Отправка и попытки">
       <div className="b-row">
         <p className="b-muted">
           Результаты тестового API и ручные отметки различаются.
         </p>
-        <Action secondary onClick={() => state.reload()}>
+        <Action
+          secondary
+          disabled={busy || state.loading || !!action}
+          onClick={() => state.reload()}
+        >
           Обновить журнал
         </Action>
       </div>
       <LoadState {...state} />
-      {state.data?.map((c: any) => (
-        <section className="b-history-row b-stack" key={c.id}>
+      {data?.map((c: any) => (
+        <section className="b-history-row b-stack b-command-card" key={c.id}>
           <div className="b-row">
             <Status value={c.status} group="delivery" />
             <strong>
@@ -233,28 +306,7 @@ export function DeliveryJournal({
                   <Action
                     secondary
                     disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Отменить запланированную тестовую команду до начала попытки?'
-                        )
-                      )
-                        void run(async () => {
-                          try {
-                            await request(
-                              '/dispatch/' + c.id + '/cancel',
-                              'POST',
-                              {
-                                expectedVersion: c.version,
-                                key: crypto.randomUUID(),
-                              }
-                            );
-                          } finally {
-                            await state.reload();
-                            await onChange?.();
-                          }
-                        }, 'Запланированная команда отменена');
-                    }}
+                    onClick={() => setAction({ command: c, kind: 'cancel' })}
                   >
                     Отменить команду
                   </Action>
@@ -271,68 +323,76 @@ export function DeliveryJournal({
               )}
             </div>
           </WriteOnly>
-          {c.attempts.map((a: any) => (
-            <div className="b-panel b-stack" key={a.id}>
-              <strong>
-                Попытка {a.number} ·{' '}
-                <Status value={a.status} group="delivery" />
-              </strong>
-              <p className="b-muted">
-                Начало: {dateText(a.startedAt, c.timeZone)} · Завершение:{' '}
-                {dateText(a.completedAt, c.timeZone)} · {c.timeZone}
-              </p>
-              {a.publishedAt && (
-                <p>
-                  Дата публикации: {dateText(a.publishedAt, c.timeZone)} ·{' '}
-                  {c.timeZone}
+          <details className="b-command-attempts">
+            <summary>Попытки и результаты · {c.attempts.length}</summary>
+            {c.attempts.map((a: any) => (
+              <div className="b-panel b-stack" key={a.id}>
+                <strong>
+                  Попытка {a.number} ·{' '}
+                  <Status value={a.status} group="delivery" />
+                </strong>
+                <p className="b-muted">
+                  Начало: {dateText(a.startedAt, c.timeZone)} · Завершение:{' '}
+                  {dateText(a.completedAt, c.timeZone)} · {c.timeZone}
                 </p>
-              )}
-              {a.remoteUrl &&
-                (a.resultSource === 'USER_CONFIRMATION' ? (
-                  <a
-                    className="b-link"
-                    href={a.remoteUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Открыть URL ручной публикации ↗
-                  </a>
-                ) : (
-                  <p className="b-muted">Тестовый адрес: {a.remoteUrl}</p>
-                ))}
-              {a.errorCode && (
-                <div className="b-alert b-danger">
-                  {a.status === 'UNKNOWN'
-                    ? 'Исход попытки не установлен.'
-                    : a.status === 'FAILED_SAFE'
-                    ? 'Провайдер подтвердил отказ без публикации.'
-                    : 'Проверка безопасности не разрешила вызов.'}
-                  <details>
-                    <summary>Сведения об ошибке</summary>
-                    <code>{a.errorCode}</code>
-                    <p>{a.errorMessage}</p>
-                  </details>
-                </div>
-              )}
-              <p className="b-muted">
-                {a.resultSource === 'USER_CONFIRMATION'
-                  ? 'Источник: пользователь подтвердил ручную публикацию'
-                  : 'Источник: тестовый API · внешнего вызова не было'}{' '}
-                ·{' '}
-                {a.retryStatus === 'RECONCILE_REQUIRED'
-                  ? 'Нужна сверка'
-                  : a.retryStatus === 'SAFE_TO_RETRY'
-                  ? 'Разрешён только явный повтор'
-                  : 'Автоматический повтор не выполняется'}
-              </p>
-              <details>
-                <summary>Идентификаторы попытки</summary>
-                <p>Команда: {c.id}</p>
-                <p>Редакция: {a.revisionId}</p>
-                <p>Внешний ID: {a.externalId || 'не получен'}</p>
-              </details>
-            </div>
-          ))}
+                {a.publishedAt && (
+                  <p>
+                    Дата публикации: {dateText(a.publishedAt, c.timeZone)} ·{' '}
+                    {c.timeZone}
+                  </p>
+                )}
+                {a.remoteUrl &&
+                  (a.resultSource === 'USER_CONFIRMATION' ? (
+                    <a
+                      className="b-link"
+                      href={a.remoteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Открыть URL ручной публикации ↗
+                    </a>
+                  ) : (
+                    <p className="b-muted">Тестовый адрес: {a.remoteUrl}</p>
+                  ))}
+                {a.errorCode && (
+                  <div className="b-alert b-danger">
+                    {a.status === 'UNKNOWN'
+                      ? 'Исход попытки не установлен.'
+                      : a.status === 'FAILED_SAFE'
+                      ? 'Провайдер подтвердил отказ без публикации.'
+                      : 'Проверка безопасности не разрешила вызов.'}
+                    <details>
+                      <summary>Сведения об ошибке</summary>
+                      <code>{a.errorCode}</code>
+                      <p>{a.errorMessage}</p>
+                    </details>
+                  </div>
+                )}
+                <p className="b-muted">
+                  {a.resultSource === 'USER_CONFIRMATION'
+                    ? 'Источник: пользователь подтвердил ручную публикацию'
+                    : 'Источник: тестовый API · внешнего вызова не было'}{' '}
+                  ·{' '}
+                  {a.retryStatus === 'RECONCILE_REQUIRED'
+                    ? 'Нужна сверка'
+                    : a.retryStatus === 'SAFE_TO_RETRY'
+                    ? 'Разрешён только явный повтор'
+                    : 'Автоматический повтор не выполняется'}
+                </p>
+                <details>
+                  <summary>Идентификаторы попытки</summary>
+                  <p>Команда: {c.id}</p>
+                  <p>Редакция: {a.revisionId}</p>
+                  <p>Внешний ID: {a.externalId || 'не получен'}</p>
+                </details>
+              </div>
+            ))}
+          </details>
+          <details>
+            <summary>Идентификатор команды и получатель</summary>
+            <p>{c.id}</p>
+            <p>{c.recipientKey}</p>
+          </details>
           {!c.attempts.length && (
             <p className="b-muted">
               Попытки ещё не начинались. Для ожидающей команды отмена
@@ -341,7 +401,7 @@ export function DeliveryJournal({
           )}
         </section>
       ))}
-      {state.data?.length === 0 && (
+      {data?.length === 0 && (
         <Empty>
           Распоряжений отправкой пока нет. Одобрение само по себе их не создаёт.
         </Empty>
@@ -349,14 +409,16 @@ export function DeliveryJournal({
       <div className="b-actions">
         <Action
           secondary
-          disabled={!offset}
+          disabled={!offset || state.loading || busy || !!action}
           onClick={() => setOffset(Math.max(0, offset - 20))}
         >
           Предыдущие команды
         </Action>
         <Action
           secondary
-          disabled={(state.data?.length || 0) < 20}
+          disabled={
+            state.loading || busy || !!action || (data?.length || 0) < 20
+          }
           onClick={() => setOffset(offset + 20)}
         >
           Более ранние команды
@@ -368,111 +430,154 @@ export function DeliveryJournal({
           kind={action.kind}
           close={() => setAction(undefined)}
           done={async () => {
-            setAction(undefined);
             await state.reload();
             await onChange?.();
+            setAction(undefined);
           }}
         />
       )}
     </Panel>
   );
 }
-function CommandTime({
+export function CommandTime({
   command: c,
   kind,
   close,
   done,
 }: {
   command: any;
-  kind: 'reschedule' | 'retry';
+  kind: 'reschedule' | 'retry' | 'cancel';
   close: () => void;
   done: () => Promise<void>;
 }) {
-  const { request } = useBtty(),
+  const { request, role, busy: workspaceBusy } = useBtty(),
+    operation = useReceiptAction(),
     [zone, setZone] = useState(c.timeZone || defaultZone()),
     [at, setAt] = useState(() =>
       localInput(
         kind === 'reschedule' ? c.scheduledAt : new Date(Date.now() + 60000),
         c.timeZone || defaultZone()
       )
-    ),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false),
-    attempt = useRef<any>(undefined);
+    );
+  const allowed = ['ADMIN', 'SUPERADMIN'].includes(role),
+    supported =
+      kind === 'retry' ? c.status === 'FAILED_SAFE' : c.status === 'READY',
+    cancel = kind === 'cancel';
+  useUnsaved(operation.busy || operation.pending);
   return (
     <Dialog
       title={
-        kind === 'retry'
+        cancel
+          ? 'Отменить тестовую команду'
+          : kind === 'retry'
           ? 'Явный повтор безопасной тестовой попытки'
           : 'Изменить время тестовой команды'
       }
-      close={close}
-      busy={busy}
+      busy={operation.busy}
+      close={() => {
+        if (
+          operation.pending &&
+          !window.confirm(
+            'Ответ не подтверждён. Закрыть окно и проверить журнал перед новым действием?'
+          )
+        )
+          return;
+        close();
+      }}
     >
       <form
         className="b-stack"
         onSubmit={(e) => {
           e.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setError('');
-          void (async () => {
-            try {
-              attempt.current ??= {
-                expectedVersion: c.version,
-                key: crypto.randomUUID(),
-                at: zonedISO(at, zone),
-                timeZone: zone,
-              };
-              await request(
-                '/dispatch/' + c.id + '/' + kind,
-                'POST',
-                attempt.current
-              );
-              await done();
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          })();
+          if (!allowed || workspaceBusy || !supported || operation.blocked)
+            return;
+          void operation.submit(
+            () => ({
+              expectedVersion: c.version,
+              key: crypto.randomUUID(),
+              ...(!cancel ? { at: zonedISO(at, zone), timeZone: zone } : {}),
+            }),
+            (body) => request('/dispatch/' + c.id + '/' + kind, 'POST', body),
+            done
+          );
         }}
       >
-        {error && (
+        <p>
+          Редакция {c.revision?.number || 'снимка'} ·{' '}
+          {c.revision?.title || 'Материал'}
+        </p>
+        <p className="b-muted">
+          {c.recipientKey} · {dateText(c.scheduledAt, c.timeZone)} ·{' '}
+          {c.timeZone}
+        </p>
+        {operation.error && (
           <p role="alert" className="b-alert b-danger">
-            {error}
+            {operation.error}
           </p>
         )}
-        <Field label="Новая дата и время">
-          <input
-            type="datetime-local"
-            required
-            value={at}
-            disabled={!!attempt.current}
-            onChange={(e) => setAt(e.target.value)}
-          />
-        </Field>
-        <Field label="Часовой пояс команды">
-          <input
-            required
-            list="command-zones"
-            value={zone}
-            disabled={!!attempt.current}
-            onChange={(e) => setZone(e.target.value)}
-          />
-          <datalist id="command-zones">
-            {timeZones.map((z) => (
-              <option key={z} value={z} />
-            ))}
-          </datalist>
-        </Field>
-        <p className="b-muted">
-          Сервер повторно проверит одобрение, актуальность, получателя и
-          отсутствие конфликта. Для неизвестного результата повтор не
-          предлагается.
-        </p>
-        <Action type="submit" loading={busy}>
-          {kind === 'retry'
+        {!supported && (
+          <p role="alert" className="b-alert b-danger">
+            Состояние команды не допускает это действие. После начала попытки
+            отмена не гарантируется; для неизвестного результата нужна сверка.
+          </p>
+        )}
+        {operation.blocked && (
+          <p role="alert">
+            Команда изменилась или действие отклонено. Закройте окно и обновите
+            журнал. Ожидаемая версия не подменяется автоматически.
+          </p>
+        )}
+        {operation.pending && !operation.busy && (
+          <p className="b-alert">
+            Ответ не подтверждён. Повтор использует ту же команду, версию и
+            ключ.
+          </p>
+        )}
+        {cancel ? (
+          <p className="b-alert">
+            Сервер отменит команду только до начала попытки. Если отправка уже
+            началась, проверьте достоверный результат в журнале.
+          </p>
+        ) : (
+          <fieldset
+            disabled={operation.locked || !allowed || workspaceBusy}
+            className="b-stack b-flow-fields"
+          >
+            <Field label="Новая дата и время">
+              <input
+                required
+                type="datetime-local"
+                value={at}
+                onChange={(e) => setAt(e.target.value)}
+              />
+            </Field>
+            <Field label="Часовой пояс команды">
+              <input
+                required
+                list="command-zones"
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+              />
+              <datalist id="command-zones">
+                {timeZones.map((z) => (
+                  <option key={z} value={z} />
+                ))}
+              </datalist>
+            </Field>
+          </fieldset>
+        )}
+        <Action
+          type="submit"
+          loading={operation.busy}
+          disabled={
+            !allowed || workspaceBusy || !supported || operation.blocked
+          }
+        >
+          {operation.completed
+            ? 'Обновить результат выполненного действия'
+            : cancel
+            ? 'Подтвердить отмену'
+            : kind === 'retry'
             ? 'Подтвердить явный повтор'
             : 'Сохранить новое время'}
         </Action>

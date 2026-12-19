@@ -30,11 +30,12 @@ jest.mock('next/link', () => ({
     </a>
   ),
 }));
+let mockRole = 'SUPERADMIN';
 const mockRequest = jest.fn(),
   mockData = jest.fn();
 jest.mock('./api', () => ({
   ...jest.requireActual('./api'),
-  useBtty: () => ({ request: mockRequest, role: 'SUPERADMIN' }),
+  useBtty: () => ({ request: mockRequest, role: mockRole }),
   useBttyData: (...args: any[]) => mockData(...args),
 }));
 beforeAll(() =>
@@ -43,6 +44,11 @@ beforeAll(() =>
     configurable: true,
   })
 );
+beforeEach(() => {
+  mockRole = 'SUPERADMIN';
+  mockRequest.mockReset();
+  mockData.mockReset();
+});
 afterEach(() => {
   cleanup();
   jest.clearAllMocks();
@@ -264,4 +270,279 @@ test('IANA schedule conversion sends an explicit matching offset and rejects a D
   expect(() => zonedISO('2030-01-02T13:00', 'Invalid/Timezone')).toThrow(
     /пояс/
   );
+});
+
+test('conflicting exact view requires a fresh preview and acknowledgement; no automatic rebase', async () => {
+  let previews = 0,
+    confirms = 0;
+  mockRequest.mockImplementation((p: string) =>
+    p === '/review/preview'
+      ? Promise.resolve({ ...view, token: ++previews === 1 ? 'old' : 'new' })
+      : p === '/review/confirm'
+      ? ++confirms === 1
+        ? Promise.reject(new ApiError(409, 'BTTY_VIEW_CONFLICT'))
+        : Promise.resolve({})
+      : Promise.resolve(revision)
+  );
+  render(
+    <ReviewWorkflow
+      flow={flow}
+      close={jest.fn()}
+      done={jest.fn().mockResolvedValue(undefined)}
+    />
+  );
+  await screen.findByText('Telegram · редакция 7');
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Одобрить · подтвердить' })
+  );
+  await screen.findByText(/Перечень больше нельзя/);
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Одобрить · подтвердить',
+      }) as HTMLButtonElement
+    ).disabled
+  ).toBe(true);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Получить новый просмотр' })
+  );
+  await waitFor(() => expect(previews).toBe(2));
+  await screen.findByText('Telegram · редакция 7');
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(
+    false
+  );
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Одобрить · подтвердить' })
+  );
+  await waitFor(() => expect(confirms).toBe(2));
+  const calls = mockRequest.mock.calls.filter(
+    (x) => x[0] === '/review/confirm'
+  );
+  expect(calls.map((x) => x[2].token)).toEqual(['old', 'new']);
+  expect(calls[0][2].key).not.toBe(calls[1][2].key);
+});
+test('expired preview cannot be confirmed and reader cannot obtain a write preview', async () => {
+  mockRequest.mockImplementation((p: string) =>
+    Promise.resolve(
+      p === '/review/preview'
+        ? { ...view, expiresAt: '2020-01-01T00:00:00Z' }
+        : revision
+    )
+  );
+  const v = render(
+    <ReviewWorkflow flow={flow} close={jest.fn()} done={jest.fn()} />
+  );
+  await screen.findByText('Telegram · редакция 7');
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Одобрить · подтвердить',
+      }) as HTMLButtonElement
+    ).disabled
+  ).toBe(true);
+  expect(mockRequest.mock.calls.some((x) => x[0] === '/review/confirm')).toBe(
+    false
+  );
+  v.unmount();
+  mockRequest.mockClear();
+  mockRole = 'USER';
+  render(<ReviewWorkflow flow={flow} close={jest.fn()} done={jest.fn()} />);
+  expect(screen.getByRole('alert').textContent).toMatch(/Недостаточно прав/);
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+test('successful approval followed by refresh failure is not sent again', async () => {
+  mockRequest.mockImplementation((p: string) =>
+    Promise.resolve(
+      p === '/review/preview' ? view : p.includes('/revisions/') ? revision : {}
+    )
+  );
+  const done = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('Не обновился экран'))
+    .mockResolvedValue(undefined);
+  render(<ReviewWorkflow flow={flow} close={jest.fn()} done={done} />);
+  await screen.findByText('Telegram · редакция 7');
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Одобрить · подтвердить' })
+  );
+  await screen.findByText('Не обновился экран');
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Обновить результат выполненного действия',
+    })
+  );
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(2));
+  expect(
+    mockRequest.mock.calls.filter((x) => x[0] === '/review/confirm')
+  ).toHaveLength(1);
+});
+test('schedule prepares independent material times and zones, then dispatches only the signed view', async () => {
+  const second = {
+    ...view.members[0],
+    publicationId: 'p2',
+    snapshot: { ...view.members[0].snapshot, platform: 'vk' },
+  };
+  mockRequest.mockImplementation((p: string) =>
+    Promise.resolve(
+      p === '/review/preview'
+        ? { ...view, members: [view.members[0], second] }
+        : p.includes('/revisions/')
+        ? revision
+        : {}
+    )
+  );
+  const rows = [
+    { id: 'p1', platformKey: 'telegram', deliveryConfig: { mode: 'FAKE' } },
+    { id: 'p2', platformKey: 'vk', deliveryConfig: { mode: 'FAKE' } },
+  ];
+  const v = render(
+    <ReviewWorkflow
+      flow={{
+        ...flow,
+        action: 'SCHEDULE',
+        rows,
+        selection: { kind: 'SELECTED', publicationIds: ['p1', 'p2'] },
+      }}
+      close={jest.fn()}
+      done={jest.fn().mockResolvedValue(undefined)}
+    />
+  );
+  const zones = screen.getAllByLabelText('Часовой пояс материала');
+  fireEvent.change(zones[0], { target: { value: 'Europe/London' } });
+  fireEvent.change(zones[1], { target: { value: 'Asia/Vladivostok' } });
+  const inputs = v.container.ownerDocument.querySelectorAll(
+    'input[type="datetime-local"]'
+  );
+  fireEvent.change(inputs[0], { target: { value: '2030-01-02T13:00' } });
+  fireEvent.change(inputs[1], { target: { value: '2030-01-03T18:30' } });
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Проверить перечень перед подтверждением',
+    })
+  );
+  await screen.findByText('Telegram · редакция 7');
+  const plans = mockRequest.mock.calls.find(
+    (x) => x[0] === '/review/preview'
+  )![2].plans;
+  expect(plans).toEqual([
+    {
+      publicationId: 'p1',
+      when: 'SCHEDULE',
+      at: '2030-01-02T13:00:00+00:00',
+      timeZone: 'Europe/London',
+    },
+    {
+      publicationId: 'p2',
+      when: 'SCHEDULE',
+      at: '2030-01-03T18:30:00+10:00',
+      timeZone: 'Asia/Vladivostok',
+    },
+  ]);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Запланировать тестовую отправку · подтвердить',
+    })
+  );
+  await waitFor(() =>
+    expect(
+      mockRequest.mock.calls.some((x) => x[0] === '/dispatch/confirm')
+    ).toBe(true)
+  );
+  expect(mockRequest.mock.calls.some((x) => x[0] === '/review/confirm')).toBe(
+    false
+  );
+});
+test('manual record previews the user date and HTTPS URL separately from test dispatch', async () => {
+  mockRequest.mockImplementation((p: string) =>
+    Promise.resolve(
+      p === '/review/preview'
+        ? {
+            ...view,
+            members: [
+              {
+                ...view.members[0],
+                snapshot: {
+                  ...view.members[0].snapshot,
+                  target: { mode: 'MANUAL', label: 'Ручной канал' },
+                },
+              },
+            ],
+          }
+        : p.includes('/revisions/')
+        ? revision
+        : {}
+    )
+  );
+  render(
+    <ReviewWorkflow
+      flow={{ ...flow, action: 'MANUAL_RECORD', rows: [{ id: 'p1' }] }}
+      close={jest.fn()}
+      done={jest.fn().mockResolvedValue(undefined)}
+    />
+  );
+  fireEvent.change(screen.getByLabelText('Дата ручной публикации'), {
+    target: { value: '2020-01-02T13:00' },
+  });
+  fireEvent.change(screen.getByLabelText('URL опубликованного материала'), {
+    target: { value: 'https://example.test/manual' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Проверить перечень перед подтверждением',
+    })
+  );
+  await screen.findByText(/Ручной канал/);
+  expect(
+    mockRequest.mock.calls.find((x) => x[0] === '/review/preview')![2].manual
+  ).toEqual({
+    at: '2020-01-02T13:00:00+03:00',
+    timeZone: 'Europe/Moscow',
+    url: 'https://example.test/manual',
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Отметить ручную публикацию · подтвердить',
+    })
+  );
+  await waitFor(() =>
+    expect(
+      mockRequest.mock.calls.some((x) => x[0] === '/dispatch/confirm')
+    ).toBe(true)
+  );
+});
+test('failed queue access hides stale materials and changing case clears the selection', async () => {
+  const reload = jest.fn().mockResolvedValue(undefined),
+    row = {
+      id: 'p1',
+      caseId: 'c1',
+      version: 42,
+      kind: 'DERIVED',
+      platformKey: 'telegram',
+      fresh: true,
+      deliveryConfig: { mode: 'FAKE' },
+      revisionTitle: 'Старый материал',
+    };
+  let error = '';
+  mockData.mockImplementation(() => ({
+    data: { card: { title: 'Объект' }, publications: [row] },
+    loading: false,
+    error,
+    reload,
+  }));
+  const v = render(<ReviewQueue caseId="c1" />);
+  expect(screen.getByText('Версия материала 42')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByText('Выбрано: 1 /100')).toBeTruthy();
+  v.rerender(<ReviewQueue caseId="c2" />);
+  await waitFor(() => expect(screen.queryByText('Выбрано: 1 /100')).toBeNull());
+  error = 'Нет доступа';
+  v.rerender(<ReviewQueue caseId="c2" />);
+  expect(screen.queryByText('Старый материал')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Одобрить' })).toBeNull();
 });

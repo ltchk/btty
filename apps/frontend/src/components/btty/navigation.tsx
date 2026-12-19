@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { BttyIcon, BttyIconName } from './icons';
 export const isBttyRoute = (path: string) =>
   path === '/btty' || path.startsWith('/btty/');
-// Media/settings continue to their existing native screens until J1.4/J1.5.
+// Native Postiz routes remain available through their BTTY sections.
 export const bttyNavigation: {
   href: string;
   label: string;
@@ -16,7 +16,7 @@ export const bttyNavigation: {
   { href: '/btty/calendar', label: 'Календарь', icon: 'calendar' },
   { href: '/btty/media', label: 'Медиатека', icon: 'media' },
   { href: '/btty/channels', label: 'Каналы', icon: 'channels' },
-  { href: '/settings', label: 'Настройки', icon: 'settings' },
+  { href: '/btty/settings', label: 'Настройки', icon: 'settings' },
 ];
 export const activeNavigation = (path: string, href: string) =>
   path === href || (href !== '/btty' && path.startsWith(href + '/'));

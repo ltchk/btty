@@ -1,8 +1,11 @@
-# Local visual correction: reuse accepted PostMyPost visual dependencies and unchanged backend/orchestrator.
+# Frontend development: reuse the last fully built runtime/dependencies and unchanged backend/orchestrator.
+# Reuse the normal Turbopack pipeline with opt-in local sourcemaps disabled.
+# Build with the BTTY stack stopped inside the unchanged 6 GiB Docker VM budget.
 # No install, migration, external build network or runtime permission changes.
-FROM btty/postiz-local:editorial-pmp-4
+FROM btty/postiz-local:editorial-pmp-5
 ARG BTTY_PUBLIC_ORIGIN=http://127.0.0.1:14007
 ENV FRONTEND_URL=$BTTY_PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$BTTY_PUBLIC_ORIGIN/api
 WORKDIR /app
 COPY apps/frontend/src /app/apps/frontend/src
-RUN cd apps/frontend && NODE_OPTIONS=--max-old-space-size=2560 /app/node_modules/.bin/next build
+COPY apps/frontend/next.config.js /app/apps/frontend/next.config.js
+RUN cd apps/frontend && BTTY_LOCAL_BUILD_NO_SOURCEMAPS=1 NODE_OPTIONS=--max-old-space-size=3072 /app/node_modules/.bin/next build

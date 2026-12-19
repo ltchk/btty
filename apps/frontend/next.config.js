@@ -1,6 +1,10 @@
 // @ts-check
 import { withSentryConfig } from '@sentry/nextjs';
 
+// Opt-in for offline local builds inside the fixed 6 GiB Docker VM.
+// Production keeps upstream sourcemaps unless this build-only flag is explicit.
+const localWithoutSourceMaps = process.env.BTTY_LOCAL_BUILD_NO_SOURCEMAPS === '1';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   experimental: {
@@ -49,13 +53,15 @@ const nextConfig = {
   },
   reactStrictMode: false,
   // Enable production sourcemaps for Sentry
-  productionBrowserSourceMaps: true,
+  productionBrowserSourceMaps: !localWithoutSourceMaps,
 
   // Custom webpack config to ensure sourcemaps are generated properly
   webpack: (config, { buildId, dev, isServer, defaultLoaders }) => {
     // Enable sourcemaps for both client and server in production
     if (!dev) {
-      config.devtool = isServer ? 'source-map' : 'hidden-source-map';
+      config.devtool = localWithoutSourceMaps
+        ? false
+        : isServer ? 'source-map' : 'hidden-source-map';
     }
 
     return config;
@@ -90,7 +96,7 @@ export default withSentryConfig(nextConfig, {
 
   // Sourcemap configuration optimized for monorepo
   sourcemaps: {
-    disable: false,
+    disable: localWithoutSourceMaps,
     // More comprehensive asset patterns for monorepo
     assets: [
       '.next/static/**/*.js',

@@ -218,6 +218,6 @@ A показывает источники объекта, структуру р�
 
 ## ADR-037 — J1.4: один media context и защищённые редакционные действия
 
-Статус: код и образ реализованы в разрешённом J1.4, 19.12.2026; финальный runtime старт ожидает ресурсного разрешения. Существующие модели/API остаются источником полномочий; новых сущностей и dispatch путей нет. Один CaseAssetsProvider с key=caseId обслуживает media picker/history/viewer; смена org управляется прежним BttyProvider. /btty/media выбирает объект из серверных страниц, не выгружает все assets рабочего пространства.
+Статус: реализован и локально проверен в разрешённом J1.4, 19.12.2026; результаты — STAGE_J1_4.md. Существующие модели/API остаются источником полномочий; новых сущностей и dispatch путей нет. Один CaseAssetsProvider с key=caseId обслуживает media picker/history/viewer; смена org управляется прежним BttyProvider. /btty/media выбирает объект из серверных страниц, не выгружает все assets рабочего пространства.
 
 Создание производного черновика сохраняет стабильные variantKey/content/sourceMasterRevisionId для неоднозначного повтора; ручная правка использует CAS и не теряет draft на409. Human no-change acknowledgement относится к показанным publication/master snapshots и сбрасывается при их смене. Это не approval и не отправка. Медиа используют immutable version refs; ошибки привязки не запускают второй upload. Native Postiz остаётся доступен, исходные editor/Temporal/provider guards не изменяются.

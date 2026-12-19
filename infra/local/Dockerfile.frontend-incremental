@@ -2,7 +2,7 @@
 # Reuse the normal Turbopack pipeline with opt-in local sourcemaps disabled.
 # Build with the BTTY stack stopped inside the unchanged 6 GiB Docker VM budget.
 # No install, migration, external build network or runtime permission changes.
-FROM btty/postiz-local:editorial-pmp-5
+FROM btty/postiz-local:editorial-j1-4
 ARG BTTY_PUBLIC_ORIGIN=http://127.0.0.1:14007
 ENV FRONTEND_URL=$BTTY_PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$BTTY_PUBLIC_ORIGIN/api
 WORKDIR /app

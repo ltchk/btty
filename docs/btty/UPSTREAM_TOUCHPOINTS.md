@@ -94,3 +94,7 @@ J0: изменений оригинальных компонентов Postiz н
 
 
 Уточнение полосы/плотности и названий: собственные scoped CSS/navigation/catalog/breadcrumbs/route metadata, без правок оригинальных компонентов Postiz или серверных путей. Полоса65,75px/SVG21px, UI14/19,6; image editorial-pmp-2 использует принятый pmp-1 backend/orchestrator. Подробности и проверки в POSTMYPOST_VISUAL_MATCH.md.
+
+## J1.4 — производные и медиатека объектов
+
+Изменены только собственные publications/media/workbench/navigation и добавлены media-library/media-viewer/publication-media.css, /btty/media и целевые tests. Оригинальные UI-компоненты и backend/schema/Temporal/dependencies не меняются. В next.config.js добавлен opt-in build-only BTTY_LOCAL_BUILD_NO_SOURCEMAPS=1 для локального VM budget: productionBrowserSourceMaps/devtool/Sentry sourcemaps отключаются только при явном флаге; обычные upstream defaults сохранены. При merge сохранить условие и проверить актуальный Next/Sentry контракт. Native /media и upload-simple переиспользуются, source editor/Tiptap сохраняются. При upstream merge проверить media response shape, protected source downloads, session/org key, CAS payload и новое поле projection deliveryStatus: editorial detail не является delivery projection. Локальный incremental Dockerfile использует принятые зависимости и штатный Turbopack с локальным build-only режимом без source maps после неудачного Webpack эксперимента; обычный production pipeline сохраняется. Контракты и ограничения — STAGE_J1_4.md.

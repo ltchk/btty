@@ -234,3 +234,15 @@ J1.2 принят владельцем. Разрешён только редак
 Общие inputs/selects/textarea Бэтти оформляются единым scoped стилем по PostMyPost во всех разделах/диалогах, включая поиск и фильтры. Не вводить отдельные исключения для одинаковых полей; сохранять rich editor/source typography, native keyboard/validation и состояния readonly/disabled/focus. Последняя визуальная версия editorial-pmp-7, параметры в POSTMYPOST_VISUAL_MATCH.md; повторная визуальная приёмка/тесты для этой CSS задачи владельцем не запрошены.
 
 Раскрывающиеся select меню оформляются общим CSS через @supports appearance:base-select (Chrome159); ::picker/option используют параметры PostMyPost, press:translateY(1px). В неподдерживаемых браузерах native fallback, datalist/date/time не становятся select. Не объявлять полную cross-browser приёмку выполненной; details/источники в POSTMYPOST_VISUAL_MATCH.md. Новых React/JS обработчиков выбора нет, защита API не менялась.
+
+
+## Разрешение J1.4
+
+Владелец принял визуальное оформление и разрешил продолжить функционал. Следующий согласованный подэтап — J1.4: производные публикации/история/медиа и /btty/media поверх существующих API. Внешние интеграции, ИИ/OpenAI, backend/schema/Temporal, J1.5/F/G и merge не разрешены автоматически. Сохранить принятую тему PostMyPost и экономные целевые проверки; после J1.4 отчёт и остановка.
+
+
+## Handoff J1.4 — код и образ готовы, финальный запуск на паузе
+
+Результат — docs/btty/STAGE_J1_4.md.39 уникальных targeted frontend tests PASS; production Turbopack compile/TypeScript/prerender/export PASS, image editorial-j1-4. Feature commit b19e866, local build config112a934. API/backend/schema/Temporal/dependencies A–E неизменны. next.config.js имеет только явный local build-only maps-off флаг, defaults production сохранены; Docker4/6 не изменён. Перед остановкой снят read-only baseline17 таблиц/750 строк и обеих media volumes; working DB writes не выполнялись, старые verified backups не трогались.
+
+После экспорта37,5GiB (повтор38,04GiB), ниже обычных40GiB: все7 сервисов exited, volumes сохранены. Запрошено разовое разрешение на старт/финальные read-only API/security/runtime/persistence проверки при25GiB emergency, без новых сборок/очисток. Ответа пока нет; отсутствие ответа не считать разрешением, постоянный порог не менять. Сначала получить разрешение либо дождаться40GiB. Затем запуск готового image без build/pull и только оставшиеся проверки: .local/reports/j1-4/api-checks.py, verify-runtime.py, native canary. Успешные39 tests/сборку и неизменную полную A–E матрицу не повторять. После финального отчёта остановка до подтверждения J1.5.

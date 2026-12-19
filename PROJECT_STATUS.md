@@ -1,5 +1,7 @@
 # Текущее состояние Бэтти
 
+**J1.4: код и production frontend build/typecheck готовы.** Компактные производные/история, защита ручных правок/повторов и общая медиатека объектов реализованы;39 целевых frontend tests PASS. Image editorial-j1-4 собран без изменения backend/schema/Temporal/dependencies A–E. Финальный запуск/API/persistence сверка приостановлены: после экспорта37,5GiB, запрошено разовое разрешение ниже обычных40GiB; аварийные25GiB/Docker4/6 не меняются. Все7 сервисов пока остановлены, volumes/данные сохранены. Отчёт — [STAGE_J1_4.md](docs/btty/STAGE_J1_4.md). J1.5/F/G/merge/интеграции не начаты. Нижеследующие статусы исторические.
+
 **Раскрывающиеся select меню:** shared CSS base-select/::picker, фон/отступы10,5px/radius10,5px/hover и выбранный пункт по PostMyPost. Нажатие select/кнопок смещает их вниз на1px. Локальный Chrome159, progressive enhancement с native fallback для неподдерживаемых браузеров. CSS-only layer editorial-pmp-8; React/API/БД/защита не менялись, полных повторных тестов и сборки нет. Ограничения — POSTMYPOST_VISUAL_MATCH.md.
 
 

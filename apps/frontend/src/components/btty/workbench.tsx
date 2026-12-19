@@ -26,7 +26,7 @@ export const caseTab = (value: string | null) =>
   tabs.some((x) => x[0] === value) ? value! : 'overview';
 export function Workbench({ caseId }: { caseId: string }) {
   return (
-    <CaseAssetsProvider caseId={caseId}>
+    <CaseAssetsProvider key={caseId} caseId={caseId}>
       <WorkbenchBody caseId={caseId} />
     </CaseAssetsProvider>
   );
@@ -42,7 +42,7 @@ function WorkbenchBody({ caseId }: { caseId: string }) {
     setTab(caseTab(new URL(window.location.href).searchParams.get('tab')));
   }, [caseId]);
   const select = (value: string) => {
-    if (value === tab) return;
+    if (busy || value === tab) return;
     if (
       dirty &&
       !window.confirm('Есть несохранённые изменения. Закрыть редактор?')
@@ -160,7 +160,7 @@ function WorkbenchBody({ caseId }: { caseId: string }) {
               onDirty={setDirtyStable}
             />
           )}
-          {tab === 'media' && <CaseMedia />}
+          {tab === 'media' && <CaseMedia onDirty={setDirtyStable} />}
           {tab === 'publications' && (
             <Publications
               rows={derived}

@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useBtty, useBttyData } from './api';
+import { ApiError, useBtty, useBttyData } from './api';
 import {
   Action,
   dateText,
@@ -16,18 +16,22 @@ import {
 import { ArticleEditor } from './article-editor';
 import { RevisionHistory } from './history';
 import { RevisionDiff, RichPreview, bodyToText } from './content';
-import { AssetThumbnail, MediaSelection, useCaseAssets } from './media';
+import { AssetPreview, MediaSelection, useCaseAssets } from './media';
+import { Dialog } from './dialog';
+import { BttyIcon } from './icons';
 import { useUnsaved } from './unsaved';
+import './publication-media.css';
 export const formatLabels: Record<string, string> = {
   post: 'Публикация',
   short_video: 'Короткое видео',
   article: 'Статья',
 };
+const noop = (_v: boolean) => {};
 export function Publications({
   rows,
   caseId,
   reload,
-  onDirty,
+  onDirty = noop,
 }: {
   rows: any[];
   caseId: string;
@@ -35,27 +39,42 @@ export function Publications({
   onDirty?: (v: boolean) => void;
 }) {
   const catalog = useBttyData('/platforms'),
-    [selected, setSelected] = useState<string>(),
+    { busy } = useBtty();
+  const [selected, setSelected] = useState<string>(),
     [create, setCreate] = useState(false),
+    [platform, setPlatform] = useState('telegram'),
     [dirty, setDirty] = useState(false);
   const reportDirty = useCallback(
     (v: boolean) => {
       setDirty(v);
-      onDirty?.(v);
+      onDirty(v);
     },
     [onDirty]
   );
-  const change = (id?: string) => {
-    if (id === selected) return;
-    if (
-      dirty &&
-      !window.confirm(
+  const mayLeave = () =>
+    !busy &&
+    (!dirty ||
+      window.confirm(
         'Есть несохранённые изменения публикации. Закрыть редактор?'
-      )
-    )
-      return;
+      ));
+  const change = (id?: string) => {
+    if (id === selected || !mayLeave()) return;
     setSelected(id);
+    setCreate(false);
     reportDirty(false);
+  };
+  const startCreate = (key = 'telegram') => {
+    if (!mayLeave()) return;
+    setSelected(undefined);
+    setPlatform(key);
+    setCreate(true);
+    reportDirty(false);
+  };
+  const closeCreate = () => {
+    if (!mayLeave()) return;
+    setCreate(false);
+    reportDirty(false);
+    void reload();
   };
   const keys = Array.from(
     new Set([
@@ -64,35 +83,44 @@ export function Publications({
     ])
   ) as string[];
   return (
-    <>
-      <div className="b-row" style={{ marginBottom: 20 }}>
+    <section className="b-publications">
+      <header className="b-a-sectionhead">
         <div>
-          <h2>Публикации по площадкам</h2>
+          <h2>Публикации по основной статье</h2>
           <p className="b-muted">
-            Основной сценарий — редактировать одну статью. Ручная правка
-            отдельного материала — дополнительное действие.
+            Материалы площадок связаны с одной статьёй. Ручная корректировка
+            доступна по необходимости.
           </p>
         </div>
         <WriteOnly>
-          <Action secondary onClick={() => setCreate(!create)}>
+          <Action secondary disabled={busy} onClick={() => startCreate()}>
             Добавить черновик
           </Action>
         </WriteOnly>
-      </div>
+      </header>
       {create && (
-        <CreatePublication
-          caseId={caseId}
-          done={async (id) => {
-            setCreate(false);
-            await reload();
-            change(id);
-          }}
-        />
+        <Dialog
+          title="Новый производный черновик"
+          close={closeCreate}
+          busy={busy}
+        >
+          <CreatePublication
+            caseId={caseId}
+            initialPlatform={platform}
+            onDirty={reportDirty}
+            done={async (id) => {
+              reportDirty(false);
+              setCreate(false);
+              setSelected(id);
+              await reload();
+            }}
+          />
+        </Dialog>
       )}
       {selected ? (
         <>
-          <Action secondary onClick={() => change(undefined)}>
-            ← К площадкам
+          <Action secondary disabled={busy} onClick={() => change(undefined)}>
+            <BttyIcon name="arrow" />К площадкам
           </Action>
           <PublicationDetail
             key={selected}
@@ -103,158 +131,281 @@ export function Publications({
           />
         </>
       ) : (
-        keys.map((key) => (
-          <Panel key={key} title={platforms[key] || key}>
-            {rows
-              .filter((p) => p.platformKey === key)
-              .map((p, index) => (
-                <article className="b-case b-stack" key={p.id}>
-                  <div className="b-row">
-                    <h3>
-                      {p.revisionTitle ||
-                        formatLabels[p.formatKey] ||
-                        p.formatKey}{' '}
-                      · {formatLabels[p.formatKey] || p.formatKey}
-                      {index > 0 ? ' · вариант ' + (index + 1) : ''}
-                    </h3>
+        <>
+          <LoadState {...catalog} />
+          <div className="b-platform-grid">
+            {keys.map((key) => {
+              const materials = rows.filter((p) => p.platformKey === key);
+              return (
+                <section
+                  className="b-platform-group"
+                  key={key}
+                  aria-label={platforms[key] || key}
+                >
+                  <div className="b-a-sectionhead">
+                    <h3>{platforms[key] || key}</h3>
                     <span className="b-muted">
-                      Изменена: {dateText(p.updatedAt)}
+                      {materials.length} материалов
                     </span>
                   </div>
-                  <div className="b-actions">
-                    <span>Актуальность:</span>
-                    <Status value={freshnessState(p)} group="freshness" />
-                    <span>Согласование:</span>
-                    <Status value={p.editorialStatus} group="review" />
-                    <span>Отправка:</span>
-                    <Status value={p.deliveryStatus || ''} group="delivery" />
-                  </div>
-                  {p.scheduledAt && (
-                    <p className="b-muted">
-                      Расписание: {dateText(p.scheduledAt)}
-                      {p.deliveryMode === 'FAKE' ? ' · тестовый режим' : ''}
-                    </p>
+                  {materials.map((p, index) => {
+                    const media = p.revisionContent?.media || [];
+                    return (
+                      <article className="b-derived-card" key={p.id}>
+                        <div className="b-derived-heading">
+                          <h4>
+                            {p.revisionTitle ||
+                              formatLabels[p.formatKey] ||
+                              p.formatKey}
+                          </h4>
+                          <span className="b-badge">
+                            {formatLabels[p.formatKey] || p.formatKey}
+                            {index ? ' · вариант ' + (index + 1) : ''}
+                          </span>
+                        </div>
+                        <div
+                          className="b-derived-states"
+                          aria-label="Состояния материала"
+                        >
+                          <div>
+                            <small>Актуальность</small>
+                            <Status
+                              value={freshnessState(p)}
+                              group="freshness"
+                            />
+                          </div>
+                          <div>
+                            <small>Согласование</small>
+                            <Status value={p.editorialStatus} group="review" />
+                          </div>
+                          <div>
+                            <small>Отправка</small>
+                            {p.deliveryStatus ? (
+                              <Status
+                                value={p.deliveryStatus}
+                                group="delivery"
+                              />
+                            ) : (
+                              <span className="b-muted">Не назначена</span>
+                            )}
+                          </div>
+                        </div>
+                        {!!media.length && (
+                          <div className="b-derived-media">
+                            {media.slice(0, 3).map((m: any) => (
+                              <AssetPreview
+                                key={m.assetVersionId}
+                                id={m.assetVersionId}
+                                ids={media.map((x: any) => x.assetVersionId)}
+                              />
+                            ))}
+                            {media.length > 3 && (
+                              <span className="b-muted">
+                                Ещё {media.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <p className="b-muted">
+                          {p.scheduledAt
+                            ? 'Запланировано: ' + dateText(p.scheduledAt)
+                            : 'Изменено: ' + dateText(p.updatedAt)}
+                          {p.deliveryMode === 'FAKE' ? ' · тестовый режим' : ''}
+                        </p>
+                        <Action
+                          secondary
+                          disabled={busy}
+                          onClick={() => change(p.id)}
+                        >
+                          Открыть материал
+                        </Action>
+                      </article>
+                    );
+                  })}
+                  {!materials.length && (
+                    <div className="b-platform-empty">
+                      <p className="b-muted">
+                        Материал пока не подготовлен. Подключение канала не
+                        требуется.
+                      </p>
+                      <WriteOnly>
+                        <button
+                          className="b-a-textlink"
+                          disabled={busy}
+                          onClick={() => startCreate(key)}
+                        >
+                          Добавить черновик
+                        </button>
+                      </WriteOnly>
+                    </div>
                   )}
-                  <div className="b-media-grid">
-                    {(p.revisionContent?.media || [])
-                      .slice(0, 4)
-                      .map((m: any) => (
-                        <AssetThumbnail
-                          compact
-                          key={m.assetVersionId}
-                          id={m.assetVersionId}
-                        />
-                      ))}
-                  </div>
-                  <Action secondary onClick={() => change(p.id)}>
-                    Открыть материал и историю
-                  </Action>
-                </article>
-              ))}
-            {!rows.some((p) => p.platformKey === key) && (
-              <p className="b-muted">
-                Материалы для этой площадки пока не подготовлены.
-              </p>
-            )}
-          </Panel>
-        ))
+                </section>
+              );
+            })}
+          </div>
+          {!keys.length && !catalog.loading && (
+            <Empty>
+              Площадки недоступны. Обновите список перед созданием черновика.
+            </Empty>
+          )}
+        </>
       )}
-    </>
+    </section>
   );
 }
-function CreatePublication({
+export function CreatePublication({
   caseId,
+  initialPlatform = 'telegram',
   done,
+  onDirty = noop,
 }: {
   caseId: string;
+  initialPlatform?: string;
   done: (id: string) => Promise<void>;
+  onDirty?: (v: boolean) => void;
 }) {
-  const { request, run, busy } = useBtty(),
+  const { request, run, busy, role } = useBtty(),
     catalog = useBttyData('/platforms');
-  const [platform, setPlatform] = useState('telegram'),
+  const [platform, setPlatform] = useState(initialPlatform),
     [format, setFormat] = useState('post'),
     [title, setTitle] = useState(''),
-    [body, setBody] = useState('');
-  const key = useRef('');
+    [body, setBody] = useState(''),
+    [submitted, setSubmitted] = useState(false);
+  const key = useRef(''),
+    snapshot = useRef<any>(undefined),
+    createdId = useRef<string | undefined>(undefined);
+  const formats: string[] =
+    catalog.data?.find((p: any) => p.key === platform)?.formats || [];
+  const allowed = formats.includes(format),
+    writable = ['ADMIN', 'SUPERADMIN'].includes(role);
+  const dirty =
+    !!title ||
+    !!body ||
+    platform !== initialPlatform ||
+    format !== 'post' ||
+    submitted;
+  useUnsaved(dirty || busy);
   useEffect(() => {
     key.current = crypto.randomUUID();
   }, []);
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
+  useEffect(() => {
+    if (!submitted && formats.length && !formats.includes(format))
+      setFormat(formats[0]);
+  }, [platform, catalog.data, format, submitted]);
+  const locked = !writable || busy || submitted;
   return (
-    <Panel title="Новый производный черновик">
-      <form
-        className="b-stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
+    <form
+      className="b-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!writable || busy || !allowed || !!catalog.error || catalog.loading)
+          return;
+        void run(async () => {
+          if (createdId.current) {
+            await done(createdId.current);
+            return;
+          }
+          if (!snapshot.current) {
             const master = await request('/cases/' + caseId + '/master');
+            snapshot.current = {
+              variantKey: 'ui-' + key.current,
+              platformKey: platform,
+              formatKey: format,
+              sourceMasterRevisionId: master.revision.id,
+              content: { title, body, format: 'text' },
+            };
+          }
+          setSubmitted(true);
+          try {
             const p = await request(
               '/cases/' + caseId + '/publications',
               'POST',
-              {
-                variantKey: 'ui-' + key.current,
-                platformKey: platform,
-                formatKey: format,
-                sourceMasterRevisionId: master.revision.id,
-                content: { title, body, format: 'text' },
-              }
+              snapshot.current
             );
+            createdId.current = p.id;
             await done(p.id);
-          }, 'Производный черновик создан');
-        }}
-      >
-        <div className="b-grid two">
-          <Field label="Площадка черновика">
-            <select
-              value={platform}
-              onChange={(e) => setPlatform(e.target.value)}
-            >
-              {catalog.data?.map((p: any) => (
-                <option key={p.key} value={p.key}>
-                  {platforms[p.key] || p.key}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Формат публикации">
-            <select value={format} onChange={(e) => setFormat(e.target.value)}>
-              {(
-                catalog.data?.find((p: any) => p.key === platform)?.formats || [
-                  'post',
-                  'short_video',
-                  'article',
-                ]
-              ).map((f: string) => (
-                <option value={f} key={f}>
-                  {formatLabels[f] || f}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <Field label="Заголовок нового черновика">
-          <input
-            value={title}
-            maxLength={500}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          } catch (e) {
+            if (
+              e instanceof ApiError &&
+              [400, 422].includes(e.status) &&
+              !createdId.current
+            ) {
+              snapshot.current = undefined;
+              setSubmitted(false);
+            }
+            throw e;
+          }
+        }, 'Производный черновик создан');
+      }}
+    >
+      <LoadState {...catalog} />
+      <div className="b-grid two">
+        <Field label="Площадка черновика">
+          <select
+            value={platform}
+            disabled={locked || catalog.loading}
+            onChange={(e) => setPlatform(e.target.value)}
+          >
+            {(catalog.data || []).map((p: any) => (
+              <option key={p.key} value={p.key}>
+                {platforms[p.key] || p.key}
+              </option>
+            ))}
+          </select>
         </Field>
-        <Field label="Подготовленный текст">
-          <textarea
-            value={body}
-            maxLength={100000}
-            rows={6}
-            onChange={(e) => setBody(e.target.value)}
-          />
+        <Field label="Формат публикации">
+          <select
+            value={allowed ? format : ''}
+            disabled={locked || !formats.length}
+            onChange={(e) => setFormat(e.target.value)}
+          >
+            {formats.map((f) => (
+              <option key={f} value={f}>
+                {formatLabels[f] || f}
+              </option>
+            ))}
+          </select>
         </Field>
-        <p className="b-muted">
-          Это ручное создание, не генерация ИИ. Подключать аккаунт площадки не
-          требуется.
+      </div>
+      <Field label="Заголовок нового черновика">
+        <input
+          value={title}
+          maxLength={500}
+          disabled={locked}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </Field>
+      <Field label="Подготовленный текст">
+        <textarea
+          value={body}
+          maxLength={100000}
+          rows={6}
+          disabled={locked}
+          onChange={(e) => setBody(e.target.value)}
+        />
+      </Field>
+      <p className="b-muted">
+        Это ручное создание, не генерация ИИ. Сначала нужна сохранённая основная
+        статья; подключать канал не требуется.
+      </p>
+      {submitted && (
+        <p className="b-alert" role="status">
+          Если ответ не получен, повтор использует те же данные и идентификатор.
+          Не создавайте второй черновик вместо повторения.
         </p>
-        <Action type="submit" loading={busy}>
-          Создать черновик
-        </Action>
-      </form>
-    </Panel>
+      )}
+      <Action
+        type="submit"
+        loading={busy}
+        disabled={!writable || catalog.loading || !!catalog.error || !allowed}
+      >
+        {submitted ? 'Повторить создание' : 'Создать черновик'}
+      </Action>
+    </form>
   );
 }
 export function PublicationDetail({
@@ -286,7 +437,7 @@ export function PublicationDetail({
     </>
   );
 }
-function PublicationForm({
+export function PublicationForm({
   publication: p,
   caseId,
   reload,
@@ -304,6 +455,7 @@ function PublicationForm({
     [edit, setEdit] = useState(false),
     [history, setHistory] = useState(false),
     [freshness, setFreshness] = useState(false),
+    [conflicted, setConflicted] = useState(false),
     [conflict, setConflict] = useState<any>();
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(base.revision.fullContent);
@@ -318,7 +470,7 @@ function PublicationForm({
     if (!dirty) {
       setBase(p);
       setDraft(p.revision.fullContent);
-    }
+    } else if (p.version !== base.version) setConflicted(true);
   }, [p]);
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
@@ -332,18 +484,31 @@ function PublicationForm({
           <p className="b-muted">Редакция {base.version}</p>
         </div>
         <div className="b-actions">
+          <span>Актуальность:</span>
           <Status value={freshnessState(p)} group="freshness" />
+          <span>Согласование:</span>
           <Status value={p.editorialStatus} group="review" />
+          <span>Отправка:</span>
+          {p.deliveryStatus ? (
+            <Status value={p.deliveryStatus} group="delivery" />
+          ) : (
+            <a
+              className="b-link"
+              href={'/btty/cases/' + caseId + '?tab=review'}
+            >
+              Смотреть результаты
+            </a>
+          )}
         </div>
         <div className="b-actions" style={{ margin: '20px 0' }}>
           <WriteOnly>
-            <Action secondary onClick={() => setEdit(!edit)}>
+            <Action secondary disabled={busy} onClick={() => setEdit(!edit)}>
               {edit ? 'Предпросмотр материала' : 'Ручная корректировка'}
             </Action>
             {!p.fresh && (
               <Action
                 secondary
-                disabled={dirty}
+                disabled={dirty || busy || conflicted}
                 onClick={() => setFreshness(!freshness)}
               >
                 Проверить актуальность вручную
@@ -366,6 +531,13 @@ function PublicationForm({
             Скопировать текст
           </Action>
         </div>
+        {conflicted && (
+          <div className="b-alert b-danger" role="alert">
+            Другая редакция уже сохранена или материал заблокирован отправкой.
+            Ваши правки остались на экране. Загрузите серверную редакцию для
+            сравнения; автоматической перезаписи не будет.
+          </div>
+        )}
         {freshness && (
           <ManualFreshness
             publication={p}
@@ -399,6 +571,7 @@ function PublicationForm({
             <Field label="Разметка публикации">
               <select
                 value={draft.format}
+                disabled={!writable || busy}
                 onChange={(e) => setDraft({ ...draft, format: e.target.value })}
               >
                 <option value="text">Обычный текст</option>
@@ -417,6 +590,7 @@ function PublicationForm({
             <Field label="Хештеги через пробел">
               <input
                 value={draft.hashtags.join(' ')}
+                disabled={!writable || busy}
                 onChange={(e) =>
                   setDraft({
                     ...draft,
@@ -428,6 +602,7 @@ function PublicationForm({
             <Field label="Ссылки · по одной в строке">
               <textarea
                 value={draft.links.join('\n')}
+                disabled={!writable || busy}
                 onChange={(e) =>
                   setDraft({
                     ...draft,
@@ -441,7 +616,7 @@ function PublicationForm({
             </Field>
             <MediaSelection
               value={draft.media}
-              readonly={!writable}
+              readonly={!writable || busy}
               onChange={(media) => setDraft((d: any) => ({ ...d, media }))}
             />
             <p className="b-muted">
@@ -453,19 +628,28 @@ function PublicationForm({
               {dirty ? 'Есть несохранённые изменения' : 'Изменения сохранены'}
             </p>
             <Action
-              disabled={!writable || !dirty || draft.body.length > 100000}
+              disabled={
+                !writable || !dirty || conflicted || draft.body.length > 100000
+              }
               loading={busy}
               onClick={() =>
                 void run(async () => {
-                  const next = await request(
-                    '/cases/' + caseId + '/publications/' + p.id,
-                    'PATCH',
-                    { expectedVersion: base.version, content: draft }
-                  );
-                  setBase(next);
-                  setDraft(next.revision.fullContent);
-                  setEdit(false);
-                  await reload();
+                  if (!writable || busy || conflicted || !dirty) return;
+                  try {
+                    const next = await request(
+                      '/cases/' + caseId + '/publications/' + p.id,
+                      'PATCH',
+                      { expectedVersion: base.version, content: draft }
+                    );
+                    setBase(next);
+                    setDraft(next.revision.fullContent);
+                    setEdit(false);
+                    await reload();
+                  } catch (e) {
+                    if (e instanceof ApiError && e.status === 409)
+                      setConflicted(true);
+                    throw e;
+                  }
                 }, 'Публикация сохранена как ручная редакция')
               }
             >
@@ -473,6 +657,7 @@ function PublicationForm({
             </Action>
             <Action
               secondary
+              disabled={busy}
               onClick={() =>
                 void run(
                   async () =>
@@ -488,7 +673,29 @@ function PublicationForm({
               Сравнить с сервером
             </Action>
             {conflict && (
-              <RevisionDiff before={conflict.revision} after={draft} />
+              <section className="b-stack">
+                <h3>Серверная редакция {conflict.version} и ваши изменения</h3>
+                <RevisionDiff before={conflict.revision} after={draft} />
+                <Action
+                  secondary
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      dirty &&
+                      !window.confirm(
+                        'Заменить несохранённые правки серверной редакцией?'
+                      )
+                    )
+                      return;
+                    setBase(conflict);
+                    setDraft(conflict.revision.fullContent);
+                    setConflict(undefined);
+                    setConflicted(false);
+                  }}
+                >
+                  Взять серверную редакцию
+                </Action>
+              </section>
             )}
           </div>
         ) : (
@@ -522,14 +729,23 @@ function PublicationForm({
           current={{ ...draft, number: base.version }}
           assetUrl={assets?.url}
           onRestore={async (number) => {
-            const next = await request(
-              '/cases/' + caseId + '/publications/' + p.id + '/restore',
-              'POST',
-              { expectedVersion: base.version, revisionNumber: number }
-            );
-            setBase(next);
-            setDraft(next.revision.fullContent);
-            await reload();
+            if (!writable || busy) return;
+            try {
+              const next = await request(
+                '/cases/' + caseId + '/publications/' + p.id + '/restore',
+                'POST',
+                { expectedVersion: base.version, revisionNumber: number }
+              );
+              setBase(next);
+              setDraft(next.revision.fullContent);
+              setConflicted(false);
+              setConflict(undefined);
+              await reload();
+            } catch (e) {
+              if (e instanceof ApiError && e.status === 409)
+                setConflicted(true);
+              throw e;
+            }
           }}
         />
       )}
@@ -599,6 +815,7 @@ function Provenance({
           </details>
         </>
       )}
+      <LoadState {...jobs} />
       {jobs.data?.map((j: any) => (
         <div className="b-history-row" key={j.id}>
           <span>{dateText(j.createdAt)}</span> ·{' '}
@@ -621,7 +838,7 @@ function Provenance({
     </Panel>
   );
 }
-function ManualFreshness({
+export function ManualFreshness({
   publication: p,
   caseId,
   done,
@@ -638,9 +855,22 @@ function ManualFreshness({
         ? '/cases/' + caseId + '/revisions/' + p.revision.sourceMasterRevisionId
         : null
     ),
-    { request, run, busy } = useBtty();
+    { request, run, busy, role } = useBtty();
   const [checked, setChecked] = useState(false),
     [note, setNote] = useState('');
+  const blocked =
+    busy ||
+    !['ADMIN', 'SUPERADMIN'].includes(role) ||
+    current.loading ||
+    !!current.error ||
+    previous.loading ||
+    !!previous.error ||
+    !current.data ||
+    current.data.id !== p.currentMasterRevisionId;
+  useEffect(
+    () => setChecked(false),
+    [p.version, p.currentMasterRevisionId, current.data?.id]
+  );
   return (
     <Panel title="Ручная проверка актуальности">
       <p>
@@ -663,6 +893,7 @@ function ManualFreshness({
         <input
           type="checkbox"
           checked={checked}
+          disabled={blocked}
           onChange={(e) => setChecked(e.target.checked)}
         />
         Я проверил материал по этой редакции статьи; текст менять не требуется.
@@ -670,22 +901,17 @@ function ManualFreshness({
       <Field label="Комментарий к проверке">
         <textarea
           value={note}
+          disabled={blocked}
           maxLength={9000}
           onChange={(e) => setNote(e.target.value)}
         />
       </Field>
       <Action
-        disabled={
-          !checked ||
-          !note.trim() ||
-          !current.data ||
-          !!current.error ||
-          previous.loading ||
-          !!previous.error
-        }
+        disabled={blocked || !checked || !note.trim()}
         loading={busy}
         onClick={() =>
           void run(async () => {
+            if (blocked || !checked || !note.trim()) return;
             const job = await request(
               '/cases/' + caseId + '/publications/' + p.id + '/sync-jobs',
               'POST',

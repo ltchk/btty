@@ -11,6 +11,9 @@ import React, {
 } from 'react';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ApiError, errorText, useBtty, useBttyData } from './api';
+import { MediaViewer } from './media-viewer';
+import { useUnsaved } from './unsaved';
+import './publication-media.css';
 import {
   Action,
   dateText,
@@ -22,6 +25,7 @@ import {
 } from './ui';
 type MediaRef = { assetVersionId: string; cover: boolean };
 const Assets = createContext<any>(null);
+const noop = (_v: boolean) => {};
 export function CaseAssetsProvider({
   caseId,
   children,
@@ -30,7 +34,8 @@ export function CaseAssetsProvider({
   children: React.ReactNode;
 }) {
   const state = useBttyData('/cases/' + caseId + '/assets'),
-    { backendUrl } = useVariables();
+    { backendUrl } = useVariables(),
+    [viewer, setViewer] = useState<{ ids: string[]; index: number }>();
   const byVersion = useMemo(
     () =>
       new Map<string, any>(
@@ -53,15 +58,55 @@ export function CaseAssetsProvider({
       '/btty/v1/cases/' +
       caseId +
       '/asset-versions/' +
-      id +
+      encodeURIComponent(id) +
       '/download',
     [backendUrl, caseId]
   );
+  const preview = useCallback((id: string, ids?: string[]) => {
+    const list = Array.from(new Set(ids?.length ? ids : [id]));
+    if (!list.includes(id)) list.unshift(id);
+    setViewer({ ids: list, index: list.indexOf(id) });
+  }, []);
+  const viewing = viewer && byVersion.get(viewer.ids[viewer.index]);
   return (
     <Assets.Provider
-      value={{ ...state, caseId, assets: state.data || [], byVersion, url }}
+      value={{
+        ...state,
+        caseId,
+        assets: state.data || [],
+        byVersion,
+        url,
+        preview,
+      }}
     >
       {children}
+      {viewer && (
+        <MediaViewer
+          item={{
+            id: viewer.ids[viewer.index],
+            label: viewing?.label || 'Исторический файл',
+            mime: viewing?.mime,
+            number: viewing?.number,
+          }}
+          index={viewer.index}
+          total={viewer.ids.length}
+          url={url(viewer.ids[viewer.index])}
+          move={(delta) =>
+            setViewer((v) =>
+              v
+                ? {
+                    ...v,
+                    index: Math.max(
+                      0,
+                      Math.min(v.ids.length - 1, v.index + delta)
+                    ),
+                  }
+                : v
+            )
+          }
+          close={() => setViewer(undefined)}
+        />
+      )}
     </Assets.Provider>
   );
 }
@@ -69,9 +114,11 @@ export const useCaseAssets = () => useContext(Assets);
 export function AssetThumbnail({
   id,
   compact = false,
+  controls = !compact,
 }: {
   id: string;
   compact?: boolean;
+  controls?: boolean;
 }) {
   const ctx = useCaseAssets(),
     v = ctx?.byVersion.get(id);
@@ -90,7 +137,7 @@ export function AssetThumbnail({
       {v?.mime.startsWith('video/') ? (
         <video
           src={ctx.url(id)}
-          controls
+          controls={controls}
           preload="none"
           aria-label={v.label}
           style={compact ? { maxHeight: 90 } : undefined}
@@ -104,6 +151,23 @@ export function AssetThumbnail({
         />
       )}
     </div>
+  );
+}
+export function AssetPreview({ id, ids }: { id: string; ids?: string[] }) {
+  const ctx = useCaseAssets(),
+    v = ctx?.byVersion.get(id);
+  if (!ctx) return null;
+  // Unknown historical references expose a protected download, never nested links/buttons.
+  if (!v) return <AssetThumbnail id={id} compact />;
+  return (
+    <button
+      type="button"
+      className="b-media-preview"
+      onClick={() => ctx.preview(id, ids)}
+      aria-label={'Просмотреть · ' + v.label}
+    >
+      <AssetThumbnail id={id} controls={false} />
+    </button>
   );
 }
 export function MediaSelection({
@@ -149,7 +213,10 @@ export function MediaSelection({
                   Версия {v?.number || 'сохранена'}
                 </span>
               </div>
-              <AssetThumbnail id={ref.assetVersionId} compact />
+              <AssetPreview
+                id={ref.assetVersionId}
+                ids={value.map((x) => x.assetVersionId)}
+              />
               {!readonly && (
                 <div className="b-actions" style={{ marginTop: 10 }}>
                   <Action
@@ -259,14 +326,42 @@ export function MediaSelection({
     </section>
   );
 }
-export function CaseMedia() {
+export function CaseMedia({
+  onDirty = noop,
+}: {
+  onDirty?: (v: boolean) => void;
+}) {
   const ctx = useCaseAssets(),
     usage = useBttyData('/cases/' + ctx.caseId + '/asset-usage'),
+    { busy } = useBtty(),
     [picker, setPicker] = useState(false),
-    [versionOf, setVersionOf] = useState<any>();
+    [versionOf, setVersionOf] = useState<any>(),
+    [pending, setPending] = useState(false),
+    [showArchived, setShowArchived] = useState(false);
+  const pendingChanged = useCallback(
+    (v: boolean) => {
+      setPending(v);
+      onDirty(v);
+    },
+    [onDirty]
+  );
+  const closePicker = () => {
+    if (
+      busy ||
+      (pending &&
+        !window.confirm(
+          'Файл уже загружен, но привязка не подтверждена. Закрыть выбор? Файл останется в медиатеке Postiz.'
+        ))
+    )
+      return;
+    setPicker(false);
+    setVersionOf(undefined);
+  };
+  const visible = ctx.assets.filter((a: any) => showArchived || !a.archived);
+  const gallery = visible.map((a: any) => a.versions[0]?.id).filter(Boolean);
   return (
     <>
-      <Panel title="Общие фотографии и видео">
+      <Panel title="Общие фотографии и видео" className="b-file-gallery">
         <p className="b-muted">
           Файлы из медиатеки Postiz фиксируются как защищённые версии.
           Используемые файлы и медиа истории нельзя удалить.
@@ -274,9 +369,11 @@ export function CaseMedia() {
         <WriteOnly>
           <div className="b-actions" style={{ margin: '16px 0' }}>
             <Action
+              disabled={busy || picker || ctx.loading || !!ctx.error}
               onClick={() => {
+                if (busy || picker || ctx.loading || ctx.error) return;
                 setVersionOf(undefined);
-                setPicker(!picker);
+                setPicker(true);
               }}
             >
               Добавить медиа из Postiz
@@ -286,11 +383,36 @@ export function CaseMedia() {
             </a>
           </div>
         </WriteOnly>
+        <div className="b-actions">
+          <Action
+            secondary
+            disabled={busy || ctx.loading}
+            onClick={() => {
+              void ctx.reload();
+              void usage.reload();
+            }}
+          >
+            Обновить медиа
+          </Action>
+          {ctx.assets.some((a: any) => a.archived) && (
+            <label className="b-checkbox">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+              />
+              Показать скрытые из выбора
+            </label>
+          )}
+        </div>
         <LoadState {...ctx} />
+        <LoadState {...usage} />
         {picker && (
           <NativeMediaPicker
             versionOf={versionOf}
-            close={() => {
+            onPending={pendingChanged}
+            close={closePicker}
+            complete={() => {
               setPicker(false);
               setVersionOf(undefined);
             }}
@@ -303,15 +425,20 @@ export function CaseMedia() {
           </p>
         )}
         <div className="b-media-grid">
-          {ctx.assets.map((a: any) => {
+          {visible.map((a: any) => {
             const v = a.versions[0],
               uses = (usage.data || []).filter(
                 (x: any) => x.assetVersionId === v.id
               );
             return (
               <article className="b-media-card b-stack" key={a.id}>
-                <AssetThumbnail id={v.id} />
+                <AssetPreview id={v.id} ids={gallery} />
                 <strong>{v.media?.originalName || 'Файл'}</strong>
+                {a.archived && (
+                  <span className="b-badge">
+                    Скрыт из нового выбора · история сохранена
+                  </span>
+                )}
                 <p className="b-muted">
                   Версия {v.number} · {(v.byteSize / 1024 / 1024).toFixed(2)}{' '}
                   MiB · {v.mime}
@@ -333,6 +460,9 @@ export function CaseMedia() {
                 <WriteOnly>
                   <Action
                     secondary
+                    disabled={
+                      busy || picker || a.archived || ctx.loading || !!ctx.error
+                    }
                     onClick={() => {
                       setVersionOf(a);
                       setPicker(true);
@@ -346,6 +476,17 @@ export function CaseMedia() {
                   {a.versions.map((version: any) => (
                     <section className="b-history-row" key={version.id}>
                       <strong>Версия {version.number}</strong>
+                      <Action
+                        secondary
+                        onClick={() =>
+                          ctx.preview(
+                            version.id,
+                            a.versions.map((x: any) => x.id)
+                          )
+                        }
+                      >
+                        Просмотреть версию {version.number}
+                      </Action>
                       <p className="b-muted">{dateText(version.createdAt)}</p>
                       <a className="b-link" href={ctx.url(version.id)} download>
                         Скачать эту версию
@@ -372,7 +513,7 @@ export function CaseMedia() {
             );
           })}
         </div>
-        {!ctx.assets.length && (
+        {!visible.length && !ctx.loading && !ctx.error && (
           <Empty>
             У объекта пока нет общих медиа. Можно загрузить файл или выбрать
             существующий из Postiz.
@@ -388,9 +529,13 @@ export function CaseMedia() {
 function NativeMediaPicker({
   versionOf,
   close,
+  onPending,
+  complete,
 }: {
   versionOf?: any;
   close: () => void;
+  onPending: (v: boolean) => void;
+  complete: () => void;
 }) {
   const ctx = useCaseAssets(),
     { request, run, busy } = useBtty(),
@@ -402,6 +547,11 @@ function NativeMediaPicker({
     [pending, setPending] = useState<any>(),
     [loading, setLoading] = useState(false),
     input = useRef<HTMLInputElement>(null);
+  useUnsaved(!!pending || busy);
+  useEffect(() => {
+    onPending(!!pending);
+    return () => onPending(false);
+  }, [pending, onPending]);
   const native = useCallback(
     async (path: string, options: RequestInit = {}) => {
       const controller = new AbortController(),
@@ -456,10 +606,10 @@ function NativeMediaPicker({
       sourceVersion: m.id,
     });
     await ctx.reload();
-    close();
+    complete();
   };
   const upload = (file?: File) => {
-    if (!file) return;
+    if (!file || busy || ctx.loading || ctx.error) return;
     if (
       file.type &&
       ![
@@ -518,7 +668,7 @@ function NativeMediaPicker({
       <div className="b-actions">
         <Action
           secondary
-          disabled={busy}
+          disabled={busy || !!pending || ctx.loading || !!ctx.error}
           onClick={() => input.current?.click()}
         >
           Загрузить фотографию или видео

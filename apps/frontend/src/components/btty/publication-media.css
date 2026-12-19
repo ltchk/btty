@@ -1,0 +1,200 @@
+.btty .b-publications {
+  display: grid;
+  gap: 20px;
+}
+.btty .b-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.btty .b-platform-group {
+  background: var(--b-surface);
+  border-radius: 10px;
+  padding: 16px;
+  min-width: 0;
+}
+.btty .b-platform-group > .b-a-sectionhead {
+  margin-bottom: 12px;
+}
+.btty .b-derived-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px 0;
+  border-top: 1px solid var(--b-border);
+  min-width: 0;
+}
+.btty .b-derived-card h4 {
+  font-size: 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.btty .b-derived-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.btty .b-derived-states {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.btty .b-derived-states > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.btty .b-derived-states small {
+  color: var(--b-muted);
+}
+.btty .b-platform-empty {
+  padding-block: 12px;
+  display: grid;
+  gap: 12px;
+}
+.btty .b-derived-media {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btty .b-media-preview {
+  appearance: none;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--b-soft);
+  color: var(--b-muted);
+  cursor: pointer;
+  max-width: 100%;
+}
+.btty .b-media-preview img,
+.btty .b-media-preview video {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  display: block;
+}
+.btty .b-derived-media .b-media-preview {
+  width: 72px;
+  height: 64px;
+}
+.btty .b-derived-media .b-media-preview img,
+.btty .b-derived-media .b-media-preview video {
+  height: 64px;
+}
+.btty .b-media-viewer {
+  display: grid;
+  gap: 16px;
+}
+.btty .b-media-stage {
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+  background: var(--b-bg);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.btty .b-media-stage img,
+.btty .b-media-stage video {
+  display: block;
+  max-width: 100%;
+  max-height: 58dvh;
+  object-fit: contain;
+}
+.btty .b-library-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: 24px;
+}
+.btty .b-library-cases {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.btty .b-library-case {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--b-surface);
+  color: var(--b-ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.btty .b-library-case[aria-pressed='true'] {
+  border-color: var(--b-accent);
+}
+.btty .b-library-case:hover:not(:disabled) {
+  background: var(--b-soft);
+}
+.btty .b-library-case:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btty .b-library-content {
+  min-width: 0;
+}
+.btty .b-file-gallery .b-media-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.btty .b-file-gallery .b-media-card > strong {
+  overflow-wrap: anywhere;
+}
+.btty .b-file-gallery .b-media-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+}
+@media (max-width: 1024px) {
+  .btty .b-platform-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .btty .b-library-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .btty .b-library-cases {
+    max-height: 340px;
+    overflow: auto;
+  }
+}
+@media (max-width: 650px) {
+  .btty .b-derived-states {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .btty .b-derived-states > div {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .btty .b-library-content > .b-a-sectionhead,
+  .btty .b-media-viewer > .b-row {
+    flex-wrap: wrap;
+  }
+  .btty .b-media-stage {
+    min-height: 120px;
+  }
+}
+
+.btty .b-derived-states .b-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.btty .b-library-case {
+  font: inherit;
+}
+.btty .b-media-viewer > .b-row > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

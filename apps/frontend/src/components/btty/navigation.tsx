@@ -14,7 +14,7 @@ export const bttyNavigation: {
   { href: '/btty/cases', label: 'Контент', icon: 'cases' },
   { href: '/btty/review', label: 'Согласование', icon: 'review' },
   { href: '/btty/calendar', label: 'Календарь', icon: 'calendar' },
-  { href: '/media', label: 'Медиатека', icon: 'media' },
+  { href: '/btty/media', label: 'Медиатека', icon: 'media' },
   { href: '/btty/channels', label: 'Каналы', icon: 'channels' },
   { href: '/settings', label: 'Настройки', icon: 'settings' },
 ];

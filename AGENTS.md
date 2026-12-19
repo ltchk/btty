@@ -246,3 +246,17 @@ J1.2 принят владельцем. Разрешён только редак
 Результат — docs/btty/STAGE_J1_4.md.39 уникальных targeted frontend tests и production Turbopack compile/TypeScript/prerender/export PASS; они переиспользованы при завершении без повторной сборки.18/18 HTTP API checks и2/2 public native now/schedule canaries PASS; реальные отправки заблокированы.90 runtime source hashes,750 строк17 таблиц и17 файлов двух media volumes идентичны baseline. Все7 сервисов healthy на14007, image editorial-j1-4. Feature b19e866, local build config112a934. Backend/schema/Temporal/dependencies A–E неизменны; next.config.js имеет явный local build-only maps-off флаг с сохранением production defaults. Working DB writes/migration/новых интеграций/очисток не было, прежние verified backups сохранены.
 
 Владелец отдельно разрешил разовое завершение при текущем диске, emergency25GiB, без новых сборок/очистки, Docker4/6. Временный приватный wrapper менял entry reserve только в памяти; stock run-monitored.py и постоянные40/25/60 не изменены. Фактический старт/минимум41,01GiB, конец41,64GiB, peak памяти BTTY контейнеров2,82GiB, pressure1. Разовое исключение закрыто; будущие операции используют обычную политику. После отчёта остановиться до подтверждения J1.5; F/G/merge/реальные интеграции не начинать. Успешные proofs не повторять без относящегося изменения.
+
+
+## Разрешение J1.5
+
+J1.4 принят. Владелец разрешил J1.5: согласование, планирование/календарь, журнал отправки и предусмотренные планом каналы/настройки поверх существующих API. Сохранить A–E, scope CSS/дизайн PostMyPost, экономные проверки и постоянные40/25/60/Docker4/6. Разовое исключение J1.4 не переносить. Backend/schema/Temporal/реальные интеграции не менять; без working DB writes миграция/новый backup не нужны. После подэтапа tests/docs/commit/push/отчёт и остановка до J1.6.
+
+Разовое разрешение после сборки J1.5 получено явно: запуск и финальные API/security/data checks при текущем диске, emergency25GiB, без новых сборок/очистки, Docker4/6. Постоянные пороги не менять. Для этой фазы допускается приватный monitor wrapper с entry reserve25 +0,75 ожидаемого роста +5GiB запаса; stock script не изменять. Исключение закрывается после завершения J1.5.
+
+
+## Handoff J1.5 — завершён локально
+
+J1.4 принят. Отчёт — docs/btty/STAGE_J1_5.md.34 targeted frontend tests и одна production frontend compile/TypeScript/prerender/export PASS.27 HTTP API checks +2 public native now/schedule403 canaries PASS,94 runtime hashes,750 строк17 таблиц и17 файлов двух media volumes идентичны baseline. Все7 сервисов healthy14007, image editorial-j1-5. Feature89ebc8e/runtime1987015. Backend/schema/Temporal/dependencies/защита A–E не менялись; working DB writes/migration/новых интеграций/очистки не было. Exact preview/consent и отдельные fake/manual commands сохраняют прежний серверный контроль; receipt/target CAS не перебазируются автоматически, UNKNOWN не получает blind retry. Native calendar/theme/settings/routes сохранены.
+
+Разовое исключение J1.5 получено явно и теперь закрыто. Только startup/final checks использовали приватный in-memory monitor wrapper; stock script и40/25/60/Docker4/6 не менялись. Start38,59/min38,57/end38,58GiB, peak памяти семи контейнеров2,35GiB, pressure1. Будущие операции используют обычную политику. После отчёта остановиться до подтверждения J1.6; F/G/merge/внешние интеграции не начинать. Успешные proofs не повторять без относящегося изменения. Полная browser/visual/cross-browser матрица остаётся J1.6, не заявлять её выполненной.

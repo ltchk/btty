@@ -221,3 +221,9 @@ A показывает источники объекта, структуру р�
 Статус: реализован и локально проверен в разрешённом J1.4, 19.12.2026; результаты — STAGE_J1_4.md. Существующие модели/API остаются источником полномочий; новых сущностей и dispatch путей нет. Один CaseAssetsProvider с key=caseId обслуживает media picker/history/viewer; смена org управляется прежним BttyProvider. /btty/media выбирает объект из серверных страниц, не выгружает все assets рабочего пространства.
 
 Создание производного черновика сохраняет стабильные variantKey/content/sourceMasterRevisionId для неоднозначного повтора; ручная правка использует CAS и не теряет draft на409. Human no-change acknowledgement относится к показанным publication/master snapshots и сбрасывается при их смене. Это не approval и не отправка. Медиа используют immutable version refs; ошибки привязки не запускают второй upload. Native Postiz остаётся доступен, исходные editor/Temporal/provider guards не изменяются.
+
+## ADR-038 — J1.5: неизменяемое клиентское распоряжение и отдельный серверный контроль
+
+Статус: реализован и локально проверен в J1.5; отчёт STAGE_J1_5.md. Существующие A–E API сохранены, новых моделей/полномочий нет.
+
+useReceiptAction сохраняет payload/key до определённого результата и отличает выполненную запись от неудавшегося refresh. Conflict требует явного нового просмотра; preview token не подменяется автоматическим повторным согласием. Target snapshot сохраняет исходные CAS версии в диалоге. Клиентские guards/expiry/readonly — удобство интерфейса; server permissions, exact-view validation, approval/freshness/recipient/media/final gate остаются единственным источником разрешения. HTTP ambiguity разрешается повтором того же receipt, UNKNOWN внешнего эффекта — только сверкой без blind retry. Calendar использует существующую пагинацию, явно обозначая неполноту страницы. Native routes/theme/календарь сохраняются. Подробности — STAGE_J1_5.md.

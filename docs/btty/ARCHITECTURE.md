@@ -100,3 +100,8 @@ Approval/event/завершённые attempts неизменяемы; command i
 ## J1.5: согласование и распоряжения в интерфейсе
 
 useReceiptAction хранит неизменяемый payload/key через неоднозначный HTTP ответ; успешная запись и обновление экрана различаются. После conflict нет автоматического rebasing — новый signed exact preview и повторное решение человека. Target dialog сохраняет исходные CAS версии. Серверные A–E permissions, snapshot/media hashes, freshness/final gate и UNKNOWN safeguards не меняются. Calendar использует существующие UTC bounds/server pagination и IANA отображение, не создаёт native Posts. Theme/родной календарь/настройки Postiz переиспользуются, новые модели/внешние подключения не добавляются. Детали — STAGE_J1_5.md.
+
+
+## Приёмка интерфейса J1.6 —19.12.2026
+
+A/C используют прежнее редакционное ядро A–E: одна Master Article, независимые immutable derivative revisions, freshness отдельно от review и dispatch, manual no-change attestation без ИИ, exact snapshot approval и отдельные fake/manual команды. J1.6 не меняет модели/API/backend/Temporal/transport; проверен неизменный editorial-j1-5. Фактические browser/API/data proofs и открытые ограничения приёмки — STAGE_J1_6.md/ADR-039. Реальные провайдеры остаются закрыты, автоматического перехода к F/G нет.

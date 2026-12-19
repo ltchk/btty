@@ -227,3 +227,10 @@ A показывает источники объекта, структуру р�
 Статус: реализован и локально проверен в J1.5; отчёт STAGE_J1_5.md. Существующие A–E API сохранены, новых моделей/полномочий нет.
 
 useReceiptAction сохраняет payload/key до определённого результата и отличает выполненную запись от неудавшегося refresh. Conflict требует явного нового просмотра; preview token не подменяется автоматическим повторным согласием. Target snapshot сохраняет исходные CAS версии в диалоге. Клиентские guards/expiry/readonly — удобство интерфейса; server permissions, exact-view validation, approval/freshness/recipient/media/final gate остаются единственным источником разрешения. HTTP ambiguity разрешается повтором того же receipt, UNKNOWN внешнего эффекта — только сверкой без blind retry. Calendar использует существующую пагинацию, явно обозначая неполноту страницы. Native routes/theme/календарь сохраняются. Подробности — STAGE_J1_5.md.
+
+
+## ADR-039 — J1.6: проверка принятого runtime и явные границы приёмки
+
+Статус: локальный цикл завершён19.12.2026 с ограничениями STAGE_J1_6.md, ожидается решение владельца. Новых моделей/API/архитектурных компонентов не вводится. Для неизменного editorial-j1-5 повторно используются успешные tests/build;94 runtime hashes и targeted live proofs подтверждают проверяемый артефакт. Разовое разрешение допускает fresh backup/restore и demo writes ниже40GiB, но запрещает новые сборки/очистку; после сдачи исключение закрывается.
+
+Только отдельный синтетический demo, accepted rows/media сохраняются. No-change — явная человеческая проверка конкретной master revision, без ИИ; approval не создаёт dispatch. Fake/manual результаты не разрешают real transport. Не заявлять непроведённые upload/zoom/physical keyboard/cross-browser проверки успешными. Компактные controls по прямому visual выбору владельца не доказывают touch44. CopilotKit provider остаётся для native hooks, облачный fallback не включается ради устранения504.

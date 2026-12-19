@@ -102,3 +102,8 @@ J0: изменений оригинальных компонентов Postiz н
 ## J1.5 — согласование, расписание и журнал
 
 Изменены только собственные review/delivery/calendar/navigation, добавлены receipt-action/settings/review-delivery.css и route /btty/settings. Оригинальные UI-компоненты/API/backend/schema/Temporal/dependencies не меняются. Переиспользуются native theme control, calendar и ссылки /launches, /settings. При upstream merge проверить read DTO revision.number/publication.version, signed preview/receipt/CAS контракты, result codes, native dynamic calendar/theme context и scoped CSS. Dockerfile переиспользует принятую базу J1.4/уже установленные зависимости; локальный maps-off build режим не расширяется на production defaults.
+
+
+## J1.6 — итоговый приёмочный цикл
+
+Изменений оригинальных компонентов Postiz или собственного кода приложения нет; обновлена только документация. editorial-j1-5/94 runtime hashes совпадают с исходниками. Native calendar/editor/media/settings прочитаны в браузере без изменения прежних данных. Известная upstream CopilotKit info504 воспроизведена, provider не удалён: installed native hooks зависят от контекста, supported disable не найден; cloud/OpenAI fallback запрещён. При будущей отдельной правке проверить этот контракт, не маскировать ошибку. Принятый compact PostMyPost CSS36/36,75px не выполняет touch44; native fallback select для других браузеров требует отдельной приёмки. Полный результат/ограничения — STAGE_J1_6.md.

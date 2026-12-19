@@ -17,9 +17,14 @@
 - [x] Визуал принят, разрешено продолжить функционал J1.4.
 - [x] J1.4: производные/медиа завершены локально;39 frontend tests, build/TypeScript,18 API +2 public canaries,90 runtime hashes,750 строк/17 файлов сохранены,7 healthy. STAGE_J1_4.md; после отчёта остановка до приёмки.
 - [x] J1.5: завершён локально;34 frontend tests/одна сборка,27 API +2 public canaries,94 runtime hashes,750 строк/17 файлов сохранены,7 healthy. STAGE_J1_5.md; после отчёта остановка до подтверждения J1.6.
-- [ ] J1.6: отдельно проверить холодную frontend сборку/Next/Sentry memory budget: Webpack OOM, штатный Turbopack с локальным maps-off флагом собран; не менять зависимости/6GiB VM автоматически.
-- [ ] J1.6: отдельно разобрать недоступность upstream CopilotKit runtime info (504/network в browser J1.2), не подключая ИИ автоматически.
-- [ ] После реализации: целевая проверка доступности, touch44, zoom200%, mobile keyboard, rich roundtrip и безопасности затронутых путей.
+- [ ] До production, отдельная ресурсная фаза: чистый dependency install/cold build и Next/Sentry memory budget (≥60GiB + peak preflight). J1.6 по прямому разрешению выполнен без новых сборок; принятый Turbopack/maps-off build J1.5 переиспользован. VM6GiB/зависимости автоматически не менять.
+- [x] J1.6: исследовать CopilotKit info504 без подключения ИИ: воспроизведено; supported disable flag не найден, native hooks зависят от provider.
+- [ ] Отдельно решить upstream CopilotKit504/Agent default not found, сохранив native hooks и запрет облачного fallback/OpenAI без разрешения.
+- [x] J1.6: свежий backup/restore, отдельный demo UI/editor/conflict/restore/freshness/review/fake delivery/manual;16 A/C/theme/width комбинаций, API/security/data/media/runtime proofs. STAGE_J1_6.md; ожидается решение владельца.
+- [ ] Ручная приёмка: обычный file upload, фактический zoom200%, iOS/Android keyboard/safe area, reduced motion и Safari/Firefox. Browser upload automation требует отдельного решения по разрешению расширения.
+- [ ] Доступность: принятые компактные36/36,75px controls ниже touch44; согласовать увеличенные targets/режим, не менять дизайн автоматически.
+- [ ] UX: автообновление сводного delivery state после worker completion; сейчас достоверный итог доступен в журнале и после «Обновить состояния».
+- [ ] Пустой вспомогательный volume btty-dev_btty_assets, созданный ошибкой имени в приёмочном inventory: оставить до отдельного согласования очистки. Рабочий btty-dev_btty-assets и backups не трогать.
 
 14.12.2026. Главный сценарий — редактирование одной Master Article. Content Sync Agent — фундаментальная будущая часть ядра, его реальная реализация не подменяется контрактом C.
 

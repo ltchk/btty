@@ -1,4 +1,24 @@
-# Согласованный backlog Бэтти
+# Backlog Бэтти
+
+## Текущий приоритет — универсальный автопостинг
+
+20.12.2026. Владелец потребовал два равноценных сценария. Предыдущие пункты о преимущественной работе только с Master Article остаются историей реализации первого сценария. Архитектурное направление согласовано, реализован только первый этап; последующие изменения требуют отдельного решения. План — [UNIVERSAL_PUBLISHING_AUDIT.md](docs/btty/UNIVERSAL_PUBLISHING_AUDIT.md).
+
+- [x] Зафиксировать требование самостоятельных публикаций без WordPress, MASTER и объекта работ, с общим и индивидуальным контентом, медиа, preview, согласованием, NOW/SCHEDULE, индивидуальным временем, календарём и duplicate.
+- [x] Провести аудит Postiz composer/calendar/providers и обязательных case/master связей, SQL triggers и серверных gate. Результат является анализом исходников, не приёмкой реализации.
+- [x] Согласовать направление ContentItem ARTICLE/SOCIAL, общее содержание/overrides и сохранение прежних snapshots/approval hashes.
+- [x] Этап1: отдельно зафиксировать главную `d075ebb`, реализовать независимые контракты, capability protocol и отдельный макет создания без MASTER/case. 46 tests и targeted TypeScript — STAGE_UNIVERSAL_1.md. Это не внедрение standalone в рабочее приложение.
+- [ ] Утвердить отдельный интерактивный макет меню создания, главной, общего каталога и календаря для обоих сценариев.
+- [ ] Реализовать provider/account capability resolver на проверенных адаптерах/DTO; исключить единый выдуманный набор форматов.
+- [ ] После согласования проверить additive ownership migration на восстановленной копии; сохранить IDs, историю, bytes, approvals, команды и UNKNOWN.
+- [ ] Обобщить существующие revisions/media/review/dispatch/worker без второго publisher и фиктивных объектов; CASE API оставить совместимым.
+- [ ] Подключить native composer, preview, индивидуальные часы, media и duplicate к общим draft/approval APIs; закрыть обходы через native updates/settings/attachments/date/status, public API/MCP/plugs/repeats/autopost/worker.
+- [ ] Проверить оба сценария, tenant/role/CAS/idempotency, частичные ошибки и UNKNOWN на fake, общий календарь без дублей, темы и четыре ширины.
+- [ ] Отдельно согласовать внедрение и миграцию рабочей БД с verified backup/restore. Реальные отправки, каналы, транспорт и production требуют отдельного разрешения.
+
+Этап1 завершён, ожидается приёмка. Следующий возможный этап2 — ownership migration только на восстановленной копии, после резервного копирования и проверки восстановления; рабочую БД не менять. Прежняя главная сохранена отдельно. Левая часть «Создать» остаётся WordPress, меню — Пост/История/Reels / Shorts / Clips. Подробности — [STAGE_UNIVERSAL_1.md](docs/btty/STAGE_UNIVERSAL_1.md).
+
+## Предыдущие этапы
 
 - [x] Уточнение по календарю PostMyPost в Chrome: полоса65,75px,14/19,6px400, dark#D1D6DC, icons21px; «Обзор»→«Главная», «Объекты»→«Посты» в навигации/каталоге/breadcrumbs. Проверено на editorial-pmp-2.
 

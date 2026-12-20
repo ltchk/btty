@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "strictNullChecks": true,
+    "types": ["node"]
+  },
+  "include": ["src/content/contracts.ts"]
+}

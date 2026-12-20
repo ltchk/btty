@@ -1,0 +1,144 @@
+/* Standalone demonstration only. Shared approved CSS above is copied unchanged.
+   New home layout uses its own classes; no production styles are edited. */
+.btty.b-pmp .b-home-content {
+  --b-home-divider: color-mix(in srgb, var(--b-border) 52%, var(--b-surface));
+  max-width: 1280px;
+  margin-inline: 0;
+  padding: 28px 32px;
+}
+.btty.b-pmp .b-home-head{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:20px}
+.btty.b-pmp .b-home-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.b-home-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:24px;align-items:start}
+.b-home-continue{grid-column:1;grid-row:1;width:100%;max-width:560px}
+.b-home-recent{grid-column:1;grid-row:2}
+.b-home-attention{grid-column:2;grid-row:1 / span 2}
+.b-home-card{background:var(--b-surface);border-radius:10px;min-width:0;padding:16px;align-self:start}
+.btty.b-pmp .b-home .b-home-card h2{font-size:18px!important;font-weight:600;line-height:1.3}
+.b-home-card h2{margin-bottom:10px!important}
+.btty.b-pmp .b-home-continue h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.b-home-continue h3 a:hover{color:var(--b-accent)}
+.btty.b-pmp .b-home-context {
+  color: var(--b-muted);
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+.b-home-sectionhead{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:4px}
+.b-home-sectionhead h2{margin:0!important}
+.b-home-sectionhead .b-a-textlink{flex-shrink:0;white-space:nowrap;min-height:44px}
+.b-home-recent ul{padding:0;margin:0;list-style:none}
+.b-home-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 0;border-bottom:1px solid var(--b-home-divider)}
+.b-home-row:hover{color:var(--b-accent)}
+.b-home-row .row-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-home-row time{flex-shrink:0;color:var(--b-muted);font-size:13px}
+.b-home-row>svg{color:var(--b-muted);flex-shrink:0}
+.b-home-meta{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding-top:6px}
+.b-home-meta a{display:inline-flex;align-items:center;min-height:44px;color:var(--b-muted);font-size:13px}
+.b-home-meta a:hover{color:var(--b-accent)}
+.b-home-task{display:grid;grid-template-columns:21px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--b-home-divider)}
+.b-home-task:hover .task-label{color:var(--b-accent)}
+.b-home-task>svg{color:var(--b-muted)}
+.b-home-task .task-count{font-variant-numeric:tabular-nums;font-weight:600;color:var(--b-heading)}
+.b-home-task.problem>svg,.b-home-task.problem .task-label,.b-home-task.problem .task-count{color:#e05260}
+.b-home-attention h2{margin-bottom:6px!important}
+.btty.b-pmp .b-home-warning {
+  border-inline-start: 2px solid #e05260;
+  color: var(--b-ink);
+  font-size: 13px;
+  margin: 8px 0 4px;
+  padding: 4px 8px;
+}
+.b-home-ok{padding:12px 0;color:var(--b-muted)}
+.b-home-summary{margin-top:2px}
+.b-home-summary>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;color:var(--b-muted)}
+.b-home-summary>summary::-webkit-details-marker{display:none}
+.b-home-summary>summary:hover{color:var(--b-ink)}
+.b-home-summary[open]>summary svg{transform:rotate(180deg)}
+.b-home-results{border-top:1px solid var(--b-home-divider);padding-top:8px}
+.b-home-results a{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:6px 0}
+.b-home-results a:hover{color:var(--b-accent)}
+.b-home-results a strong{font-weight:500;font-variant-numeric:tabular-nums}
+.b-home-results p,.b-home-notice{color:var(--b-muted);font-size:13px!important;line-height:1.4;margin-top:8px!important}
+.b-home-empty{max-width:720px;padding:24px}
+.b-home-empty p{margin:12px 0 0;color:var(--b-muted)}
+.b-home-load{color:var(--b-muted);display:flex;align-items:center;gap:12px;padding:24px 16px}
+.b-home-load svg{animation:wait 1.8s linear infinite}
+@keyframes wait{to{transform:rotate(360deg)}}
+.b-home-error{max-width:720px;padding:20px;border-left:3px solid #e05260}
+.b-home-error p{margin:12px 0 20px}
+.b-home-mobile-brand{display:none;font-size:18px;font-weight:700;align-items:center;gap:8px}
+.b-home-spacer{flex:1}
+.b-home-tools{display:flex;align-items:center;gap:10px}
+.b-home-tools button{border:0;background:transparent;color:var(--b-muted);padding:7.875px;position:relative}
+.b-home-tools button:hover{background:var(--b-hover)}
+.btty.b-pmp.b-home-shell .b-shell-topbar{justify-content:flex-end}
+.b-shell-brand b{font-weight:700}
+.b-home-shell .b-shell-safety{margin:0}
+.b-home-shell .b-shell-workspace select{width:100%}
+.btty.b-pmp.b-home-shell .b-shell-workspace {
+  border-block: 0;
+  padding-block: 0;
+}
+.btty.b-pmp.b-home-shell .b-shell-nav a > span {
+  color: var(--b-ink);
+}
+body:not(.dark) .btty.b-pmp.b-home-shell .b-shell-nav a[aria-current="page"] > span {
+  color: #2b2b2b;
+}
+body.dark .btty.b-pmp.b-home-shell .b-shell-nav a[aria-current="page"] > span {
+  color: var(--b-heading);
+}
+body:not(.dark) .btty.b-pmp.b-home-shell .b-shell-topbar {
+  border-bottom-color: var(--b-border);
+}
+body:not(.dark) .btty.b-pmp.b-home-shell .b-shell-sidebar {
+  border-right-color: var(--b-border);
+}
+.b-home-shell .b-shell-native nav a{font-size:14px}
+.b-home-shell .b-shell-native summary{font-size:14px}
+.b-home-shell .b-shell-bottom svg{width:21px;height:21px}
+.b-home-dialog{margin:auto;border:0;border-radius:10px;padding:24px;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--b-surface);color:var(--b-ink);box-shadow:0 0 14px rgb(0 0 0 / .3)}
+.b-home-dialog::backdrop{background:rgb(0 0 0 / .5)}
+.b-home-dialog header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.b-home-dialog h2{margin:0!important}
+.b-home-dialog p{margin:12px 0}
+.b-home-dialog code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--b-muted);padding:12px;background:var(--b-soft);border-radius:8.75px}
+.b-home-dialog .b-home-notice{margin:16px 0 0!important}
+.b-home-dialog .b-a-button{flex-shrink:0}
+.b-home-scrim{position:fixed;inset:0;background:rgb(0 0 0 / .5);z-index:499}
+.b-home-close{display:none}
+.b-home-shell .b-shell-brand-row{flex-shrink:0}
+.b-home-shell .b-shell-brand>span{width:32px;height:32px}
+.b-home-shell .b-shell-brand svg{width:23px;height:23px}
+/* Local baseline reconstruction, using current Overview markup and copied CSS. */
+.b-home-shell .before-page h1{margin-bottom:16px}
+.before-page .b-a-stat strong{font-size:32px}
+.before-page .b-a-feature-icon svg{width:21px;height:21px}
+.before-page .b-a-feature h2{font-size:22px!important}
+.before-page .b-a-stat small{display:block}
+.before-page .b-a-feature h2{margin:8px 0!important}
+.before-page .b-a-feature p{margin-bottom:18px!important}
+.before-page .b-a-results a{min-height:44px}
+@media (max-width:1199px){.b-home-grid{grid-template-columns:minmax(0,1fr)}.b-home-attention{grid-column:1;grid-row:2}.b-home-recent{grid-column:1;grid-row:3}.b-home-summary{max-width:100%}.btty.b-pmp .b-home-content{padding:28px}}
+@media (min-width:721px){.btty.b-pmp.b-home-shell .b-shell{grid-template-columns:226.5px minmax(0,1fr)}.b-home-shell .b-shell-brand b,.b-home-shell .b-shell-native summary span{display:inline}.b-home-shell .b-shell-nav a{justify-content:flex-start}.b-home-shell .b-shell-native summary{justify-content:flex-start}.b-home-shell .b-shell-nav a>span{display:inline}.b-home-shell .b-shell-native nav{padding:4px 8px}}
+@media (max-width:720px){.btty.b-pmp .b-home-content{padding:16px 16px calc(72px + env(safe-area-inset-bottom))}.btty.b-pmp .b-home-head{margin-bottom:14px;gap:16px}.b-home-grid{gap:14px}.b-home-mobile-brand{display:flex}.b-home-spacer{display:none}.b-home-tools{margin-left:auto}.b-home-card{padding:14px}.b-home-continue h2{margin-bottom:8px!important}.b-home-sectionhead{gap:8px;margin-bottom:0}.b-home-row{gap:8px;min-height:44px;padding-block:6px}.b-home-row>svg{display:none}.b-home-meta{gap:16px}.b-home-close{display:inline-flex}.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open{display:flex;width:226.5px;max-width:calc(100vw - 48px);padding:14px;gap:14px}.b-home-shell .b-shell-sidebar.is-open .b-shell-nav a{justify-content:flex-start}.b-home-shell .b-shell-sidebar.is-open .b-shell-nav a span{display:inline}.b-home-shell .b-shell-brand b{font-size:26px}.b-home-shell .b-shell-native summary{justify-content:flex-start}.b-home-shell .b-shell-native summary span{display:inline}.b-home-shell .b-shell-native nav{padding:4px 8px}.b-home-dialog{padding:20px}.b-home-dialog header{align-items:flex-start}.b-home-head .b-a-button{min-width:83px!important;width:auto!important}.b-home-shell .b-shell-topbar{padding:10px 12px!important}.b-home-shell .b-shell-bottom a{min-width:0;flex:1;min-height:48px}.b-home-task{padding-block:6px}.b-home-attention h2{margin-bottom:2px!important}}
+/* Enlarge hit areas without changing the approved painted control dimensions. */
+@media (pointer:coarse){.b-home-shell .b-a-button:before,.b-home-tools button:before,.b-home-shell .b-shell-menu:before,.b-home-close:before{content:'';position:absolute;inset:-3.625px 0;min-width:44px;min-height:44px}.b-home-head,.b-home-tools{gap:12px}.b-home-shell .b-a-button,.b-home-shell .b-shell-menu,.b-home-close{position:relative}}
+@media (prefers-reduced-motion:reduce){.b-home-load svg{animation:none}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.skip-link{position:fixed;top:8px;left:8px;z-index:600;padding:12px;background:var(--b-surface);color:var(--b-accent);transform:translateY(-200%)}.skip-link:focus{transform:none}.b-home-single-meta{grid-column:1;grid-row:2}.b-home-empty .b-a-textlink{margin-top:16px}
+/* Keep the sole labelled sidebar at tablet widths. All menu metrics unchanged. */
+@media (min-width:721px){.btty.b-pmp.b-home-shell .b-shell{grid-template-columns:226.5px minmax(0,1fr)}.btty.b-pmp.b-home-shell .b-shell-sidebar{padding:14px;gap:14px}.btty.b-pmp.b-home-shell .b-shell-brand{padding:0 6px}.btty.b-pmp.b-home-shell .b-shell-workspace{display:grid}.btty.b-pmp.b-home-shell .b-shell-safety{display:block}.btty.b-pmp.b-home-shell .b-shell-nav a{padding:5.25px;min-height:47.25px}.btty.b-pmp.b-home-shell .b-shell-native summary{padding:10px 12px}.btty.b-pmp.b-home-shell .b-shell-native summary span{display:inline}.btty.b-pmp.b-home-shell .b-shell-native nav{position:static;background:transparent}.btty.b-pmp.b-home-shell .b-shell-brand b{display:inline}}
+@media(max-width:1199px){.b-home-single-meta{grid-row:3}}
+@media(max-width:720px){.btty.b-pmp.b-home-shell .b-shell{display:block}.btty.b-pmp.b-home-shell .b-shell-sidebar:not(.is-open){display:none}.btty.b-pmp.b-home-shell .b-shell-menu{display:inline-flex}.btty.b-pmp.b-home-shell .b-shell-bottom{display:flex}.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open .b-shell-workspace{display:grid}.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open .b-shell-safety{display:block}.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open .b-shell-brand{padding:0 6px}.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open .b-shell-nav a{padding:5.25px}.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open .b-shell-brand b{display:inline}}
+@media(min-width:721px){.btty.b-pmp.b-home-shell .b-shell-nav a{justify-content:flex-start}.btty.b-pmp.b-home-shell .b-shell-nav a>span{display:inline}}
+@media(min-width:651px) and (max-width:720px){.btty.b-pmp.b-home-shell .b-shell-sidebar.is-open{display:flex;position:fixed;inset:0 auto 0 0;width:226.5px;max-width:calc(100vw - 48px);height:100dvh;z-index:500;overscroll-behavior:contain}.btty.b-pmp.b-home-shell .b-shell-bottom{justify-content:space-around;position:fixed;inset:auto 0 0;z-index:30;background:var(--b-bar);border-top:1px solid var(--b-border);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}.btty.b-pmp.b-home-shell .b-shell-bottom a{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:12px;gap:3px;color:var(--b-muted)}.btty.b-pmp.b-home-shell .b-shell-bottom a[aria-current=page]{color:var(--b-accent)}}

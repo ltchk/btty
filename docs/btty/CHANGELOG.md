@@ -1,3 +1,9 @@
+## 2026-12-20 — главная и первый этап универсального автопостинга
+
+- Отдельно сохранён утверждённый перенос главной `d075ebb`, runtime `editorial-home-1` не пересобирался.
+- Добавлены независимые контракты ARTICLE/SOCIAL, common/overrides, account capability protocol и отдельный интерактивный макет, без регистрации runtime endpoints и изменения схемы/БД.
+- 46 Jest tests/5 suites и targeted TypeScript пройдены. Запрет реальной отправки сохранён. Итог/ограничения — STAGE_UNIVERSAL_1.md; внедрение новой модели ещё не выполнено.
+
 # Этап E — интерфейс Бэтти
 
 Объектный обзор/каталог/карточка, rich master editor и append-only history/restore, derivatives/media, exact review и fake/manual dispatch UI, календарь и responsive/light-dark. Без новой SQL/dependencies/Temporal изменений. Исправлены dirty events редактора и обновление журнала. Фактические проверки/ограничения — STAGE_E_RESULT.md, инструкция — UI_ACCEPTANCE.md. F не начат.

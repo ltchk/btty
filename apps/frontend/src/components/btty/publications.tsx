@@ -24,6 +24,7 @@ import './publication-media.css';
 export const formatLabels: Record<string, string> = {
   post: 'Публикация',
   short_video: 'Короткое видео',
+  story: 'История',
   article: 'Статья',
 };
 const noop = (_v: boolean) => {};
@@ -256,33 +257,39 @@ export function Publications({
 export function CreatePublication({
   caseId,
   initialPlatform = 'telegram',
+  fixedFormat,
   done,
   onDirty = noop,
 }: {
   caseId: string;
   initialPlatform?: string;
+  fixedFormat?: 'post' | 'story' | 'short_video';
   done: (id: string) => Promise<void>;
   onDirty?: (v: boolean) => void;
 }) {
   const { request, run, busy, role } = useBtty(),
     catalog = useBttyData('/platforms');
   const [platform, setPlatform] = useState(initialPlatform),
-    [format, setFormat] = useState('post'),
+    [format, setFormat] = useState<string>(fixedFormat || 'post'),
     [title, setTitle] = useState(''),
     [body, setBody] = useState(''),
     [submitted, setSubmitted] = useState(false);
   const key = useRef(''),
     snapshot = useRef<any>(undefined),
     createdId = useRef<string | undefined>(undefined);
-  const formats: string[] =
-    catalog.data?.find((p: any) => p.key === platform)?.formats || [];
+  const allowedPlatforms: { key: string; formats: string[] }[] = (catalog.data || []).filter(
+    (p: { key: string; formats: string[] }) => !fixedFormat ||
+      (fixedFormat === 'story' ? p.key === 'instagram' : p.formats.includes(fixedFormat))
+  );
+  const platformFormats = allowedPlatforms.find(p => p.key === platform)?.formats;
+  const formats = platformFormats ? (fixedFormat ? [fixedFormat] : platformFormats) : [];
   const allowed = formats.includes(format),
     writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   const dirty =
     !!title ||
     !!body ||
     platform !== initialPlatform ||
-    format !== 'post' ||
+    format !== (fixedFormat || 'post') ||
     submitted;
   useUnsaved(dirty || busy);
   useEffect(() => {
@@ -350,7 +357,7 @@ export function CreatePublication({
             disabled={locked || catalog.loading}
             onChange={(e) => setPlatform(e.target.value)}
           >
-            {(catalog.data || []).map((p: any) => (
+            {allowedPlatforms.map(p => (
               <option key={p.key} value={p.key}>
                 {platforms[p.key] || p.key}
               </option>
@@ -360,7 +367,7 @@ export function CreatePublication({
         <Field label="Формат публикации">
           <select
             value={allowed ? format : ''}
-            disabled={locked || !formats.length}
+            disabled={locked || !!fixedFormat || !formats.length}
             onChange={(e) => setFormat(e.target.value)}
           >
             {formats.map((f) => (

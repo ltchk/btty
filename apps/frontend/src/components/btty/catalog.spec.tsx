@@ -8,7 +8,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { Overview, Catalog } from './catalog';
+import { Catalog } from './catalog';
+import { Overview } from './home';
 import { errorText } from './api';
 jest.mock('next/link', () => ({
   __esModule: true,
@@ -20,6 +21,9 @@ jest.mock('next/link', () => ({
 }));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
+}));
+jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => ({ id: 'editor', name: 'Павел' }),
 }));
 jest.mock('@gitroom/react/helpers/variable.context', () => ({
   useVariables: () => ({ backendUrl: '/api' }),
@@ -67,15 +71,17 @@ test('overview renders server counts and distinguishes test from manual publicat
     data: {
       counts: {
         cases: 3,
-        drafts: 7,
+        draftCases: 2,
         stale: 2,
         review: 1,
         scheduled: 4,
         testPublished: 5,
         manualPublished: 6,
-        errors: 0,
+        failed: 1,
+        unknown: 2,
       },
-      recent: [],
+      channels: [],
+      materials: [],
     },
     loading: false,
     error: '',
@@ -83,8 +89,64 @@ test('overview renders server counts and distinguishes test from manual publicat
   });
   render(<Overview />);
   expect(screen.getByText('Тестовые отправки')).toBeTruthy();
-  expect(screen.getByText('Опубликовано вручную')).toBeTruthy();
-  expect(screen.getByText('7')).toBeTruthy();
+  expect(screen.getByText('Ручные отметки')).toBeTruthy();
+  expect(screen.getByText('Черновиков: 2')).toBeTruthy();
+  expect(screen.getByText('Итог отправки неизвестен')).toBeTruthy();
+  expect(screen.getByText('Ошибки отправки')).toBeTruthy();
+});
+test('overview renders one card per server material and keeps write controls hidden from readers', () => {
+  mockRole = 'USER';
+  mockData.mockReturnValue({
+    data: {
+      counts: {
+        cases: 1,
+        draftCases: 0,
+        review: 1,
+        unknown: 1,
+        failed: 1,
+        stale: 0,
+        scheduled: 0,
+        manualPublished: 0,
+        testPublished: 0,
+      },
+      channels: [],
+      materials: [
+        {
+          id: 'one',
+          title: 'Парк',
+          updatedAt: '2026-12-20T12:00:00Z',
+          review: true,
+          unknown: true,
+          failed: true,
+          stale: false,
+          body: 'Текст статьи',
+          format: 'text',
+          platforms: ['telegram', 'telegram', 'vk'],
+          photos: ['a', 'b', 'c'],
+          photoCount: 4,
+        },
+      ],
+    },
+    loading: false,
+    error: '',
+    reload: jest.fn(),
+  });
+  const { container } = render(<Overview />);
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  expect(
+    within(screen.getByRole('region', { name: 'На согласовании' })).getByText(
+      'Парк'
+    )
+  ).toBeTruthy();
+  expect(screen.getAllByRole('img', { name: 'Telegram' })).toHaveLength(1);
+  expect(screen.getByText('+1')).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'Создать статью для WordPress' })
+  ).toBeNull();
+  expect(
+    screen.getByRole('img', { name: 'Итог отправки неизвестен' })
+  ).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Ошибка отправки' })).toBeTruthy();
 });
 test('catalog shows actual case counts and server errors instead of demo rows', () => {
   mockData.mockReturnValue({

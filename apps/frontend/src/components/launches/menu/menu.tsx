@@ -4,6 +4,7 @@ import React, {
   FC,
   MouseEventHandler,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -139,6 +140,27 @@ export const Menu: FC<{
   const findIntegration: any = useMemo(() => {
     return integrations.find((integration) => integration.id === id);
   }, [integrations, id]);
+  const bttyAction = useRef<string>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const action = url.searchParams.get('bttyAction');
+    const trigger = showRef.current as HTMLElement | undefined;
+    if (!findIntegration || !trigger || url.searchParams.get('bttyChannel') !== id ||
+      !action || !['settings', 'reconnect', 'delete'].includes(action)) return;
+    url.searchParams.delete('bttyChannel');
+    url.searchParams.delete('bttyAction');
+    window.history.replaceState(window.history.state, '', url);
+    bttyAction.current = action;
+    trigger.scrollIntoView({ block: 'nearest' });
+    const rect = trigger.getBoundingClientRect();
+    setShow({ x: rect.left, y: rect.bottom });
+  }, [findIntegration, id]);
+  useEffect(() => {
+    if (!show || !bttyAction.current) return;
+    const target = menuRef.current?.querySelector<HTMLElement>('[data-btty-action="' + bttyAction.current + '"]');
+    bttyAction.current = null;
+    (target || menuRef.current)?.focus();
+  }, [show]);
   const changeShow: MouseEventHandler<HTMLDivElement> = useCallback(
     (e) => {
       e.stopPropagation();
@@ -432,6 +454,7 @@ export const Menu: FC<{
       {show && (
         <div
           ref={menuRef}
+          tabIndex={-1}
           onClick={(e) => e.stopPropagation()}
           style={{ left: show.x, top: show.y }}
           className={`fixed p-[12px] bg-newBgColorInner shadow-menu flex flex-col gap-[16px] z-[100] rounded-[8px] border border-tableBorder text-nowrap`}
@@ -495,6 +518,8 @@ export const Menu: FC<{
             !findIntegration.customFields && (
               <div
                 className="flex gap-[12px] items-center py-[8px] px-[10px]"
+                data-btty-action="reconnect"
+                tabIndex={-1}
                 onClick={refreshChannel(findIntegration!)}
               >
                 <div>
@@ -543,6 +568,8 @@ export const Menu: FC<{
           {findIntegration?.additionalSettings !== '[]' && (
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
+              data-btty-action="settings"
+              tabIndex={-1}
               onClick={additionalSettings}
             >
               <div>
@@ -736,6 +763,8 @@ export const Menu: FC<{
 
           <div
             className="flex gap-[12px] items-center py-[8px] px-[10px]"
+            data-btty-action="delete"
+            tabIndex={-1}
             onClick={deleteChannel}
           >
             <div>

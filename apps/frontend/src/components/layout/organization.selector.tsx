@@ -1,31 +1,43 @@
 'use client';
 
-import React, { FC, useCallback, useMemo, useState } from 'react';
+import React, { FC, useCallback, useMemo, useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import clsx from 'clsx';
-export const OrganizationSelector: FC<{
-  asOpenSelect?: boolean;
-  btty?: boolean;
-  disabled?: boolean;
-  beforeChange?: () => boolean;
-  beforeReload?: () => void;
-}> = ({
-  asOpenSelect,
+export type OrganizationChoice = {
+  id: string;
+  name: string;
+  users?: { role: 'SUPERADMIN' | 'ADMIN' | 'USER' }[];
+};
+
+export function useOrganizationSelection({
   btty = false,
   disabled = false,
   beforeChange,
   beforeReload,
-}) => {
+}: {
+  btty?: boolean;
+  disabled?: boolean;
+  beforeChange?: () => boolean;
+  beforeReload?: () => void;
+}) {
   const [changing, setChanging] = useState(false),
     [error, setError] = useState('');
+  const inFlight = useRef(false);
   const fetch = useFetch();
   const user = useUser();
   const load = useCallback(async () => {
-    return await (await fetch('/user/organizations')).json();
-  }, []);
-  const { isLoading, data } = useSWR('organizations', load, {
+    const response = await fetch('/user/organizations');
+    if (!response.ok) throw new Error('Не удалось загрузить список проектов.');
+    return response.json() as Promise<OrganizationChoice[]>;
+  }, [fetch]);
+  const {
+    isLoading,
+    data,
+    error: loadError,
+    mutate,
+  } = useSWR(btty ? ['btty-organizations', user?.id] : 'organizations', load, {
     revalidateIfStale: false,
     revalidateOnFocus: false,
     refreshWhenOffline: false,
@@ -39,9 +51,11 @@ export const OrganizationSelector: FC<{
     return data?.filter((d: any) => d.id !== user?.orgId);
   }, [current, data]);
   const changeOrg = useCallback(
-    (org: { name: string; id: string }) => async () => {
-      if (disabled || changing || (beforeChange && !beforeChange())) return;
+    async (org: { id: string }, destination?: '/btty') => {
+      if (disabled || inFlight.current || (beforeChange && !beforeChange()))
+        return;
       if (btty) {
+        inFlight.current = true;
         setChanging(true);
         setError('');
       }
@@ -57,18 +71,51 @@ export const OrganizationSelector: FC<{
             'Смена рабочего пространства не выполнена. Повторите попытку.'
           );
         beforeReload?.();
-        window.location.reload();
+        if (destination) window.location.assign(destination);
+        else window.location.reload();
       } catch (e) {
         if (!btty) throw e;
         setError(
           'Не удалось сменить рабочее пространство. Текущий материал остаётся открыт.'
         );
       } finally {
-        if (btty) setChanging(false);
+        if (btty) {
+          inFlight.current = false;
+          setChanging(false);
+        }
       }
     },
-    [fetch, disabled, changing, beforeChange, beforeReload, btty]
+    [fetch, disabled, beforeChange, beforeReload, btty]
   );
+  return {
+    isLoading,
+    data,
+    error: error || loadError?.message,
+    current,
+    withoutCurrent,
+    changeOrg,
+    changing,
+    mutate,
+  };
+}
+
+export const OrganizationSelector: FC<{
+  asOpenSelect?: boolean;
+  btty?: boolean;
+  disabled?: boolean;
+  beforeChange?: () => boolean;
+  beforeReload?: () => void;
+}> = ({ asOpenSelect, btty = false, disabled, beforeChange, beforeReload }) => {
+  const user = useUser();
+  const {
+    data,
+    changing,
+    isLoading,
+    error,
+    current,
+    withoutCurrent,
+    changeOrg,
+  } = useOrganizationSelection({ btty, disabled, beforeChange, beforeReload });
   if (btty)
     return (
       <div className="b-shell-workspace">
@@ -79,7 +126,7 @@ export const OrganizationSelector: FC<{
           disabled={disabled || changing || isLoading || !data?.length}
           onChange={(e) => {
             const org = data?.find((o: any) => o.id === e.target.value);
-            if (org && org.id !== user?.orgId) void changeOrg(org)();
+            if (org && org.id !== user?.orgId) void changeOrg(org);
           }}
         >
           {!data?.length && (
@@ -144,33 +191,27 @@ export const OrganizationSelector: FC<{
                   : ''
               )}
             >
-              {withoutCurrent?.map(
-                (org: {
-                  name: string;
-                  id: string;
-                  users: { role: 'SUPERADMIN' | 'ADMIN' | 'USER' }[];
-                }) => (
-                  <div
-                    key={org?.id}
-                    onClick={changeOrg(org)}
-                    className="whitespace-nowrap truncate"
-                  >
-                    {org?.name}
-                    {!!org?.users?.[0]?.role && (
-                      <span className="text-customColor18">
-                        {' '}
-                        (
-                        {org?.users?.[0]?.role === 'SUPERADMIN'
-                          ? 'Super-Admin'
-                          : org?.users?.[0]?.role === 'ADMIN'
-                          ? 'Admin'
-                          : 'User'}
-                        )
-                      </span>
-                    )}
-                  </div>
-                )
-              )}
+              {withoutCurrent?.map((org) => (
+                <div
+                  key={org?.id}
+                  onClick={() => void changeOrg(org)}
+                  className="whitespace-nowrap truncate"
+                >
+                  {org?.name}
+                  {!!org?.users?.[0]?.role && (
+                    <span className="text-customColor18">
+                      {' '}
+                      (
+                      {org?.users?.[0]?.role === 'SUPERADMIN'
+                        ? 'Super-Admin'
+                        : org?.users?.[0]?.role === 'ADMIN'
+                        ? 'Admin'
+                        : 'User'}
+                      )
+                    </span>
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </div>

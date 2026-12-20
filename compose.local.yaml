@@ -1,7 +1,7 @@
 # Local-only overlay; the application remains on its egress-blocked network.
 services:
   app:
-    image: btty/postiz-local:editorial-j1-5
+    image: btty/postiz-local:editorial-home-1
     build:
       context: .
       dockerfile: infra/local/Dockerfile.frontend-incremental

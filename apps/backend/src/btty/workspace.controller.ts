@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { parse } from '@btty/cases/contracts';
 import { BttyWorkspaceService } from '@btty/workspace/workspace.service';
@@ -12,6 +12,17 @@ export class BttyWorkspaceController {
   }
   @Get('/workspace') overview(@Req() r: any) {
     return this.workspace.overview(r.org.id);
+  }
+  @Get('/home') home(@Req() r: any) {
+    return this.workspace.home(r.org.id);
+  }
+  @Post('/projects') createProject(
+    @Req() r: any,
+    @Headers('idempotency-key') key: unknown,
+    @Body() input: unknown
+  ) {
+    const { name } = parse(z.object({ name: z.string().trim().min(1).max(72) }).strict(), input);
+    return this.workspace.createProject(r.user.id, parse(z.string().uuid(), key), name);
   }
   @Get('/catalog/cases') cases(@Req() r: any, @Query() q: unknown) {
     return this.workspace.cases(r.org.id, q);

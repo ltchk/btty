@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { z } from 'zod';
@@ -47,32 +47,132 @@ const filter = (value: string) =>
     errors: Prisma.sql`"deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED')`,
   }[value]!);
 
+type HomeRow = {
+  id: string;
+  title: string;
+  body: string;
+  format: string;
+  revisionId: string;
+  updatedAt: Date;
+  platforms: string[] | null;
+  review: boolean;
+  stale: boolean;
+  failed: boolean;
+  unknown: boolean;
+};
+
+async function workspaceCounts(tx: Prisma.TransactionClient, org: string) {
+  const [counts] = await tx.$queryRaw<{
+    drafts: number; stale: number; review: number; scheduled: number;
+    testPublished: number; manualPublished: number; errors: number;
+    failed: number; unknown: number; draftCases: number;
+  }[]>(Prisma.sql`WITH pubs AS (${projection(org)}) SELECT
+    count(*) FILTER(WHERE "editorialStatus"='DRAFT')::int AS drafts,
+    count(*) FILTER(WHERE NOT fresh)::int AS stale,
+    count(*) FILTER(WHERE "editorialStatus"='IN_REVIEW')::int AS review,
+    count(*) FILTER(WHERE "deliveryStatus"='READY')::int AS scheduled,
+    count(*) FILTER(WHERE "deliveryStatus"='SENT' AND "deliveryMode"='FAKE')::int AS "testPublished",
+    count(*) FILTER(WHERE "deliveryStatus"='MANUAL_RECORDED')::int AS "manualPublished",
+    count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED'))::int AS errors,
+    count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','BLOCKED'))::int AS failed,
+    count(*) FILTER(WHERE "deliveryStatus"='UNKNOWN')::int AS unknown,
+    (SELECT count(*)::int FROM (
+      SELECT "caseId" FROM pubs GROUP BY "caseId"
+      HAVING bool_or("editorialStatus"='DRAFT') AND NOT bool_or("editorialStatus"='IN_REVIEW')
+    ) draft_cases) AS "draftCases" FROM pubs`);
+  const cases = await tx.bttyCase.count({ where: { organizationId: org } });
+  return { cases, ...counts };
+}
+
 @Injectable()
 export class BttyWorkspaceService {
   constructor(private readonly db: PrismaService) {}
   async overview(org: string) {
     return this.db.$transaction(
       async (tx) => {
-        const [counts] = await tx.$queryRaw<
-          any[]
-        >(Prisma.sql`WITH pubs AS (${projection(org)}) SELECT
-        count(*) FILTER(WHERE "editorialStatus"='DRAFT')::int AS drafts,
-        count(*) FILTER(WHERE NOT fresh)::int AS stale,
-        count(*) FILTER(WHERE "editorialStatus"='IN_REVIEW')::int AS review,
-        count(*) FILTER(WHERE "deliveryStatus"='READY')::int AS scheduled,
-        count(*) FILTER(WHERE "deliveryStatus"='SENT' AND "deliveryMode"='FAKE')::int AS "testPublished",
-        count(*) FILTER(WHERE "deliveryStatus"='MANUAL_RECORDED')::int AS "manualPublished",
-        count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED'))::int AS errors FROM pubs`);
-        const cases = await tx.bttyCase.count({
-          where: { organizationId: org },
-        });
+        const { failed, unknown, draftCases, ...counts } = await workspaceCounts(tx, org);
         const recent = await tx.$queryRaw<any[]>(
           Prisma.sql`SELECT c.id,c.title,c.address,c."workDate",greatest(c."updatedAt",max(p."updatedAt")) AS "updatedAt" FROM btty_cases c LEFT JOIN btty_publications p ON p."caseId"=c.id AND p."organizationId"=c."organizationId" WHERE c."organizationId"=${org} GROUP BY c.id ORDER BY greatest(c."updatedAt",max(p."updatedAt")) DESC,c.id ASC LIMIT 6`
         );
-        return { counts: { cases, ...counts }, recent };
+        return { counts, recent };
       },
       { isolationLevel: 'RepeatableRead' }
     );
+  }
+  async home(org: string) {
+    return this.db.$transaction(async (tx) => {
+      const counts = await workspaceCounts(tx, org);
+      const rows = await tx.$queryRaw<HomeRow[]>(Prisma.sql`
+        WITH pubs AS (${projection(org)}), cards AS (
+          SELECT "caseId", max("updatedAt") AS activity,
+            bool_or("editorialStatus"='IN_REVIEW') AS review,
+            bool_or("editorialStatus"='DRAFT') AS draft,
+            bool_or(NOT fresh) AS stale,
+            bool_or(coalesce("deliveryStatus" IN ('FAILED_SAFE','BLOCKED'), false)) AS failed,
+            bool_or(coalesce("deliveryStatus"='UNKNOWN', false)) AS unknown,
+            array_agg(DISTINCT "platformKey" ORDER BY "platformKey")
+              FILTER (WHERE "platformKey" IS NOT NULL AND kind='DERIVED') AS platforms
+          FROM pubs GROUP BY "caseId"
+        ), ranked AS (
+          SELECT cards.*, greatest(cards.activity,c."updatedAt") AS "updatedAt",
+            row_number() OVER (PARTITION BY cards.review ORDER BY greatest(cards.activity,c."updatedAt") DESC,c.id) AS rank
+          FROM cards JOIN btty_cases c ON c.id=cards."caseId" AND c."organizationId"=${org}
+          WHERE cards.draft OR cards.review
+        )
+        SELECT ranked."caseId" AS id,coalesce(nullif(btrim(r.title),''),m."caseTitle") AS title,
+          left(r.body,4000) AS body,r.format,r.id AS "revisionId",ranked."updatedAt",
+          ranked.platforms,ranked.review,ranked.stale,ranked.failed,ranked.unknown
+        FROM ranked JOIN pubs m ON m."caseId"=ranked."caseId" AND m.kind='MASTER'
+        JOIN btty_revisions r ON r.id=m."revisionId" AND r."organizationId"=${org}
+        WHERE ranked.rank <= 6 ORDER BY ranked."updatedAt" DESC,ranked."caseId"`);
+      const photos = await tx.bttyRevisionAsset.findMany({
+        where: {
+          organizationId: org,
+          revisionId: { in: rows.map((row) => row.revisionId) },
+          assetVersion: { organizationId: org, mime: { startsWith: 'image/' } },
+        },
+        orderBy: [{ cover: 'desc' }, { position: 'asc' }],
+        select: { revisionId: true, assetVersionId: true },
+      });
+      const photoIds = new Map<string, Set<string>>();
+      for (const photo of photos) {
+        const ids = photoIds.get(photo.revisionId) || new Set<string>();
+        ids.add(photo.assetVersionId);
+        photoIds.set(photo.revisionId, ids);
+      }
+      const channels = await tx.integration.findMany({
+        where: { organizationId: org, deletedAt: null },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        select: { id: true, name: true, customName: true, providerIdentifier: true, picture: true },
+      });
+      return {
+        counts, channels,
+        materials: rows.map(({ revisionId, platforms, ...row }) => {
+          const ids = photoIds.get(revisionId);
+          return {
+            ...row, platforms: platforms || [],
+            photoCount: ids?.size || 0, photos: ids ? [...ids].slice(0, 3) : [],
+          };
+        }),
+      };
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  async createProject(actor: string, id: string, name: string) {
+    try {
+      return await this.db.organization.create({
+        data: { id, name, users: { create: { userId: actor, role: 'SUPERADMIN' } } },
+        select: { id: true, name: true },
+      });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+      const existing = await this.db.organization.findFirst({
+        where: { id, name, deletedAt: null, users: { some: { userId: actor, role: 'SUPERADMIN', disabled: false } } },
+        select: { id: true, name: true },
+      });
+      if (!existing) throw new ConflictException({ code: 'BTTY_IDEMPOTENCY_CONFLICT' });
+      return existing;
+    }
   }
   async cases(org: string, input: unknown) {
     const q = parse(catalogSchema, input),

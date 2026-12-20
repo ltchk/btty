@@ -62,7 +62,7 @@ jest.mock('@gitroom/frontend/components/layout/top.menu', () => ({
 }));
 jest.mock('./api', () => ({
   BttyProvider: ({ children }: any) => <>{children}</>,
-  useBtty: () => ({ busy: false }),
+  useBtty: () => ({ busy: false, role: mockRole }),
 }));
 afterEach(() => {
   cleanup();
@@ -104,7 +104,9 @@ test('shell retains content/workspace and filters native menu with existing role
   expect(screen.queryByText('Администрирование')).toBeNull();
   expect(screen.queryByText('Платежи')).toBeNull();
   expect(screen.queryByText('Скрыто')).toBeNull();
-  expect(screen.getByLabelText('Рабочее пространство')).toBeTruthy();
+  expect(screen.getByRole('navigation', { name: 'Выбор проекта' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Первое пространство' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByRole('button', { name: 'Создать проект' })).toBeNull();
 });
 test('allowed native function stays available to its role', () => {
   mockRole = 'SUPERADMIN';

@@ -1,5 +1,18 @@
 # Backlog Бэтти
 
+## Универсальный автопостинг — этап2
+
+- [x] Этап1 принят владельцем; прежняя главная сохранена отдельно.
+- [x] BttyContentItem ARTICLE/SOCIAL, COMMON/STANDALONE и additive contentItem ownership реализованы в schema/migrations.
+- [x] Fresh backup/restore:105 таблиц,954 строки,17 файлов. Миграция только на отдельной восстановленной копии, старые поля сохранены, drift=0.
+- [x] Составные FK, owner locks, immutable identity/history, EXECUTING и UNKNOWN проверены на копии;33 DB/concurrency/rollback checks пройдены.
+- [x] Старый snapshot v1 сохраняется, явный v2 для SOCIAL реализован; targeted typecheck и57 contract tests пройдены.
+- [x] Откат с сохранённой расширенной схемой и fence SOCIAL: старый startup gate не обходится, прежний клиент создаёт/читает/редактирует ARTICLE; forward backup/restore сохраняет все таблицы.
+- [ ] Приёмка этапа2 и отдельное разрешение этапа3.
+- [ ] Этап3: единые draft APIs, серверные member/role/tenant/idempotency/CAS, common/overrides/media и account capabilities; working DB по-прежнему не мигрировать автоматически.
+
+Отчёт/ограничения — [STAGE_UNIVERSAL_2.md](docs/btty/STAGE_UNIVERSAL_2.md). Новых UI и внешних отправок нет; этап3 не начинать до подтверждения. Нижеследующие приоритеты — история предыдущего решения.
+
 ## Текущий приоритет — универсальный автопостинг
 
 20.12.2026. Владелец потребовал два равноценных сценария. Предыдущие пункты о преимущественной работе только с Master Article остаются историей реализации первого сценария. Архитектурное направление согласовано, реализован только первый этап; последующие изменения требуют отдельного решения. План — [UNIVERSAL_PUBLISHING_AUDIT.md](docs/btty/UNIVERSAL_PUBLISHING_AUDIT.md).

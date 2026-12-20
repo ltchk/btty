@@ -117,3 +117,7 @@ J0: изменений оригинальных компонентов Postiz н
 ## Универсальные публикации — этап1
 
 `libraries/btty/src/content/contracts.ts` переиспользует собственные `articleSchema`/`contentSchema`, не меняя оригинальный Postiz composer/providers/native writers. Runtime imports отсутствуют. Отдельный статический макет не входит в frontend build. Следующие этапы должны подключить существующие composer/media/preview/calendar/duplicate через единые защищённые API; native редактор нельзя включать как временный обход согласований. Детали — UNIVERSAL_CONTENT_CONTRACT.md.
+
+## Универсальные публикации — этап2
+
+В Prisma добавлены ContentItem/ContentRuntime, COMMON/STANDALONE и owner relations, с сохранением legacy case keys/FK. Две additive migrations включают ручные constraints/triggers, которые Prisma schema не выражает. Оригинальные providers/composer/Temporal/startup verifier не менялись. Собственные snapshots/assets/write-lock используют нового владельца; endpoints/UI остаются прежними. При обновлении Postiz проверять оба поколения schema/client, scoped owner FKs, unchanged v1 snapshots, общий lock и все прежние deny-all paths. Отчёт — STAGE_UNIVERSAL_2.md.

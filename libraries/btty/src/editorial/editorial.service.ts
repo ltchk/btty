@@ -93,7 +93,7 @@ export class BttyEditorialService {
       const source = restore ? await tx.bttyRevision.findUnique({ where: { organizationId_publicationId_number: { organizationId: org, publicationId: id, number: data.revisionNumber } } }) : previous;
       if (!source) throw new NotFoundException();
       const content = await this.canonical(tx, org, caseId, restore ? this.content(source) : data.content);
-      const old = this.content(previous), fields = Object.keys(content).filter(k => fingerprint(content[k]) !== fingerprint(old[k]));
+      const old = this.content(previous), fields = (Object.keys(content) as Array<keyof typeof content>).filter(k => fingerprint(content[k]) !== fingerprint(old[k]));
       const desiredPlan = restore ? (source.provenance as any)?.plannedAt || null
         : data.plannedAt !== undefined ? (data.plannedAt ? new Date(data.plannedAt).toISOString() : null) : p.plannedAt?.toISOString() || null;
       const scheduleChanged = (p.plannedAt?.toISOString() || null) !== desiredPlan;
@@ -170,7 +170,7 @@ export class BttyEditorialService {
             const incoming = manual;
             const r = await this.append(tx, org, actor, p, content, { origin: 'SYNC', sourceMasterRevisionId: master.id,
               disposition: incoming ? 'INCOMING' : 'WORKING', provenance: { jobId, plannedAt: p.plannedAt?.toISOString() || null, previousRevisionId: current.id, explanation: data.explanation,
-                changedFields: Object.keys(content).filter(k => fingerprint(content[k]) !== fingerprint(this.content(current)[k])) } });
+                changedFields: (Object.keys(content) as Array<keyof typeof content>).filter(k => fingerprint(content[k]) !== fingerprint(this.content(current)[k])) } });
             revisionId = r.id;
             if (incoming) { status = 'CONFLICT'; syncStatus = 'CONFLICT'; }
             else await tx.bttyPublication.update({ where: { id }, data: { version: r.number, editorialStatus: 'DRAFT' } });

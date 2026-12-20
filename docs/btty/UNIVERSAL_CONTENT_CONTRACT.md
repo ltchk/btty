@@ -1,4 +1,10 @@
-# Контракт двух типов материалов — этап 1
+# Контракт двух типов материалов — этапы 1–2
+
+Этап1 принят владельцем, этап2 реализован и проверен на изолированной восстановленной копии — [STAGE_UNIVERSAL_2.md](STAGE_UNIVERSAL_2.md). Модель/миграции и snapshot v1/v2 теперь реализованы в исходниках; рабочая БД и runtime остаются прежними. Следующие разделы API/capabilities/composer относятся к этапам3–5 и не являются готовыми endpoints.
+
+Реализация ownership: contentItem.id прежнего ARTICLE равен case.id; SOCIAL caseId=null. Прежние compound keys/FK сохранены как legacy relations, основные связи дочерних записей используют organizationId/contentItemId. Старый клиент может не передавать owner: BEFORE INSERT выводит его из настоящего case/parent, с обязательной проверкой соответствия. Для SOCIAL никакие case/MASTER не создаются. BttyContentRuntime.writerVersion=1 — fail-closed fence записи SOCIAL при совместимом откате, версия2 возобновляет запись и не разрешает внешний транспорт.
+
+Snapshot v1 остаётся untagged без переписывания JSON/hash; v2 добавляет snapshotVersion=2, contentItemId и contentItemType. Gate использует версию сохранённого approval; неизвестная версия не получает fallback. COMMON не является доставляемой публикацией. Откат — прежние binaries/client + точные новые schema/history artifacts и замороженные SOCIAL, без reverse SQL с потерей материалов.
 
 20.12.2026. Направление утверждено владельцем. Реализованы только независимые входные схемы и правила в `libraries/btty/src/content/contracts.ts`, без регистрации HTTP handlers, изменения БД или подключения к runtime. Сохранение и серверная авторизация описаны ниже как контракт следующих этапов.
 

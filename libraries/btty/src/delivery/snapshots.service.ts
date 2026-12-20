@@ -6,6 +6,7 @@ import { BttyAssetsService } from '../editorial/assets.service';
 import { fingerprint } from '../cases/contracts';
 import { targetSchema } from './contracts';
 import { lockCase } from './write-lock';
+import { snapshotEnvelope, snapshotVersion } from '../content/snapshot-envelope';
 export type Tx=Prisma.TransactionClient;
 export const conflict=(code:string)=>new ConflictException({code});
 @Injectable()
@@ -36,35 +37,48 @@ export class BttySnapshotsService {
     if (rows.length>100) throw new UnprocessableEntityException({code:'BTTY_BATCH_TOO_LARGE'});
     return rows;
   }
-  async snapshot(tx:Tx,org:string,p:any,verifyBytes=false) {
+  async snapshot(tx:Tx,org:string,p:any,verifyBytes=false,envelopeVersion?:1|2) {
+    if (p.kind==='COMMON') throw conflict('BTTY_COMMON_NOT_DELIVERABLE');
+    const social=p.kind==='STANDALONE';
+    const owner=social ? await tx.bttyContentItem.findFirst({where:{id:p.contentItemId,organizationId:org,type:'SOCIAL'}})
+      : {id:p.contentItemId||p.caseId,type:'ARTICLE' as const};
+    if (!owner || social && p.caseId!==null) throw conflict('BTTY_CONTENT_OWNER_MISMATCH');
     const r=await tx.bttyRevision.findUniqueOrThrow({where:{organizationId_publicationId_number:{organizationId:org,publicationId:p.id,number:p.version}}});
     const content=p.kind==='MASTER' ? {title:r.title,body:r.body,format:r.format,...r.content as any}
       : {title:r.title,body:r.body,format:r.format,summary:'',hashtags:[],links:[],settings:{},media:[],...r.content as any};
     if (fingerprint(content)!==r.contentHash) throw conflict('BTTY_REVISION_HASH_MISMATCH');
     const media=(content as any).media || [];
-    const joins=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,caseId:p.caseId,revisionId:r.id},orderBy:{position:'asc'},include:{assetVersion:true}});
+    const joins=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,...(social?{contentItemId:p.contentItemId}:{caseId:p.caseId}),revisionId:r.id},orderBy:{position:'asc'},include:{assetVersion:true}});
     if (fingerprint(media)!==fingerprint(joins.map(x=>({assetVersionId:x.assetVersionId,cover:x.cover})))) throw conflict('BTTY_MEDIA_REFERENCE_MISMATCH');
     if (verifyBytes) {
       if (hasUnfrozenMedia(r.body,joins.filter(x=>x.assetVersion.mime.startsWith('image/')).map(x=>x.assetVersionId))) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       for (const [k,v] of Object.entries((content as any).settings || {})) if (/cover|thumb|image|video|media/i.test(k) && typeof v==='string' && /^https?:/i.test(v)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
-      await this.assets.verify(org,p.caseId,media.map((m:any)=>m.assetVersionId));
+      if(social) await this.assets.verifyContent(org,p.contentItemId,media.map((m:any)=>m.assetVersionId));
+      else await this.assets.verify(org,p.caseId,media.map((m:any)=>m.assetVersionId));
     }
     const target=targetSchema.safeParse(p.deliveryConfig);
-    const master=await tx.bttyPublication.findUniqueOrThrow({where:{organizationId_caseId_variantKey:{organizationId:org,caseId:p.caseId,variantKey:'master'}}});
-    const masterRevision=await tx.bttyRevision.findUniqueOrThrow({where:{organizationId_publicationId_number:{organizationId:org,publicationId:master.id,number:master.version}}});
-    const fresh=p.kind==='MASTER' || p.lastCheckedMasterRevisionId===masterRevision.id && ['CURRENT','SYNCED'].includes(p.syncStatus);
-    const snapshot={organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:r.id,contentHash:r.contentHash,
+    let masterRevision:any=null;
+    if (!social) {
+      const master=await tx.bttyPublication.findUniqueOrThrow({where:{organizationId_caseId_variantKey:{organizationId:org,caseId:p.caseId,variantKey:'master'}}});
+      masterRevision=await tx.bttyRevision.findUniqueOrThrow({where:{organizationId_publicationId_number:{organizationId:org,publicationId:master.id,number:master.version}}});
+    }
+    const fresh=social || p.kind==='MASTER' || p.lastCheckedMasterRevisionId===masterRevision.id && ['CURRENT','SYNCED'].includes(p.syncStatus);
+    const snapshot=snapshotEnvelope({organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:r.id,contentHash:r.contentHash,
       platform:p.kind==='MASTER'?'wordpress':p.platformKey,format:p.kind==='MASTER'?'article':p.formatKey,
       plannedAt:p.plannedAt?.toISOString()||null,target:target.success?target.data:null,
-      media:joins.map(x=>({assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,sha256:x.assetVersion.sha256,byteSize:x.assetVersion.byteSize,mime:x.assetVersion.mime}))};
-    return {snapshot,hash:fingerprint(snapshot),fresh,masterRevisionId:masterRevision.id,revision:r};
+      media:joins.map(x=>({assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,sha256:x.assetVersion.sha256,byteSize:x.assetVersion.byteSize,mime:x.assetVersion.mime}))},owner,envelopeVersion||(social?2:1));
+    return {snapshot,hash:fingerprint(snapshot),fresh,masterRevisionId:masterRevision?.id||null,revision:r};
   }
   async gate(tx:Tx,org:string,p:any,approvalId:string,expectedHash:string,verifyBytes:boolean) {
-    const s=await this.snapshot(tx,org,p,verifyBytes);
+    const approval=await tx.bttyApproval.findFirst({where:{id:approvalId,organizationId:org,publicationId:p.id}});
+    let version:1|2=p.kind==='STANDALONE'?2:1;
+    if (approval) {
+      try { version=snapshotVersion(approval.snapshot); } catch { throw conflict('BTTY_APPROVAL_INVALIDATED'); }
+    }
+    const s=await this.snapshot(tx,org,p,verifyBytes,version);
     if (!s.fresh) throw conflict('BTTY_PUBLICATION_STALE');
     if (!s.snapshot.target) throw conflict('BTTY_RECIPIENT_REQUIRED');
     if (p.editorialStatus!=='APPROVED' || p.activeApprovalId!==approvalId) throw conflict('BTTY_APPROVAL_REQUIRED');
-    const approval=await tx.bttyApproval.findFirst({where:{id:approvalId,organizationId:org,publicationId:p.id}});
     if (!approval || approval.revisionId!==s.revision.id || approval.snapshotHash!==s.hash || expectedHash!==s.hash) throw conflict('BTTY_APPROVAL_INVALIDATED');
     await this.human(tx,org,approval.actorId,true);
     return s;

@@ -1,5 +1,7 @@
 # Дорожная карта
 
+Актуально: этап1 принят, этап2 ownership/snapshot/migration rehearsal выполнен на копии — [STAGE_UNIVERSAL_2.md](STAGE_UNIVERSAL_2.md). После отчёта остановка. Этап3 (общие drafts/capabilities/authz/idempotency/CAS), дальнейший review/fake, адаптер Postiz и working migration требуют следующих решений владельца.
+
 Текущий приоритет от20.12.2026 — [универсальный автопостинг](UNIVERSAL_PUBLISHING_AUDIT.md), направление согласовано. Этап1 контрактов и отдельного макета завершён — [STAGE_UNIVERSAL_1.md](STAGE_UNIVERSAL_1.md). Прежняя главная зафиксирована отдельно. Следующие этапы — миграция на восстановленной копии → единые drafts → review/fake delivery → адаптер Postiz и UI → локальная приёмка. Каждый начинается после решения владельца. Реальный транспорт согласуется отдельно. Следующие записи описывают предыдущие этапы.
 
 Выбор после J0: **A основной + C дополнительный режим статьи**. J1.1–J1.5 приняты владельцем. J1.6 локально проверен с ограничениями: [STAGE_J1_6.md](STAGE_J1_6.md). Fresh backup/restore, demo editor/conflict/history/freshness/review/fake delivery и16 responsive сочетаний выполнены, прежние build/tests переиспользованы без новых сборок. Ручная upload/zoom/mobile-keyboard/cross-browser приёмка и решение по touch44 остаются явно открыты. После отчёта остановка до решения владельца; F/G/интеграции не начинаются автоматически.

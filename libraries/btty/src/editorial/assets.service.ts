@@ -97,7 +97,13 @@ export class BttyAssetsService {
     });
   }
   async verify(org: string, caseId: string, ids: string[]) {
-    const versions = await this.db.bttyAssetVersion.findMany({where:{organizationId:org,caseId,id:{in:ids}}});
+    return this.verifyScope(org,{caseId},ids);
+  }
+  async verifyContent(org: string, contentItemId: string, ids: string[]) {
+    return this.verifyScope(org,{contentItemId},ids);
+  }
+  private async verifyScope(org: string, scope: {caseId?:string;contentItemId?:string}, ids: string[]) {
+    const versions = await this.db.bttyAssetVersion.findMany({where:{organizationId:org,...scope,id:{in:ids}}});
     if (versions.length!==new Set(ids).size) throw new UnprocessableEntityException({code:'BTTY_ASSET_UNAVAILABLE'});
     for (const v of versions) {
       let hash: string;

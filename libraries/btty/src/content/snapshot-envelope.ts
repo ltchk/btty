@@ -1,0 +1,37 @@
+import { z } from 'zod';
+import { targetSchema } from '../delivery/contracts';
+
+const identity = z.string().min(1);
+const fields = {
+  organizationId: identity, caseId: identity.nullable(), publicationId: identity,
+  revisionId: identity, contentHash: z.string().regex(/^[a-f0-9]{64}$/),
+  platform: identity, format: identity, plannedAt: z.string().datetime().nullable(),
+  target: targetSchema.nullable(),
+  media: z.array(z.object({ assetVersionId: identity, position: z.number().int().nonnegative(),
+    cover: z.boolean(), sha256: z.string().regex(/^[a-f0-9]{64}$/), byteSize: z.number().int().nonnegative(), mime: identity }).strict()),
+};
+const v1 = z.object({ ...fields, caseId: identity }).strict();
+const v2 = z.object({ ...fields, snapshotVersion: z.literal(2), contentItemId: identity,
+  contentItemType: z.enum(['ARTICLE', 'SOCIAL']) }).strict().refine(value =>
+    value.contentItemType === 'SOCIAL' ? value.caseId === null : value.caseId !== null);
+
+// V1 is deliberately untagged. Never normalize/rewrite a stored approval:
+// parsing validates it, while callers retain the original serialized object.
+export function snapshotVersion(value: unknown): 1 | 2 {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('BTTY_SNAPSHOT_INVALID');
+  if (!Object.prototype.hasOwnProperty.call(value, 'snapshotVersion')) { v1.parse(value); return 1; }
+  v2.parse(value); return 2;
+}
+export function snapshotEnvelope(
+  base: z.input<typeof v1> | z.input<typeof v2>,
+  owner: { id: string; type: 'ARTICLE' | 'SOCIAL' }, version: 1 | 2
+) {
+  if (version === 1) {
+    if (owner.type !== 'ARTICLE') throw new Error('BTTY_SNAPSHOT_VERSION_MISMATCH');
+    v1.parse(base);
+    return base; // preserve the exact legacy fields and values
+  }
+  const result = { ...base, snapshotVersion: 2 as const, contentItemId: owner.id, contentItemType: owner.type };
+  v2.parse(result);
+  return result;
+}

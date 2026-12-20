@@ -1,3 +1,7 @@
+## 2026-12-20 — универсальные публикации, этап2
+
+Добавлены ContentItem ARTICLE/SOCIAL и additive owner relations, COMMON/STANDALONE, versioned delivery snapshots и rollback fence. Fresh backup/restore и миграция выполнены только на изолированной копии, исходные105 таблиц/954 строки/17 файлов сохранены.33 DB/concurrency/rollback checks,57 contract tests и targeted types пройдены; детальные результаты/границы — STAGE_UNIVERSAL_2.md. Working DB/UI/runtime/real-publishing запреты сохранены, этап3 не начат.
+
 ## 2026-12-20 — главная и первый этап универсального автопостинга
 
 - Отдельно сохранён утверждённый перенос главной `d075ebb`, runtime `editorial-home-1` не пересобирался.

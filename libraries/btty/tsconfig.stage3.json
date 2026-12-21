@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.stage2.json",
+  "include": ["src/**/*.ts", "../../apps/backend/src/btty/*.ts"]
+}

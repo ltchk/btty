@@ -6,5 +6,5 @@
     "strictNullChecks": true,
     "types": ["node"]
   },
-  "include": ["src/content/*.ts"]
+  "include": ["src/content/contracts.ts", "src/content/api-contracts.ts", "src/content/snapshot-envelope.ts"]
 }

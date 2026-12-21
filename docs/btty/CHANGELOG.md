@@ -1,3 +1,7 @@
+## 2026-12-21 — универсальные публикации, этап3
+
+Единый session API ARTICLE/SOCIAL: пустые drafts, несколько аккаунтов, common/индивидуальные overrides, immutable media/history/restore и duplicate без approval/dispatch. Добавлена additive account/override/archive migration только на восстановленной копии; старые ARTICLE/DERIVED API и snapshots сохранены. Capabilities основаны на native provider metadata/scopes/state, Instagram story явно unverified. Tenant/role/CSRF/revocation/idempotency/CAS проверены. [Отчёт](STAGE_UNIVERSAL_3.md), [API](CONTENT_API.md). Рабочие DB/UI/runtime не менялись, real publishing закрыт; этап4 не начат.
+
 ## 2026-12-20 — универсальные публикации, этап2
 
 Добавлены ContentItem ARTICLE/SOCIAL и additive owner relations, COMMON/STANDALONE, versioned delivery snapshots и rollback fence. Fresh backup/restore и миграция выполнены только на изолированной копии, исходные105 таблиц/954 строки/17 файлов сохранены.33 DB/concurrency/rollback checks,57 contract tests и targeted types пройдены; детальные результаты/границы — STAGE_UNIVERSAL_2.md. Working DB/UI/runtime/real-publishing запреты сохранены, этап3 не начат.

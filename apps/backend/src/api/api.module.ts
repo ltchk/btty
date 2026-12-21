@@ -1,3 +1,6 @@
+import { BttyContentController } from '../btty/content.controller';
+import { BttyContentService } from '@btty/content/content.service';
+import { BttyCapabilitiesService, BTTY_PROVIDER_METADATA } from '@btty/content/capabilities.service';
 import { BttyWorkspaceController } from '../btty/workspace.controller';
 import { BttyWorkspaceService } from '@btty/workspace/workspace.service';
 import { BttyDeliveryController } from '../btty/delivery.controller';
@@ -74,6 +77,7 @@ import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.pr
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 
 const authenticatedController = [
+  BttyContentController,
   BttyWorkspaceController,
   BttyCasesController,
   BttyEditorialController,
@@ -124,6 +128,9 @@ const authenticatedController = [
         ...authenticatedController,
       ],
   providers: [
+    BttyContentService,
+    BttyCapabilitiesService,
+    {provide:BTTY_PROVIDER_METADATA,inject:[IntegrationManager],useFactory:(manager:IntegrationManager)=>(id:string)=>{const p:any=manager.getSocialIntegration(id);return p?{identifier:p.identifier,scopes:p.scopes||[]}:null;}},
     BttyWorkspaceService,
     BttyCasesService,
     BttyEditorialService,

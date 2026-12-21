@@ -1,5 +1,20 @@
 # Backlog Бэтти
 
+## Универсальный автопостинг — этап3
+
+- [x] Этап2 принят, реализация и испытания только на изолированной восстановленной копии.
+- [x] Единый session API ARTICLE/SOCIAL: пустой draft без каналов/case/MASTER, get/list/PATCH.
+- [x] Несколько аккаунтов одной/разных сетей, common + индивидуальные overrides, immutable media/history/restore.
+- [x] Duplicate без approval/dispatch/history источника; собственные media refs и перенос inline HTML; совместимость ARTICLE и прежних DERIVED API.
+- [x] Server capabilities/native metadata/scopes/state, неподтверждённые account-specific форматы не объявляются доступными.
+- [x] Tenant/member/role/CSRF/revocation/idempotency/CAS, конфликт двух окон, атомарные отказы.
+- [x] 24 различные API-группы, targeted types, 59 различных unit tests; миграция/restore/startup gate на копии, working105/954/17 неизменны.
+- [ ] Приёмка этапа3 владельцем.
+- [ ] Отдельное разрешение этапа4: общий review/preview/fake delivery и состояние каталога.
+- [ ] Затем адаптеры Postiz composer/calendar и UI, отдельно согласованные рабочие migration/deployment.
+
+[Отчёт](docs/btty/STAGE_UNIVERSAL_3.md), [API](docs/btty/CONTENT_API.md). Реальные отправки закрыты, UI не менялся. Следующие записи исторические.
+
 ## Универсальный автопостинг — этап2
 
 - [x] Этап1 принят владельцем; прежняя главная сохранена отдельно.
@@ -8,8 +23,8 @@
 - [x] Составные FK, owner locks, immutable identity/history, EXECUTING и UNKNOWN проверены на копии;33 DB/concurrency/rollback checks пройдены.
 - [x] Старый snapshot v1 сохраняется, явный v2 для SOCIAL реализован; targeted typecheck и57 contract tests пройдены.
 - [x] Откат с сохранённой расширенной схемой и fence SOCIAL: старый startup gate не обходится, прежний клиент создаёт/читает/редактирует ARTICLE; forward backup/restore сохраняет все таблицы.
-- [ ] Приёмка этапа2 и отдельное разрешение этапа3.
-- [ ] Этап3: единые draft APIs, серверные member/role/tenant/idempotency/CAS, common/overrides/media и account capabilities; working DB по-прежнему не мигрировать автоматически.
+- [x] Приёмка этапа2 и отдельное разрешение этапа3 получены.
+- [x] Этап3: единые draft APIs, серверные member/role/tenant/idempotency/CAS, common/overrides/media и account capabilities; working DB по-прежнему не мигрировать автоматически.
 
 Отчёт/ограничения — [STAGE_UNIVERSAL_2.md](docs/btty/STAGE_UNIVERSAL_2.md). Новых UI и внешних отправок нет; этап3 не начинать до подтверждения. Нижеследующие приоритеты — история предыдущего решения.
 

@@ -1,3 +1,5 @@
+import { assertContentMember } from '../content/access';
+import { assertContentEditable, lockContent } from '../delivery/write-lock';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { BttyEditorialService, versionConflict } from './editorial.service';
@@ -57,31 +59,61 @@ export class BttyAssetsService {
       return { sha256, storageKey, byteSize: size, mime: detected.mime };
     } finally { await fs.unlink(temp).catch(() => undefined); }
   }
-  async register(org: string, actor: string, caseId: string, input: unknown) {
-    const data = parse(assetSchema, input);
-    // Validate ownership before any filesystem work. Transaction rechecks it under row lock.
-    if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();
-    const media = await this.db.media.findFirst({ where: { id: data.mediaId, organizationId: org, deletedAt: null, status: 'ready' } });
-    if (!media) throw new UnprocessableEntityException({ code: 'BTTY_SOURCE_MEDIA_UNAVAILABLE' });
-    const bytes = await this.snapshot(org, media);
-    return this.db.$transaction(async tx => {
-      await this.editorial.lock(tx, org, caseId);
+  async register(org:string,actor:string,caseId:string,input:unknown) {
+    return this.registerOwned(org,actor,{caseId},input,false);
+  }
+  async registerContent(org:string,actor:string,contentItemId:string,input:unknown) {
+    await assertContentMember(this.db,org,actor,true);
+    const item=await this.db.bttyContentItem.findFirst({where:{id:contentItemId,organizationId:org}});
+    if(!item)throw new NotFoundException();
+    const c=await this.db.bttyCase.findFirst({where:{organizationId:org,contentItemId},select:{id:true}});
+    return this.registerOwned(org,actor,{contentItemId,caseId:c?.id||null},input,true);
+  }
+  private async registerOwned(org:string,actor:string,scope:{caseId?:string;contentItemId?:string},input:unknown,contentScope:boolean) {
+    const data=parse(assetSchema,input);
+    if(!contentScope&&!await this.db.bttyCase.count({where:{id:scope.caseId,organizationId:org}}))throw new NotFoundException();
+    const media=await this.db.media.findFirst({where:{id:data.mediaId,organizationId:org,deletedAt:null,status:'ready'}});
+    if(!media)throw new UnprocessableEntityException({code:'BTTY_SOURCE_MEDIA_UNAVAILABLE'});
+    const bytes=await this.snapshot(org,media);
+    return this.db.$transaction(async tx=>{
+      if(contentScope){await assertContentMember(tx,org,actor,true);await lockContent(tx,org,scope.contentItemId);await assertContentEditable(tx,org,scope.contentItemId);}
+      else await this.editorial.lock(tx,org,scope.caseId);
       await tx.$queryRaw`SELECT id FROM "Media" WHERE id=${media.id} AND "organizationId"=${org} FOR UPDATE`;
-      if (!await tx.media.count({ where: { id: media.id, organizationId: org, deletedAt: null, status: 'ready', path: media.path } })) throw new ConflictException({ code: 'BTTY_MEDIA_CHANGED' });
-      const identity = { organizationId: org, caseId, sourceSystem: data.sourceSystem, externalId: data.externalId };
-      let asset = await tx.bttyAsset.findUnique({ where: { organizationId_caseId_sourceSystem_externalId: identity } });
-      if (asset) {
-        const last = await tx.bttyAssetVersion.findUniqueOrThrow({ where: { organizationId_assetId_number: { organizationId: org, assetId: asset.id, number: asset.version } } });
-        if (last.sha256 === bytes.sha256 && (last.sourceVersion || null) === (data.sourceVersion || null)) return { ...asset, revision: last };
-        if (asset.version !== data.expectedVersion || asset.archived) throw versionConflict();
-        asset = await tx.bttyAsset.update({ where: { id: asset.id }, data: { version: { increment: 1 } } });
-      } else {
-        if (data.expectedVersion !== 0) throw versionConflict();
-        asset = await tx.bttyAsset.create({ data: identity });
-      }
-      const revision = await tx.bttyAssetVersion.create({ data: { ...bytes, organizationId: org, caseId, assetId: asset.id, number: asset.version,
-        mediaId: media.id, actorId: actor, sourceVersion: data.sourceVersion } }); return { ...asset, revision };
+      if(!await tx.media.count({where:{id:media.id,organizationId:org,deletedAt:null,status:'ready',path:media.path}}))throw new ConflictException({code:'BTTY_MEDIA_CHANGED'});
+      const identity={organizationId:org,...scope,sourceSystem:data.sourceSystem,externalId:data.externalId};
+      let asset=await tx.bttyAsset.findFirst({where:identity});
+      if(asset){
+        const last=await tx.bttyAssetVersion.findUniqueOrThrow({where:{organizationId_assetId_number:{organizationId:org,assetId:asset.id,number:asset.version}}});
+        if(last.sha256===bytes.sha256&&(last.sourceVersion||null)===(data.sourceVersion||null))return {...asset,revision:last};
+        if(asset.version!==data.expectedVersion||asset.archived)throw versionConflict();
+        asset=await tx.bttyAsset.update({where:{id:asset.id},data:{version:{increment:1}}});
+      }else{if(data.expectedVersion!==0)throw versionConflict();asset=await tx.bttyAsset.create({data:identity});}
+      const revision=await tx.bttyAssetVersion.create({data:{...bytes,organizationId:org,...scope,assetId:asset.id,number:asset.version,mediaId:media.id,actorId:actor,sourceVersion:data.sourceVersion}});
+      if(contentScope)await tx.bttyActionEvent.create({data:{organizationId:org,...scope,actorId:actor,action:'CONTENT_ASSET_REGISTERED',details:{assetId:asset.id,assetVersionId:revision.id}}});
+      return {...asset,revision};
     });
+  }
+  async cloneContentVersions(tx:any,org:string,actor:string,source:string,target:string,ids:string[]) {
+    await this.verifyContent(org,source,ids);
+    const rows=await tx.bttyAssetVersion.findMany({where:{organizationId:org,contentItemId:source,id:{in:ids}}});
+    if(rows.length!==new Set(ids).size)throw new UnprocessableEntityException({code:'BTTY_ASSET_UNAVAILABLE'});
+    const c=await tx.bttyCase.findFirst({where:{organizationId:org,contentItemId:target},select:{id:true}}),result:Record<string,string>={};
+    for(const row of rows){
+      const a=await tx.bttyAsset.create({data:{organizationId:org,contentItemId:target,caseId:c?.id||null,sourceSystem:'duplicate',externalId:row.id}});
+      const {mediaId,sha256,storageKey,byteSize,mime,sourceVersion}=row;
+      const v=await tx.bttyAssetVersion.create({data:{organizationId:org,contentItemId:target,caseId:c?.id||null,assetId:a.id,number:1,mediaId,sha256,storageKey,byteSize,mime,sourceVersion,actorId:actor}});result[row.id]=v.id;
+    }
+    return result;
+  }
+  async listContent(org:string,actor:string,id:string) {
+    await assertContentMember(this.db,org,actor);
+    if(!await this.db.bttyContentItem.count({where:{organizationId:org,id}}))throw new NotFoundException();
+    return this.db.bttyAsset.findMany({where:{organizationId:org,contentItemId:id},include:{versions:{orderBy:{number:'desc'},include:{media:{select:{originalName:true,alt:true}}}}},take:100});
+  }
+  async downloadContent(org:string,actor:string,itemId:string,id:string) {
+    await assertContentMember(this.db,org,actor);
+    const v=await this.db.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId:itemId,id}});if(!v)throw new NotFoundException();
+    return this.downloadVersion(v);
   }
   async list(org: string, caseId: string) {
     if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();
@@ -115,9 +147,12 @@ export class BttyAssetsService {
   async download(org: string, caseId: string, id: string) {
     const v = await this.db.bttyAssetVersion.findFirst({ where: { id, organizationId: org, caseId } });
     if (!v) throw new NotFoundException();
+    return this.downloadVersion(v);
+  }
+  private async downloadVersion(v:any) {
     const file = path.join(this.root(), v.storageKey);
     if (await this.digest(file) !== v.sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' });
     const ext:Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
-    return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256,filename:id+'.'+(ext[v.mime]||'bin') };
+    return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256,filename:v.id+'.'+(ext[v.mime]||'bin') };
   }
 }

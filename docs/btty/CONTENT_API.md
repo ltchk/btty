@@ -1,0 +1,87 @@
+# Единое API материалов — этап 3
+
+Реализовано в исходниках и проверено на изолированной восстановленной БД. В рабочем приложении `editorial-home-1` эти маршруты ещё не развёрнуты; его БД не мигрирована. Результаты — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Существующие `/btty/cases` API сохраняются.
+
+## Доступ и запись
+
+Пути ниже относительно backend; внешний proxy добавляет `/api`, если это предусмотрено конфигурацией приложения. Общий префикс — `/btty/v1/content`.
+
+Используются прежние session authentication, `BttySessionGuard`, Origin/CSRF и активная Organization. OAuth/API key/impersonation не дают доступ. Сервер повторно проверяет действующее членство в транзакции: чтение — участнику, запись — ADMIN/SUPERADMIN. organizationId и actor берутся из сессии, не из тела запроса. Принадлежность материала, канала и медиа проверяется независимо от знания ID.
+
+Create, PATCH, duplicate и restore требуют `Idempotency-Key`: 1–128 символов `[A-Za-z0-9._:-]`. Ключ общий с прежним журналом человеческих действий в Organization. Совпадающие actor/операция/нормализованное тело возвращают **исходный результат**, даже после последующих правок; иной запрос с тем же ключом получает409. Отозванное членство или write-role запрещает и повтор старого запроса. Журнал — существующий `BttyActionEvent`, отдельной таблицы receipt нет.
+
+Результат этих записей: `{ "id": "…", "type": "SOCIAL", "version": 7 }`. Полный материал читается отдельным GET. `expectedVersion` — текущая **BttyContentItem.version**, а не номер редакции или case.version. Это монотонный токен совокупности: изменение нескольких назначений или регистрация медиа может увеличить его больше чем на1. Перед следующей записью после регистрации файлов нужен свежий GET. Конкурентная запись с устаревшей версией получает409; транзакция не оставляет частичных правок.
+
+## Маршруты
+
+| Метод и суффикс | Назначение |
+| --- | --- |
+| GET `/capabilities` | Возможности аккаунтов активного проекта; маршрут зарегистрирован раньше `/:id`. |
+| GET `/` | Массив материалов: limit1–100 (default30), offset0–10000, type ARTICLE/SOCIAL, format article/post/story/short_video/video/carousel, integrationId. Сортировка updatedAt DESC/id ASC. |
+| POST `/` | Новый ARTICLE или SOCIAL. |
+| GET `/:id` | Материал, caseId либо null, COMMON и публикации с working content, overrides, account, revision ID/number, editorialStatus и archived. |
+| PATCH `/:id` | CAS-редактирование, описанное ниже. |
+| GET `/:id/history` | Два массива revisions/events с прежними limit/offset; каждая коллекция пагинируется отдельно. |
+| POST `/:id/restore` | Новая редакция из исторической, без перезаписи истории. |
+| POST `/:id/duplicate` | Новый draft с новыми идентификаторами. |
+| GET `/:id/assets` | Immutable media этого материала и их версии, включая признак архива. |
+| POST `/:id/assets` | Регистрация уже загруженного своего Media через прежний immutable media contract. |
+| GET `/:id/asset-versions/:version/download` | Защищённое скачивание собственной версии с private/no-store и nosniff. |
+
+Каталог возвращает одну строку на материал, независимо от числа назначений. `format=article` выбирает ARTICLE; другие форматы проверяют исходное намерение SOCIAL либо активное назначение, включая DERIVED статьи. Фильтры формата и аккаунта являются отдельными условиями наличия в материале, а не требованием одного и того же назначения. Архивные назначения не удовлетворяют фильтру аккаунта/назначения.
+
+## Создание и редактирование
+
+Минимальный SOCIAL без каналов, COMMON, MASTER и объекта:
+
+```json
+{ "type": "SOCIAL", "format": "post", "title": "Новости команды" }
+```
+
+Общий текст и два аккаунта одной сети:
+
+```json
+{
+  "type": "SOCIAL",
+  "format": "post",
+  "common": { "body": "Общий текст", "format": "text" },
+  "destinations": [
+    { "clientId": "00000000-0000-4000-8000-000000000001", "platformKey": "telegram", "formatKey": "post", "integrationId": "account-a", "overrides": {} },
+    { "clientId": "00000000-0000-4000-8000-000000000002", "platformKey": "telegram", "formatKey": "post", "integrationId": "account-b", "overrides": { "body": "Индивидуальный текст" } }
+  ]
+}
+```
+
+Здесь account-a/account-b — заменяемые идентификаторы реальных собственных Integration, не создаваемые API записи. Допускаются разные платформы и nullable integrationId неполного draft. Повтор clientId или активного account+format отвергается. Чужой/удалённый аккаунт или несоответствующий provider не принимается. Известный неподдерживаемый формат получает422. UNKNOWN/UNAVAILABLE и неподтверждённый формат можно сохранить как неполный draft; это не право согласования/отправки.
+
+PATCH SOCIAL:
+
+```json
+{ "expectedVersion": 7, "common": { "body": "Изменённый общий текст" } }
+```
+
+`common` — частичная правка: неуказанные поля сохраняются. Массивы/settings заменяются целиком при явной передаче. Непереданный `destinations` сохраняет весь активный набор. Переданный массив заменяет активный набор: отсутствующие назначения архивируются, их IDs/редакции/события остаются. В переданном назначении отсутствие overrides/integrationId сохраняет прежнее значение; явный overrides заменяет весь индивидуальный snapshot, `{}` возвращает наследование. Пустые строки/массивы очищают поля. Правка common сохраняет индивидуальные поля; новая эффективная редакция создаётся только при изменении payload или значимых метаданных наследования/назначения. Исторический restore всегда добавляет редакцию.
+
+ARTICLE создаётся через тот же контракт статьи, что и ранее:
+
+```json
+{ "type": "ARTICLE", "title": "Уход за липами", "master": { "body": "Статья", "format": "text" } }
+```
+
+PATCH ARTICLE принимает expectedVersion, title и частичный master, включая media. Общий API использует существующие cases/editorial-сервисы в той же транзакции. Старые case/master/derived endpoints и их собственные CAS-токены сохраняются; их правки также меняют агрегатную contentItem.version. SOCIAL не принимает master, ARTICLE не принимает common/destinations/social format. Старые производные создаются/редактируются прежним API, без смены их идентичности.
+
+## Медиа, история и дублирование
+
+Сначала создать draft, загрузить файл штатным Media API Postiz, затем зарегистрировать его через `/:id/assets`. Тело регистрации использует прежние mediaId, sourceSystem, externalId, expectedVersion и необязательный sourceVersion. Сервер проверяет собственный локальный файл, размер/MIME/bytes и создаёт неизменяемую AssetVersion. Повтор sourceSystem/externalId/sourceVersion с теми же bytes не размножает версию; новые bytes требуют актуальный asset.expectedVersion и создают новую immutable версию. После свежего GET material.version передать media refs в common/overrides/master. Порядок/обложка/исключение media входят в новую редакцию; произвольные чужие AssetVersion ID запрещены. HTML проходит прежнюю канонизацию, inline images используют frozen version refs.
+
+Restore принимает expectedVersion, publicationId и revisionNumber. Для SOCIAL COMMON восстанавливается полным историческим payload с обновлением только наследуемых полей назначений. STANDALONE восстанавливается как явный полный override: актуальные аккаунт/формат сохраняются, остальные индивидуальные версии не теряются. Архивное назначение сначала нужно явно вернуть в активный набор. Для ARTICLE MASTER используется прежний restore; DERIVED — прежний endpoint восстановления производной.
+
+Duplicate принимает expectedVersion и необязательный title. Копируются текущий payload и активные назначения, но не прежняя история, approvals, commands, attempts, native Post links или результаты отправки. Immutable файлы той же Organization повторно используются через новые логические assets/version IDs; frozen HTML refs переназначаются на них. ARTICLE получает настоящие новые case/MASTER и DERIVED со ссылкой на новую MASTER revision и NEEDS_SYNC. SOCIAL не получает case/MASTER.
+
+## Возможности аккаунта и границы
+
+Сервер использует `IntegrationManager` Postiz v2.26.4 и явные адаптеры просмотренного provider-кода: telegram, vk, wordpress, instagram, instagram-standalone, youtube, tiktok, tiktok-business. Возвращаются только имя/ID/providerVersion/formats/status/reason и unverifiedFormats, без токенов. Учитываются disabled/deleted/refreshNeeded/inBetweenSteps/tokenExpiration и сохранённые обязательные scopes. Непроверенный адаптер или недостаточные scopes → UNKNOWN; неготовое подключение → UNAVAILABLE.
+
+VERIFIED означает совместимость с локальной реализацией и доступными метаданными, а не проверку живого аккаунта или произвольного media payload. Instagram story исключена из подтверждённых formats и попадает в unverifiedFormats: текущая запись auth не хранит account_type, необходимый для подтверждения допустимости Stories. Клиент не может сам передать VERIFIED. Перед review/delivery нужны проверки конкретных media/provider DTO, свежих полномочий и формата; это следующий согласуемый этап.
+
+Существующие revisions/media/approval/history и ограничения EXECUTING/UNKNOWN остаются общими. V1 и непривязанный v2 snapshot сохраняют прежнее представление; integrationId добавляется в v2 только при привязке аккаунта. Изменение binding/overrides/archive отзывает прежнее одобрение и блокирует READY, не возвращая UNKNOWN в очередь. SOCIAL review/dispatch endpoints и адаптер composer/calendar этим этапом не включены. Native отправка остаётся закрытой.

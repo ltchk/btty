@@ -1,4 +1,4 @@
-import { assertCaseEditable } from '../delivery/write-lock';
+import { assertCaseEditable, lockCase } from '../delivery/write-lock';
 import { canonicalArticle } from './article-content';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, BttyCase } from '@prisma/client';
@@ -9,6 +9,10 @@ type Tx = Prisma.TransactionClient;
 @Injectable()
 export class BttyCasesService {
   constructor(private readonly db: PrismaService) {}
+  inTransaction(tx:Tx) { return new BttyCasesService(tx as PrismaService); }
+  private transaction<T>(work:(tx:Tx)=>Promise<T>):Promise<T> {
+    return typeof (this.db as any).$transaction==='function' ? this.db.$transaction(work) : work(this.db as Tx);
+  }
   private card(c: BttyCase) {
     return { title: c.title, workDate: c.workDate?.toISOString().slice(0, 10) || null, address: c.address,
       sourceDescription: c.sourceDescription, sourceMaterials: c.sourceMaterials };
@@ -20,8 +24,7 @@ export class BttyCasesService {
     if (found !== ids.length) throw new UnprocessableEntityException({ code: 'BTTY_SOURCE_MEDIA_UNAVAILABLE' });
   }
   private async caseLock(tx: Tx, org: string, id: string) {
-    const rows = await tx.$queryRaw`SELECT id FROM btty_cases WHERE id=${id} AND "organizationId"=${org} FOR UPDATE`;
-    if (!(rows as any[]).length) throw new NotFoundException();
+    await lockCase(tx,org,id);
     return tx.bttyCase.findUniqueOrThrow({ where: { id, organizationId: org } });
   }
   async get(org: string, id: string) {
@@ -47,7 +50,7 @@ export class BttyCasesService {
     };
     const existing = await replay(); if (existing) return existing;
     try {
-      const row = await this.db.$transaction(async tx => {
+      const row = await this.transaction(async tx => {
         await this.media(tx, org, card.sourceMaterials);
         const c = await tx.bttyCase.create({ data: { ...card, workDate: card.workDate ? new Date(card.workDate + 'T00:00:00Z') : null,
           organizationId: org, externalCaseId: key, creationHash, createdById: actor } });
@@ -67,7 +70,7 @@ export class BttyCasesService {
   }
   async update(org: string, actor: string, id: string, input: unknown, restore = false) {
     const data: any = parse(restore ? restoreSchema : patchCaseSchema, input);
-    await this.db.$transaction(async tx => {
+    await this.transaction(async tx => {
       const c = await this.caseLock(tx, org, id);
       await assertCaseEditable(tx,org,id);
       if (c.version !== data.expectedVersion) throw new ConflictException({ code: 'BTTY_VERSION_CONFLICT' });
@@ -98,7 +101,7 @@ export class BttyCasesService {
   }
   async updateMaster(org: string, actor: string, id: string, input: unknown, restore = false) {
     const data: any = parse(restore ? restoreSchema : patchMasterSchema, input);
-    await this.db.$transaction(async tx => {
+    await this.transaction(async tx => {
       // Same case lock as card writes: serializes master changes, restores and
       // future sync commits without holding a lock across any external call.
       await this.caseLock(tx, org, id);

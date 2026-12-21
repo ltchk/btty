@@ -12,7 +12,7 @@ const fields = {
 };
 const v1 = z.object({ ...fields, caseId: identity }).strict();
 const v2 = z.object({ ...fields, snapshotVersion: z.literal(2), contentItemId: identity,
-  contentItemType: z.enum(['ARTICLE', 'SOCIAL']) }).strict().refine(value =>
+  integrationId: identity.optional(), contentItemType: z.enum(['ARTICLE', 'SOCIAL']) }).strict().refine(value =>
     value.contentItemType === 'SOCIAL' ? value.caseId === null : value.caseId !== null);
 
 // V1 is deliberately untagged. Never normalize/rewrite a stored approval:

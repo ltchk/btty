@@ -247,3 +247,12 @@ useReceiptAction сохраняет payload/key до определённого 
 Владелец принял этап1 и разрешил только этап2 на восстановленной копии, с сохранением working DB/UI и запрета отправки. Принята additive модель BttyContentItem ARTICLE/SOCIAL; прежние case-связи остаются для совместимости, новые основные связи используют organization/contentItem. V1 snapshots не переписываются, v2 имеет явную версию/владельца. COMMON не является доставляемым.
 
 Откат приложения сохраняет расширенную схему и новые SOCIAL, при writerVersion=1 SOCIAL writers заблокированы. Нельзя удалять SOCIAL reverse SQL или заменять БД старым dump после появления новых записей. Старый startup gate продолжает проверять полную точную историю и схему; пакет совместимости несёт новые schema/history artifacts вместе с прежними binaries/client. Результат — STAGE_UNIVERSAL_2.md. Обратная миграция схемы и working deployment не разрешены. Этап3 требует следующего согласования.
+
+
+## ADR-042 — единый draft API и точная привязка аккаунта
+
+Этап2 принят, этап3 разрешён владельцем и проверен на изолированной копии. BttyContentItem остаётся единым владельцем ARTICLE/SOCIAL, общий API `/btty/v1/content` не создаёт параллельных редакций/approval/history. ARTICLE переиспользует cases/editorial внутри общей транзакции; SOCIAL сохраняет COMMON/STANDALONE без case/MASTER и допускает отсутствие каналов. Точный аккаунт хранится на назначении, несколько аккаунтов одной сети независимы.
+
+Выбран snapshot индивидуальных overrides: отсутствие поля наследуется, явное пустое значение очищает, переданный override заменяет набор, `{}` возвращает наследование. Common PATCH частичный; полный список назначений архивирует удалённые без потери истории. ContentItem.version — общий монотонный CAS, включая legacy writers и assets; idempotency receipts живут в существующем ActionEvent и не обходят актуальные права. Duplicate копирует контент/новые media IDs, но не полномочия/команды/историю источника.
+
+Capabilities выводятся сервером из native IntegrationManager, просмотренного adapter-кода, сохранённых scopes и состояния. VERIFIED не подтверждает live account/media payload или право отправки; Instagram story отдельно unverified без account_type. V1/unbound v2 snapshots сохранены; bound account входит в v2 и инвалидирует прежний approval при смене. Рабочее внедрение/новый UI и SOCIAL review/dispatch этим решением не разрешены. [API](CONTENT_API.md), [проверки/ограничения](STAGE_UNIVERSAL_3.md). Остановиться до решения по этапу4, реальные отправки закрыты.

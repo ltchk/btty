@@ -384,6 +384,8 @@ model Customer {
 }
 
 model Integration {
+  bttyPublications BttyPublication[]
+  @@unique([organizationId, id])
   id                    String                 @id @default(cuid())
   internalId            String
   organizationId        String
@@ -2001,6 +2003,7 @@ model BttyContentItem {
   organizationId String
   type BttyContentType
   title String @default("")
+  formatKey String?
   version Int @default(1)
   createdById String
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -2063,6 +2066,10 @@ model BttyPublication {
   contentItemId String @default(dbgenerated("btty_default_content_owner()"))
   caseId String?
   kind BttyPublicationKind
+  integrationId String?
+  contentOverrides Json @default("{}")
+  archived Boolean @default(false)
+  integration Integration? @relation(fields: [organizationId, integrationId], references: [organizationId, id], onDelete: Restrict)
   variantKey String
   platformKey String?
   formatKey String?

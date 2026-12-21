@@ -1,0 +1,27 @@
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { BttyContentService } from '@btty/content/content.service';
+import { BttyAssetsService } from '@btty/editorial/assets.service';
+import { pageSchema,parse } from '@btty/cases/contracts';
+import { BttySessionGuard } from './session.guard';
+const uuid=(id:string)=>parse(z.string().uuid(),id);
+const requestKey=(key:unknown)=>parse(z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),key);
+@Controller('/btty/v1/content')
+@UseGuards(BttySessionGuard)
+export class BttyContentController {
+ constructor(private readonly content:BttyContentService,private readonly assets:BttyAssetsService){}
+ @Get('/capabilities') capabilities(@Req() r:any){return this.content.accountCapabilities(r.org.id,r.user.id);}
+ @Get() list(@Req() r:any,@Query() q:unknown){return this.content.list(r.org.id,r.user.id,q);}
+ @Post() create(@Req() r:any,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.create(r.org.id,r.user.id,requestKey(key),b);}
+ @Get('/:id') get(@Req() r:any,@Param('id') id:string){return this.content.get(r.org.id,r.user.id,uuid(id));}
+ @Patch('/:id') patch(@Req() r:any,@Param('id') id:string,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.patch(r.org.id,r.user.id,uuid(id),requestKey(key),b);}
+ @Post('/:id/duplicate') duplicate(@Req() r:any,@Param('id') id:string,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.duplicate(r.org.id,r.user.id,uuid(id),requestKey(key),b);}
+ @Post('/:id/restore') restore(@Req() r:any,@Param('id') id:string,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.restore(r.org.id,r.user.id,uuid(id),requestKey(key),b);}
+ @Get('/:id/history') history(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.content.history(r.org.id,r.user.id,uuid(id),p.limit,p.offset);}
+ @Get('/:id/assets') listAssets(@Req() r:any,@Param('id') id:string){return this.assets.listContent(r.org.id,r.user.id,uuid(id));}
+ @Post('/:id/assets') registerAsset(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.assets.registerContent(r.org.id,r.user.id,uuid(id),b);}
+ @Get('/:id/asset-versions/:version/download') async download(@Req() r:any,@Param('id') id:string,@Param('version') v:string,@Res({passthrough:true}) res:any){
+  const file=await this.assets.downloadContent(r.org.id,r.user.id,uuid(id),uuid(v));
+  res.set({'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':'attachment; filename="'+file.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','ETag':'"'+file.sha256+'"'});return new StreamableFile(file.stream);
+ }
+}

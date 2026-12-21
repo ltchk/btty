@@ -38,6 +38,7 @@ export class BttySnapshotsService {
     return rows;
   }
   async snapshot(tx:Tx,org:string,p:any,verifyBytes=false,envelopeVersion?:1|2) {
+    if(p.archived)throw conflict('BTTY_PUBLICATION_ARCHIVED');
     if (p.kind==='COMMON') throw conflict('BTTY_COMMON_NOT_DELIVERABLE');
     const social=p.kind==='STANDALONE';
     const owner=social ? await tx.bttyContentItem.findFirst({where:{id:p.contentItemId,organizationId:org,type:'SOCIAL'}})
@@ -63,18 +64,19 @@ export class BttySnapshotsService {
       masterRevision=await tx.bttyRevision.findUniqueOrThrow({where:{organizationId_publicationId_number:{organizationId:org,publicationId:master.id,number:master.version}}});
     }
     const fresh=social || p.kind==='MASTER' || p.lastCheckedMasterRevisionId===masterRevision.id && ['CURRENT','SYNCED'].includes(p.syncStatus);
-    const snapshot=snapshotEnvelope({organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:r.id,contentHash:r.contentHash,
+    const snapshot=snapshotEnvelope({...(p.integrationId?{integrationId:p.integrationId}:{}),organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:r.id,contentHash:r.contentHash,
       platform:p.kind==='MASTER'?'wordpress':p.platformKey,format:p.kind==='MASTER'?'article':p.formatKey,
       plannedAt:p.plannedAt?.toISOString()||null,target:target.success?target.data:null,
-      media:joins.map(x=>({assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,sha256:x.assetVersion.sha256,byteSize:x.assetVersion.byteSize,mime:x.assetVersion.mime}))},owner,envelopeVersion||(social?2:1));
+      media:joins.map(x=>({assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,sha256:x.assetVersion.sha256,byteSize:x.assetVersion.byteSize,mime:x.assetVersion.mime}))},owner,envelopeVersion||(social||p.integrationId?2:1));
     return {snapshot,hash:fingerprint(snapshot),fresh,masterRevisionId:masterRevision?.id||null,revision:r};
   }
   async gate(tx:Tx,org:string,p:any,approvalId:string,expectedHash:string,verifyBytes:boolean) {
     const approval=await tx.bttyApproval.findFirst({where:{id:approvalId,organizationId:org,publicationId:p.id}});
-    let version:1|2=p.kind==='STANDALONE'?2:1;
+    let version:1|2=p.kind==='STANDALONE'||p.integrationId?2:1;
     if (approval) {
       try { version=snapshotVersion(approval.snapshot); } catch { throw conflict('BTTY_APPROVAL_INVALIDATED'); }
     }
+    if(approval&&((approval.snapshot as any).integrationId||null)!==(p.integrationId||null))throw conflict('BTTY_APPROVAL_INVALIDATED');
     const s=await this.snapshot(tx,org,p,verifyBytes,version);
     if (!s.fresh) throw conflict('BTTY_PUBLICATION_STALE');
     if (!s.snapshot.target) throw conflict('BTTY_RECIPIENT_REQUIRED');

@@ -24,6 +24,13 @@ describe('versioned delivery snapshots', () => {
     expect(snapshotVersion(legacy)).toBe(1);
     expect(fingerprint(value)).not.toBe(fingerprint(legacy));
   });
+  it('binds v2 to the selected account without changing an unbound legacy v2', () => {
+    const base = { ...legacy, caseId: null };
+    const first = snapshotEnvelope({ ...base, snapshotVersion: 2, contentItemId: 'social', contentItemType: 'SOCIAL', integrationId: 'first' }, { id: 'social', type: 'SOCIAL' }, 2);
+    const second = snapshotEnvelope({ ...base, snapshotVersion: 2, contentItemId: 'social', contentItemType: 'SOCIAL', integrationId: 'second' }, { id: 'social', type: 'SOCIAL' }, 2);
+    expect(fingerprint(first)).not.toBe(fingerprint(second));
+    expect(snapshotVersion(snapshotEnvelope(base, { id: 'social', type: 'SOCIAL' }, 2))).toBe(2);
+  });
   it.each([null, [], { ...legacy, snapshotVersion: 1 }, { ...legacy, snapshotVersion: 3 },
     { ...legacy, caseId: null }, { ...legacy, contentItemId: 'hidden' },
     { ...legacy, snapshotVersion: 2, contentItemId: 'x', contentItemType: 'SOCIAL' },

@@ -121,3 +121,14 @@ J0: изменений оригинальных компонентов Postiz н
 ## Универсальные публикации — этап2
 
 В Prisma добавлены ContentItem/ContentRuntime, COMMON/STANDALONE и owner relations, с сохранением legacy case keys/FK. Две additive migrations включают ручные constraints/triggers, которые Prisma schema не выражает. Оригинальные providers/composer/Temporal/startup verifier не менялись. Собственные snapshots/assets/write-lock используют нового владельца; endpoints/UI остаются прежними. При обновлении Postiz проверять оба поколения schema/client, scoped owner FKs, unchanged v1 snapshots, общий lock и все прежние deny-all paths. Отчёт — STAGE_UNIVERSAL_2.md.
+
+
+## Универсальные публикации — этап3
+
+| Путь | Причина | Проверка |
+| --- | --- | --- |
+| `schema.prisma`, новая migration `20261220220000_btty_content_drafts` | Account FK/backrelation Integration, overrides/archive и aggregate version; provider/approval guards сохраняют прежние API/ID | Isolated deploy, old columns107/107, drift0, restore/startup gate |
+| `apps/backend/src/api/api.module.ts` | ContentController в authenticatedController; native IntegrationManager передаёт узкую metadata-функцию в BTTY capabilities | Реальные Nest session/role/CSRF/tenant HTTP, targeted types; AuthMiddleware не менялся |
+| `libraries/btty/src/cases`, `editorial`, `delivery/snapshots.service.ts` | Cases transaction adapter, общий revision writer/owner lock, content media API, account binding в v2 | Legacy ARTICLE/DERIVED create/edit/duplicate, CAS, media/restore, snapshot tests |
+
+В native providers/DTO/composer/Temporal/deny-all paths/lockfile изменений нет. Capability registry сознательно ограничен просмотренными локальными adapters; после upstream update сверять реальные provider identifiers, scopes, account-type/media ограничения и повышать providerVersion. UNKNOWN/unverified нельзя повышать до поддерживаемого формата по одному наличию UI. Перед будущим composer adapter проверить все native write paths, не давать ему обходить BTTY immutable review/final gate. Этап3 source-only, в working runtime не развёрнут.

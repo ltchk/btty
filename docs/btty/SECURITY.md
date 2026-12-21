@@ -1,5 +1,7 @@
 # Безопасность Бэтти
 
+Дополнение этапа3: единый Content API проверяет session/Origin/CSRF и действующие member/role внутри транзакции, scoped account/media refs, aggregate CAS и idempotency receipts. Отзыв доступа проверен и для старого ключа запроса. Изменения binding/overrides/archive инвалидируют approval/READY, UNKNOWN не повторяется. Результаты и пределы проверки — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md); новый API не развёрнут в рабочей среде, real publishing закрыт.
+
 Статус: требования к реализации, не результат security-аудита. Основной актив — право публикации от имени бизнеса; также защищаются токены, исходные материалы и адреса объектов.
 
 ## Неизменные правила

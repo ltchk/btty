@@ -1,3 +1,5 @@
+import { appendContentRevision } from '../content/revision-writer';
+import { lockCase } from '../delivery/write-lock';
 import { assertCaseEditable } from '../delivery/write-lock';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -13,8 +15,7 @@ export const versionConflict = () => new ConflictException({ code: 'BTTY_VERSION
 export class BttyEditorialService {
   constructor(private readonly db: PrismaService) {}
   async lock(tx: Tx, org: string, caseId: string) {
-    const rows = await tx.$queryRaw`SELECT id FROM btty_cases WHERE id=${caseId} AND "organizationId"=${org} FOR UPDATE`;
-    if (!(rows as any[]).length) throw new NotFoundException();
+    await lockCase(tx,org,caseId);
   }
   async publication(tx: Tx, org: string, caseId: string, id: string) {
     const p = await tx.bttyPublication.findFirst({ where: { id, organizationId: org, caseId, kind: 'DERIVED' } });
@@ -40,18 +41,7 @@ export class BttyEditorialService {
   }
   content(r: any): any { return { title: r.title, body: r.body, format: r.format, summary: '', hashtags: [], links: [], settings: {}, media: [], ...r.content }; }
   async append(tx: Tx, org: string, actor: string, p: any, content: any, extra: any) {
-    await assertCaseEditable(tx,org,p.caseId);
-    const number = ((await tx.bttyRevision.aggregate({ where: { organizationId: org, publicationId: p.id }, _max: { number: true } }))._max.number || 0) + 1;
-    const previous = number > 1 ? await tx.bttyRevision.findUnique({ where: { organizationId_publicationId_number: { organizationId: org, publicationId: p.id, number: p.version } } }) : null;
-    extra = { ...extra, provenance: { ...extra.provenance, previousWorkingRevisionId: previous?.id || null,
-      changedFields: Object.keys(content).filter(k => !previous || fingerprint(content[k]) !== fingerprint(this.content(previous)[k])) } };
-    const { title, body, format, ...rich } = content;
-    const revision = await tx.bttyRevision.create({ data: { organizationId: org, caseId: p.caseId, publicationId: p.id, number,
-      title, body, format, content: rich, contentHash: fingerprint(content), actorId: actor, ...extra } });
-    if (rich.media?.length) await tx.bttyRevisionAsset.createMany({ data: rich.media.map((m: any, position: number) => ({
-      organizationId: org, caseId: p.caseId, revisionId: revision.id, assetVersionId: m.assetVersionId, position, cover: m.cover,
-    })) });
-    return revision;
+    return appendContentRevision(tx,org,actor,p,content,extra);
   }
   async get(org: string, caseId: string, id: string) {
     // Consistent head/master/freshness snapshot while concurrent saves serialize on case.

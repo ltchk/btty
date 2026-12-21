@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { articleSchema } from '../cases/contracts';
 import { contentSchema, key } from '../editorial/contracts';
 
-// Stage 1 contracts are independent of persistence and are not HTTP handlers.
+// Shared value contracts remain independent of persistence and HTTP handlers.
 export const socialFormatSchema = z.enum(['post', 'story', 'short_video', 'video', 'carousel']);
 export const socialOverridesSchema = contentSchema.innerType().partial().strict();
-const destinationSchema = z.object({
+export const destinationSchema = z.object({
   clientId: z.string().uuid(),
   platformKey: key,
   formatKey: socialFormatSchema,
@@ -66,7 +66,7 @@ export function parseMaterialDraft(value: unknown) {
   return createSocialMaterialSchema.parse(value);
 }
 
-// Account capabilities are supplied by the future authenticated server
+// Account capabilities are supplied by the authenticated server
 // adapter. An absent/unknown provider record never grants compatibility.
 export const accountCapabilitiesSchema = z.object({
   platformKey: key,
@@ -74,6 +74,7 @@ export const accountCapabilitiesSchema = z.object({
   providerVersion: z.string().min(1).max(128),
   status: z.enum(['VERIFIED', 'UNKNOWN', 'UNAVAILABLE']),
   formats: z.array(socialFormatSchema).max(5),
+  unverifiedFormats: z.array(socialFormatSchema).max(5).optional(),
   reason: z.string().max(1000).default(''),
 }).strict();
 export type AccountCapabilities = z.infer<typeof accountCapabilitiesSchema>;
@@ -92,7 +93,7 @@ export function formatAvailability(
       return { available: false, reason: capability?.reason || 'Возможности аккаунта ещё не подтверждены.' };
     }
     if (!capability.formats.includes(format)) {
-      return { available: false, reason: 'Выбранный формат недоступен для этого аккаунта.' };
+      return { available: false, reason: capability.unverifiedFormats?.includes(format) ? 'Возможности аккаунта для этого формата ещё не подтверждены.' : 'Выбранный формат недоступен для этого аккаунта.' };
     }
   }
   return { available: true, reason: '' };

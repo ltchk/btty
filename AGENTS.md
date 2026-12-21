@@ -18,6 +18,12 @@
 
 Ресурсное исключение этапа2 прямо подтверждено: вход35,65 GiB, ожидаемый дополнительный расход≤2 GiB, аварийная остановка25 GiB, Docker4 CPU/6 GiB. Без полной сборки, скачивания образов и самостоятельной очистки. Прежнее исключение этапа1 закрыто. Это разрешение имеет приоритет над его историческим ограничением выше. Исключение этапа2 закрывается с отчётом; постоянные пороги40/25/60 не меняются.
 
+## Разрешение — универсальный автопостинг, этап3
+
+Этап2 принят. Разрешено единое session API ARTICLE/SOCIAL: drafts/create/read/edit, несколько аккаунтов одной/разных сетей, common/overrides, media/history/duplicate без approval/dispatch, server account capabilities и совместимость прежних ARTICLE API. Tenant/role/CSRF/revocation/idempotency/CAS обязательны; индивидуальные overrides не терять при common edit. Все испытания и нужные migrations только на изолированной копии, working DB/UI/runtime не менять, реальные отправки заблокированы. Сохранить в btty/editorial-core без merge; этап4 не начинать до подтверждения.
+
+Владелец отдельно разрешил этап3 при35,46 GiB, ожидаемом дополнительном расходе≤3 GiB и emergency25 GiB. Docker4 CPU/6 GiB прежний, без полной сборки приложения, скачивания зависимостей/образов или очистки. Прежние исключения закрыты, это ограничено этапом3 и закрывается с отчётом. Постоянные40/25/60 сохранены.
+
 ## Контекст продукта
 
 Бэтти (BTTY), btty.ru — самостоятельно размещаемая платформа контента на базе Postiz. Первый бренд — «Арбокультура»; архитектура поддерживает независимые проекты через Organization. Владелец продукта — Павел, он принимает окончательные решения о функциях, дизайне и бизнес-логике. Общаться по-русски, объяснять решения понятными словами.
@@ -300,3 +306,12 @@ J1.5 принят. Владелец разрешил итоговую приём
 Результат — STAGE_UNIVERSAL_2.md. BttyContentItem/ownership/snapshot v1/v2 и3 additive migrations проверены только на изолированной восстановленной копии.33 PG checks,57 tests/6 suites, targeted types, actual source snapshots (65 v1/1 v2), полный rollback12 SOCIAL-owned таблиц и конкурентный writer epoch пройдены. Старый клиент работает через совместимый schema/history package, startup gate не обходится. Безопасный откат сохраняет расширенную схему и SOCIAL; сначала остановить новые writer/claim запросы и завершить/разобрать EXECUTING, затем writerVersion=1; forward resume=2 не разрешает real publishing.
 
 Working DB не мигрирована:105 таблиц/954 строки/17 файлов и4 старые migrations сохранены, schema drift0. Финальный forward dump восстановлен со совпадением107 таблиц. Runtime editorial-home-1 и UI/14027 прежние,7 healthy. Обе собственные PG-копии остановлены, volumes/backups не удалены. Ресурсное исключение этапа2 закрыто:91 samples,min33,65/end35,45GiB, pressure1, Docker4/6; постоянные40/25/60 сохранены. Остановиться после отчёта до приёмки и разрешения этапа3; никаких рабочих migrations/build/start нового source image/real sends/merge автоматически.
+
+
+## Handoff — универсальный автопостинг, этап3 завершён, 21.12.2026
+
+Этап2 принят. Реализован единый session draft API ARTICLE/SOCIAL, несколько аккаунтов/common/overrides/media/history/restore/duplicate/capabilities и совместимость прежних ARTICLE/DERIVED API. Отчёт — docs/btty/STAGE_UNIVERSAL_3.md; точные маршруты/DTO/CAS — CONTENT_API.md. Только изолированная восстановленная БД:24 различные HTTP-группы, targeted BTTY/controller TypeScript и strict contracts PASS;57 baseline unit tests/6 suites плюс затронутые29/2 suites с2 новыми тестами (59 различных). Common edit сохраняет overrides, duplicate переназначает frozen inline media без переноса approval/commands. Scope/role/revocation/idempotency/CAS проверены, native real send по-прежнему запрещён.
+
+Одна additive account/overrides/archive migration, старые migrations/IDs не переписывались. Первый кандидат CASE атомарно откатился; штатный Prisma rolled-back/deploy после исправления, old columns107/107 и drift0 подтверждены. Финальные startup gate и restore107/107 прошли. Working DB105 таблиц/954 строки/17 файлов/исходная схема неизменны, editorial-home-1/14007 и утверждённые UI/макет14027 прежние,7 healthy. Новое API **не развёрнуто на14007**; полной сборки/production ApiModule bootstrap/новой browser матрицы в этом этапе не было. Собственные PostgreSQL-копии остановлены, volumes/dumps/media сохранены. Не запускать новый source image против рабочей БД автоматически.
+
+Разовое ресурсное исключение этапа3 закрыто: вход35,46/min33,12/end34,02GiB,133 samples, pressure1, без аварийной остановки/очистки/install/pull/full build; Docker4 CPU/6 GiB и постоянные40/25/60 сохранены. Будущий этап требует нового preflight и при необходимости отдельного исключения. После отчёта остановиться до приёмки и явного разрешения этапа4 review/fake delivery; composer/UI/рабочее внедрение/real publishing/merge не начинать автоматически. Успешные независимые proofs повторно не гонять.

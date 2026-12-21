@@ -1,16 +1,16 @@
-# Контракт двух типов материалов — этапы 1–2
+# Контракт двух типов материалов — этапы 1–3
 
-Этап1 принят владельцем, этап2 реализован и проверен на изолированной восстановленной копии — [STAGE_UNIVERSAL_2.md](STAGE_UNIVERSAL_2.md). Модель/миграции и snapshot v1/v2 теперь реализованы в исходниках; рабочая БД и runtime остаются прежними. Следующие разделы API/capabilities/composer относятся к этапам3–5 и не являются готовыми endpoints.
+Этапы1–2 приняты владельцем. Единый draft API этапа3 реализован в исходниках и проверен на изолированной восстановленной копии — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Точные маршруты/DTO/права — [CONTENT_API.md](CONTENT_API.md). Рабочая БД и runtime остаются прежними; SOCIAL review/fake delivery и адаптер composer относятся к следующим согласуемым этапам4–5.
 
 Реализация ownership: contentItem.id прежнего ARTICLE равен case.id; SOCIAL caseId=null. Прежние compound keys/FK сохранены как legacy relations, основные связи дочерних записей используют organizationId/contentItemId. Старый клиент может не передавать owner: BEFORE INSERT выводит его из настоящего case/parent, с обязательной проверкой соответствия. Для SOCIAL никакие case/MASTER не создаются. BttyContentRuntime.writerVersion=1 — fail-closed fence записи SOCIAL при совместимом откате, версия2 возобновляет запись и не разрешает внешний транспорт.
 
 Snapshot v1 остаётся untagged без переписывания JSON/hash; v2 добавляет snapshotVersion=2, contentItemId и contentItemType. Gate использует версию сохранённого approval; неизвестная версия не получает fallback. COMMON не является доставляемой публикацией. Откат — прежние binaries/client + точные новые schema/history artifacts и замороженные SOCIAL, без reverse SQL с потерей материалов.
 
-20.12.2026. Направление утверждено владельцем. Реализованы только независимые входные схемы и правила в `libraries/btty/src/content/contracts.ts`, без регистрации HTTP handlers, изменения БД или подключения к runtime. Сохранение и серверная авторизация описаны ниже как контракт следующих этапов.
+20.12.2026. Контракты `contracts.ts` переиспользуются API, `api-contracts.ts` задаёт PATCH/restore/duplicate/list. ContentItem.formatKey сохраняет намерение SOCIAL, Publication.integrationId/contentOverrides/archived — точный аккаунт, индивидуальные поля и историю удалённого назначения. Связи scoped по Organization; семантика common/override не создаёт второго редакционного ядра.
 
 ## Владелец и виды
 
-Проект остаётся Organization. Будущий BttyContentItem принадлежит ровно одному Organization, имеет ARTICLE либо SOCIAL, optimistic version и общий журнал. Он владеет публикациями/редакциями/медиа/согласованиями/командами существующего ядра; параллельного publisher/history не появляется.
+Проект остаётся Organization. BttyContentItem принадлежит ровно одному Organization, имеет ARTICLE либо SOCIAL, optimistic version и общий журнал. Он владеет публикациями/редакциями/медиа/согласованиями/командами существующего ядра; параллельного publisher/history не появляется.
 
 ARTICLE сохраняет одну MASTER и DERIVED. Существующий BttyCase и его сведения о работах связаны с ARTICLE; существующие ID и case API сохраняются. SOCIAL содержит STANDALONE для назначений, при необходимости COMMON для общего содержания; case и MASTER отсутствуют. COMMON не является статьёй WordPress, не получает target и не отправляется. Допускается материал только с индивидуальными версиями, без COMMON.
 
@@ -48,34 +48,35 @@ ARTICLE сохраняет одну MASTER и DERIVED. Существующий 
 
 SOCIAL разрешает пустой title/common/destinations как неполный draft; канал не обязателен. Общий формат намерения — post/story/short_video/video/carousel. `content.format` означает представление текста (text/markdown/html), а не тип публикации. Назначение имеет отдельный formatKey; material.format — исходное намерение редактора. Само наличие формата в enum не подтверждает поддержку площадкой.
 
-clientId — идентификатор назначения в запросе, не доверенный DB ID. Повтор clientId и повтор platformKey+integrationId+formatKey для выбранного канала отвергаются. Разные аккаунты одной сети разрешены. Назначений не более100; integrationId обязателен перед согласованием/доставкой, но nullable в draft. Проверка принадлежности канала/медиа проекту будет серверной, включая отозванный доступ.
+clientId — идентификатор назначения в запросе, не доверенный DB ID. Повтор clientId и повтор platformKey+integrationId+formatKey для выбранного канала отвергаются. Разные аккаунты одной сети разрешены. Назначений не более100; integrationId обязателен перед согласованием/доставкой, но nullable в draft. Принадлежность канала/медиа проекту и действующие права проверяются сервером, включая повтор со старым idempotency key после отзыва доступа.
 
 ## Общий контент и overrides
 
 Используются прежние rich content поля: title/body/format/summary/hashtags/links/settings/media. Отсутствующее override-поле наследуется из common. Явные пустые строки и массивы очищают поле назначения. Массивы и settings заменяются целиком, не сливаются по индексам/ключам. Нормализация не меняет исходный объект; объединённое содержимое повторно проходит прежнюю media/content validation.
 
-`resolveSocialContent` материализует эффективный контент. Будущая операция save создаёт точную редакцию каждого изменившегося назначения под общим content-item lock/CAS. Правка common сохраняет индивидуальные поля и создаёт новые версии только изменившегося эффективного содержания. Одобрение относится к зафиксированному результату, а worker не вычисляет его из изменяемого common при отправке. Старое одобрение не переносится на новый payload. COMMON, STANDALONE и DERIVED используют существующие revision/approval/history сервисы.
+`resolveSocialContent` материализует эффективный контент. Save создаёт точную редакцию изменившегося назначения под общим content-item lock/CAS; учитываются также binding/overrides/format и восстановление архива. Правка common сохраняет индивидуальные поля. PATCH common частичный, а явно переданный override заменяет индивидуальный snapshot целиком; `{}` возвращает наследование, отсутствие overrides сохраняет прежний. Непереданный destinations сохраняет набор; переданный массив архивирует отсутствующие назначения без удаления истории. Одобрение относится к зафиксированному результату, а worker не вычисляет его из изменяемого common при отправке. Старое одобрение не переносится на новый payload. COMMON, STANDALONE и DERIVED используют существующие revision/history и общие ограничения approval; новые SOCIAL review endpoints ещё не включены.
 
 ## Capability protocol
 
-`accountCapabilitiesSchema` описывает platformKey, integrationId, providerVersion, status VERIFIED/UNKNOWN/UNAVAILABLE, список formats и reason. Будущий аутентифицированный серверный адаптер формирует запись по коду Postiz provider/DTO, типу аккаунта, scopes/permissions и ограничениям медиа. Запись не принимается от клиента как разрешение. Статический перечень7 площадок текущего ядра не является источником истины для реального транспорта.
+`accountCapabilitiesSchema` описывает platformKey, integrationId, providerVersion, status VERIFIED/UNKNOWN/UNAVAILABLE, formats, необязательный unverifiedFormats и reason. Аутентифицированный серверный адаптер формирует запись по IntegrationManager/просмотренному коду native providers и сохранённым scopes/состоянию аккаунта. Instagram story остаётся в unverifiedFormats: account_type не сохраняется текущим auth-кодом. Запись не принимается от клиента как разрешение. Статический перечень7 площадок прежнего редакционного каталога не является источником истины для реального транспорта.
 
-`formatAvailability` проверяет совместимость конкретного формата со всеми выбранными аккаунтами. Нет назначения/нет записи/UNKNOWN/UNAVAILABLE/формат отсутствует — недоступно с причиной. VERIFIED означает только совместимость формата, не authorization/approval и не разрешение отправки. Проверка всех форматов отдельных назначений, файлов, прав и свежести capabilities обязательна сервером перед review и непосредственно dispatch. В первом этапе resolver к реальным аккаунтам не подключён.
+`formatAvailability` проверяет совместимость конкретного формата со всеми выбранными аккаунтами. Нет назначения/нет записи/UNKNOWN/UNAVAILABLE/формат отсутствует или unverified — недоступно с причиной. VERIFIED означает совместимость с локальной реализацией и доступными метаданными, не live authorization/approval и не разрешение отправки. Draft можно сохранить без подтверждённых возможностей; известный неподдерживаемый формат выбранного аккаунта отвергается. Проверка конкретных файлов/provider DTO/прав и свежести capabilities обязательна сервером перед review и непосредственно dispatch на следующем этапе. Внешних проб аккаунтов на этапе3 не было.
 
 В макете используются вымышленные назначения. Telegram/VK/Instagram для поста, Instagram для истории, Instagram/YouTube для короткого видео иллюстрируют входы просмотренного provider-кода, без проверки реального аккаунта. Нет имитации успешной внешней отправки.
 
-## Будущие API и адаптеры — не зарегистрированы
+## Реализованный API и последующие адаптеры
 
 | Путь | Назначение и ограничения |
 | --- | --- |
-| POST /btty/content | Create ARTICLE/SOCIAL, idempotency key в контексте Organization; member/role на сервере. ARTICLE разрешается в прежнюю совместимую статью. |
-| GET /btty/content, GET /btty/content/:id | Общая tenant-проекция, фильтры типа/формата/состояния/канала; без двойного подсчёта назначений. |
-| PATCH /btty/content/:id | expectedVersion/CAS, версии общего и индивидуального содержания; неизменяемые media ID принадлежат тому же материалу/проекту. |
-| POST /btty/content/:id/duplicate | Новый draft и новые идентификаторы; approval/commands/attempts не копируются. |
-| GET /btty/content/capabilities | Проверка аккаунтов активной Organization через серверный provider adapter, причина недоступности форматов. |
-| Existing review/dispatch endpoints | Расширение владельца на contentItem, прежние read/write права и независимость approve от отправки. |
+| POST /btty/v1/content | Create ARTICLE/SOCIAL, idempotency key в контексте Organization; member/role на сервере. ARTICLE разрешается в прежнюю совместимую статью. |
+| GET /btty/v1/content, GET /btty/v1/content/:id | Tenant-проекция, фильтры типа/формата/аккаунта и пагинация; одна строка на материал. |
+| PATCH /btty/v1/content/:id | expectedVersion агрегатного владельца/CAS, common/overrides, собственные immutable media refs. |
+| POST /btty/v1/content/:id/duplicate, /restore | Новый draft без approvals/commands либо append-only восстановление редакции. |
+| GET /btty/v1/content/capabilities | Возможности аккаунтов активной Organization через native metadata adapter, без токенов. |
+| GET /btty/v1/content/:id/history, GET/POST /:id/assets, GET /:id/asset-versions/:version/download | Общие история/immutable media с server tenant/role проверками. |
+| Existing review/dispatch endpoints | Старый ARTICLE API сохранён. Обобщённые SOCIAL preview/review/dispatch — этап4, ещё не реализован. |
 
-Точные transport DTO, порядок routes и идемпотентность реализуются с тестами на этапе3; таблица не обещает работающий endpoint. Нельзя открывать native Postiz writer как временный обход. Composer/media picker/preview/provider settings/calendar/duplicate переиспользуются через адаптер этапа5, не переписываются этим статическим макетом.
+Маршруты зарегистрированы в authenticatedController нового исходного кода; runtime14007 пока старый. Точный договор — CONTENT_API.md. Нельзя открывать native Postiz writer как временный обход. Composer/media picker/preview/provider settings/calendar переиспользуются через адаптер этапа5. Фильтры review/delivery-состояний и новые проекции календаря относятся к последующим этапам.
 
 ## Совместимость и условия миграции этапа2
 

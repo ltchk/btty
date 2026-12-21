@@ -73,4 +73,10 @@ describe('universal material contracts, stage 1', () => {
     expect(() => assertDraftWrite('now')).toThrow();
     expect(() => assertDraftWrite('schedule')).toThrow();
   });
+  it('does not turn unverified per-format eligibility into supported format', () => {
+    const account = accountCapabilitiesSchema.parse({ ...capability, unverifiedFormats: ['story'] });
+    const result = formatAvailability('story', [{ platformKey: 'telegram', integrationId: 'channel-one' }], [account]);
+    expect(result.available).toBe(false);
+    expect(result.reason).toMatch(/не подтверждены/);
+  });
 });

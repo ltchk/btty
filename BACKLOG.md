@@ -1,5 +1,21 @@
 # Backlog Бэтти
 
+## Универсальный автопостинг — этап4
+
+- [x] Этап3 принят владельцем; отдельное ресурсное исключение этапа4 получено.
+- [x] Общие selected/all-in-content previews, submit/approve/return/revoke ARTICLE/SOCIAL через прежний механизм.
+- [x] Exact account/revision/media/settings, COMMON/archive/unverified запреты, отзыв соответствующих approvals и READY.
+- [x] Fake now/schedule, общий план и индивидуальные полные замены, UTC/IANA/DST, reschedule/cancel/CAS.
+- [x] Независимые account commands, partial success, explicit FAILED_SAFE retry, UNKNOWN/lease recovery без blind retry.
+- [x] Обобщённые owner locks, current role/account/final-byte checks, replay и параллельные операции.
+- [x] Общий журнал approvals/commands/attempts/events и актуальные CAS/configuration в Content GET.
+- [x] Pure Postiz validators переиспользованы без SDK/auth/HTTP; native deny-all сохраняется.
+- [ ] Приёмка этапа4 владельцем.
+- [ ] Отдельное разрешение этапа5: Postiz composer/preview/media/calendar adapters и интерфейс двух сценариев.
+- [ ] Позже — отдельно согласованное рабочее backup/migration/build/start, реальные коннекторы не включаются автоматически.
+
+[Отчёт](docs/btty/STAGE_UNIVERSAL_4.md), [API](docs/btty/CONTENT_DELIVERY_API.md). Все испытания — на копии, working DB/UI сохранены. Следующие записи исторические.
+
 ## Универсальный автопостинг — этап3
 
 - [x] Этап2 принят, реализация и испытания только на изолированной восстановленной копии.
@@ -9,8 +25,8 @@
 - [x] Server capabilities/native metadata/scopes/state, неподтверждённые account-specific форматы не объявляются доступными.
 - [x] Tenant/member/role/CSRF/revocation/idempotency/CAS, конфликт двух окон, атомарные отказы.
 - [x] 24 различные API-группы, targeted types, 59 различных unit tests; миграция/restore/startup gate на копии, working105/954/17 неизменны.
-- [ ] Приёмка этапа3 владельцем.
-- [ ] Отдельное разрешение этапа4: общий review/preview/fake delivery и состояние каталога.
+- [x] Приёмка этапа3 владельцем.
+- [x] Отдельное разрешение этапа4: общий review/preview/fake delivery получено; UI-проекции каталога — этап5.
 - [ ] Затем адаптеры Postiz composer/calendar и UI, отдельно согласованные рабочие migration/deployment.
 
 [Отчёт](docs/btty/STAGE_UNIVERSAL_3.md), [API](docs/btty/CONTENT_API.md). Реальные отправки закрыты, UI не менялся. Следующие записи исторические.

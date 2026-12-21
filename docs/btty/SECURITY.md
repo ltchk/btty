@@ -1,5 +1,7 @@
 # Безопасность Бэтти
 
+Этап4: новые approvals/dispatch требуют exact Integration и подтверждённый локальным adapter формат. COMMON/архив/UNKNOWN capabilities исключены, роли обоих участников и аккаунт/настройки/bytes проверяются непосредственно перед bounded fake effect. Проверены revoke/edit/claim contention, replay после отзыва, partial outcomes и отсутствие автоматического UNKNOWN retry. Native deny-all не менялся. [Фактические проверки и пределы](STAGE_UNIVERSAL_4.md), [API](CONTENT_DELIVERY_API.md). Working deployment отсутствует.
+
 Дополнение этапа3: единый Content API проверяет session/Origin/CSRF и действующие member/role внутри транзакции, scoped account/media refs, aggregate CAS и idempotency receipts. Отзыв доступа проверен и для старого ключа запроса. Изменения binding/overrides/archive инвалидируют approval/READY, UNKNOWN не повторяется. Результаты и пределы проверки — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md); новый API не развёрнут в рабочей среде, real publishing закрыт.
 
 Статус: требования к реализации, не результат security-аудита. Основной актив — право публикации от имени бизнеса; также защищаются токены, исходные материалы и адреса объектов.

@@ -16,4 +16,13 @@ describe('D closed contracts and explicit time zones',()=>{
     const base={purpose:'APPROVE',selection:{kind:'SELECTED',publicationIds:[randomUUID()]}};
     for(const field of ['organizationId','actorId','approve','send','state'])expect(()=>parse(previewSchema,{...base,[field]:'forged'})).toThrow();
   });
+  it('accepts a content selection with a shared schedule and explicit individual overrides',()=>{
+    const p=parse(previewSchema,{purpose:'DISPATCH',selection:{kind:'ALL_CURRENT_CONTENT',contentItemId:randomUUID()},schedule:{when:'SCHEDULE',at:'2027-01-03T12:00:00Z'},plans:[{publicationId:randomUUID(),when:'NOW'}]});
+    expect(p.schedule?.timeZone).toBe('UTC');expect(p.plans?.[0].when).toBe('NOW');
+  });
+  it('resolves both fall-back instants and rejects a nonexistent spring-forward offset',()=>{
+    expect(instant({at:'2027-11-07T01:30:00-04:00',timeZone:'America/New_York'}).toISOString()).toBe('2027-11-07T05:30:00.000Z');
+    expect(instant({at:'2027-11-07T01:30:00-05:00',timeZone:'America/New_York'}).toISOString()).toBe('2027-11-07T06:30:00.000Z');
+    expect(()=>instant({at:'2027-03-14T02:30:00-05:00',timeZone:'America/New_York'})).toThrow();
+  });
 });

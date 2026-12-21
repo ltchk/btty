@@ -1,5 +1,7 @@
 # API: подтверждённое и предлагаемое
 
+Этап4: [CONTENT_DELIVERY_API.md](CONTENT_DELIVERY_API.md) — единые selected/all-in-content review и fake dispatch, общее/индивидуальное расписание, cancel/reschedule/history ARTICLE/SOCIAL. Прежние routes сохранены. Исходный код проверен только на копии, не развёрнут на14007. [Draft API](CONTENT_API.md) остаётся общим механизмом сохранения.
+
 Этап3, 20.12.2026: реализованный единый draft API `/btty/v1/content` описан в [CONTENT_API.md](CONTENT_API.md), проверен на изолированной копии. В working runtime14007 ещё не развёрнут. Старые ARTICLE endpoints сохранены; внешний import API ниже остаётся проектом.
 
 Актуально на 13.12.2026. **Внешний import API ниже остаётся проектом. Реализованный session API этапа B описан в конце документа.** Для реализации сначала изучить реальный пакет Make/Drive. Факты Postiz: P04–P08, P18–P20 и D03 в [SOURCES.md](SOURCES.md).

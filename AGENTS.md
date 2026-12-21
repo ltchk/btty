@@ -24,6 +24,12 @@
 
 Владелец отдельно разрешил этап3 при35,46 GiB, ожидаемом дополнительном расходе≤3 GiB и emergency25 GiB. Docker4 CPU/6 GiB прежний, без полной сборки приложения, скачивания зависимостей/образов или очистки. Прежние исключения закрыты, это ограничено этапом3 и закрывается с отчётом. Постоянные40/25/60 сохранены.
 
+## Разрешение — универсальный автопостинг, этап4
+
+Этап3 принят. Разрешены общие ARTICLE/SOCIAL review previews/approval, fake now/schedule, common/individual plans, reschedule/cancel/time zones/history/partial results/dedup/CAS. Обязательны exact revision/account/settings/media, запрет COMMON/archived/unverified formats и blind retry UNKNOWN. Переиспользовать прежние review/delivery/worker, не создавать параллельный publisher. Только изолированная восстановленная копия/fake, working DB/UI/runtime не менять, real sends закрыты. После docs/tests/commit/push остановиться до приёмки; этап5 и merge не разрешены.
+
+Владелец отдельно разрешил этап4 при текущем диске ниже40GiB: дополнительный расход≤3GiB, аварийная остановка25GiB, Docker4 CPU/6GiB. При запросе35,02GiB; повторный preflight34,02GiB, ожидаемый остаток≥31,02GiB, запас до emergency сохранён. Только существующие образы, без full application build/install/pull/очистки. Исключение этапа3 закрыто, новое ограничено этапом4 и закрывается с отчётом. Постоянные40/25/60 не меняются.
+
 ## Контекст продукта
 
 Бэтти (BTTY), btty.ru — самостоятельно размещаемая платформа контента на базе Postiz. Первый бренд — «Арбокультура»; архитектура поддерживает независимые проекты через Organization. Владелец продукта — Павел, он принимает окончательные решения о функциях, дизайне и бизнес-логике. Общаться по-русски, объяснять решения понятными словами.
@@ -315,3 +321,14 @@ Working DB не мигрирована:105 таблиц/954 строки/17 фа
 Одна additive account/overrides/archive migration, старые migrations/IDs не переписывались. Первый кандидат CASE атомарно откатился; штатный Prisma rolled-back/deploy после исправления, old columns107/107 и drift0 подтверждены. Финальные startup gate и restore107/107 прошли. Working DB105 таблиц/954 строки/17 файлов/исходная схема неизменны, editorial-home-1/14007 и утверждённые UI/макет14027 прежние,7 healthy. Новое API **не развёрнуто на14007**; полной сборки/production ApiModule bootstrap/новой browser матрицы в этом этапе не было. Собственные PostgreSQL-копии остановлены, volumes/dumps/media сохранены. Не запускать новый source image против рабочей БД автоматически.
 
 Разовое ресурсное исключение этапа3 закрыто: вход35,46/min33,12/end34,02GiB,133 samples, pressure1, без аварийной остановки/очистки/install/pull/full build; Docker4 CPU/6 GiB и постоянные40/25/60 сохранены. Будущий этап требует нового preflight и при необходимости отдельного исключения. После отчёта остановиться до приёмки и явного разрешения этапа4 review/fake delivery; composer/UI/рабочее внедрение/real publishing/merge не начинать автоматически. Успешные независимые proofs повторно не гонять.
+
+
+## Handoff — универсальный автопостинг, этап4 завершён, 21.12.2026
+
+Этап3 принят. Реализованы общие ARTICLE/SOCIAL selected/all-in-content previews, submit/approve/return/revoke и fake now/schedule, common/individual plans, reschedule/cancel/UTC/IANA/DST, история и partial outcomes. Exact account/revision/media/settings, COMMON/archive/unverified запреты, соответствующий approval/READY invalidation и UNKNOWN без blind retry сохранены. Native DTO/checkValidity/maxLength переиспользуются offline, image dimensions только bound immutable local files; native provider mutation guards не менялись. Новый код source-only, не считать fake SENT проверенной работой реального коннектора. API — CONTENT_DELIVERY_API.md; отчёт — STAGE_UNIVERSAL_4.md.
+
+21 различная API-группа PASS;63/63 unit tests в7 suites, targeted BTTY/controller TypeScript и strict contracts PASS. После последней worker правки отдельно проверены SOCIAL и ARTICLE MASTER/DERIVED: finish scoped по organization/contentItem/command/claimToken/STARTED, чужой attemptId не меняет чужую историю. Исправлен exact command-action receipt replay, DB unique/serialization/deadlock conflicts дают409. Текущие роли проверяются и для replay; concurrency/revocation/media bytes/partial/lease UNKNOWN проверены реально на копии. Полный production AuthMiddleware/login/ApiModule bootstrap и браузерная матрица не выполнялись, UI не менялся.
+
+Новых schema/migrations/таблиц нет. Verified stage3 dump восстановлен в stage4 namespace, final dump/restore107/107 и прежний startup gate прошли. Working105 таблиц/954 строки/17 файлов/исходная схема неизменны; editorial-home-1 e919abf1f896… на14007 прежний,7 healthy. Новое API не развёрнуто на14007. Тестовые PG-копии остановлены, EXECUTING не оставлены, volumes/dumps/checkpoints сохранены. Не запускать новый source image на working DB автоматически; стадии2–3 там ещё не мигрированы.
+
+Ресурсное исключение этапа4 закрыто: при запросе35,02GiB, непосредственный вход~34GiB,157 samples/min32,78GiB, monitor exit33,78GiB; pressure1, Docker4 CPU/6GiB, без аварийной остановки/очистки/install/pull/full build. Последующий замер после остановки нагрузки около34,72GiB. Постоянные40/25/60 и stock monitor не менялись. Будущий этап требует нового preflight и при необходимости отдельного исключения. После отчёта остановиться до приёмки и разрешения этапа5 Postiz composer/calendar/UI; working migration/deployment/real publishing/merge не начинать автоматически. Успешные независимые proofs не повторять.

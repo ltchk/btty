@@ -1,3 +1,7 @@
+## 2026-12-21 — универсальные публикации, этап4
+
+Общие ARTICLE/SOCIAL selected/all-in-content review и fake delivery; exact account/format/media/settings, общий и индивидуальный план, UTC/IANA/DST, reschedule/cancel, partial outcomes и UNKNOWN без blind retry. Переиспользованы native pure validators и прежние команды/история/worker, owner locks обобщены. Исправлен replay command-action DTO; добавлены delivery-history и актуальные review/target CAS в Material GET. Схема/рабочая БД/интерфейс и реальный deny-all неизменны. [Отчёт](STAGE_UNIVERSAL_4.md), [API](CONTENT_DELIVERY_API.md). Этап5 не начат.
+
 ## 2026-12-21 — универсальные публикации, этап3
 
 Единый session API ARTICLE/SOCIAL: пустые drafts, несколько аккаунтов, common/индивидуальные overrides, immutable media/history/restore и duplicate без approval/dispatch. Добавлена additive account/override/archive migration только на восстановленной копии; старые ARTICLE/DERIVED API и snapshots сохранены. Capabilities основаны на native provider metadata/scopes/state, Instagram story явно unverified. Tenant/role/CSRF/revocation/idempotency/CAS проверены. [Отчёт](STAGE_UNIVERSAL_3.md), [API](CONTENT_API.md). Рабочие DB/UI/runtime не менялись, real publishing закрыт; этап4 не начат.

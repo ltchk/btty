@@ -1,5 +1,13 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+export function isTransactionConflict(error:any){
+  return error instanceof Prisma.PrismaClientKnownRequestError && (error.code==='P2034'||error.code==='P2010'&&['40P01','40001'].includes(String(error.meta?.code)));
+}
+export function rethrowWriteConflict(error:unknown):never {
+  if(isTransactionConflict(error))throw new ConflictException({code:'BTTY_VERSION_CONFLICT'});
+  if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2002')throw new ConflictException({code:'BTTY_UNIQUE_CONFLICT'});
+  throw error;
+}
 export async function lockCase(tx: Prisma.TransactionClient,org:string,caseId:string) {
   const owners=await tx.$queryRaw`SELECT "contentItemId" FROM btty_cases WHERE id=${caseId} AND "organizationId"=${org}` as {contentItemId:string}[];
   if (!owners.length) throw new NotFoundException();

@@ -132,3 +132,15 @@ J0: изменений оригинальных компонентов Postiz н
 | `libraries/btty/src/cases`, `editorial`, `delivery/snapshots.service.ts` | Cases transaction adapter, общий revision writer/owner lock, content media API, account binding в v2 | Legacy ARTICLE/DERIVED create/edit/duplicate, CAS, media/restore, snapshot tests |
 
 В native providers/DTO/composer/Temporal/deny-all paths/lockfile изменений нет. Capability registry сознательно ограничен просмотренными локальными adapters; после upstream update сверять реальные provider identifiers, scopes, account-type/media ограничения и повышать providerVersion. UNKNOWN/unverified нельзя повышать до поддерживаемого формата по одному наличию UI. Перед будущим composer adapter проверить все native write paths, не давать ему обходить BTTY immutable review/final gate. Этап3 source-only, в working runtime не развёрнут.
+
+
+## Универсальные публикации — этап4
+
+| Путь | Причина | Проверка |
+| --- | --- | --- |
+| `apps/backend/src/api/api.module.ts` | Eligibility service и metadata factory с offline native validator adapter; существующий authenticated DeliveryController сохраняется | Source Nest HTTP + targeted types; полный production bootstrap не выполнялся |
+| `apps/backend/src/btty/delivery.controller.ts` | Content target/history routes, прежние case/review/dispatch routes сохранены | ARTICLE/SOCIAL/tenant/member/role/CSRF/replay tests |
+| `libraries/btty/src/delivery`, `content/content.service.ts` | Общий owner/review/command gate, normalized schedules, live CAS read, history и DB conflict responses | Exact batch, concurrency, revocation, immutable bytes, partial/UNKNOWN/recovery |
+| `content/native-validation.ts`, `content/capabilities.service.ts` | Узкий port переиспользует DTO/checkValidity/maxLength native providers; private facade заменяет dimensions только bound local reads | Реальные provider metadata/DTO в fake API, отдельные offline validator unit tests |
+
+В provider исходниках, Prisma schema/migrations, Postiz posts writer, publishing policy, Temporal workflows, dependencies/lockfile и frontend изменений нет. После upstream update заново просматривать checkValidity/DTO: новая функция с сетевым действием не должна попасть в offline validation без отдельного адаптера. Не передавать native writer полномочия по успешному fake approval. Instagram account_type/live capabilities и реальный payload/media encoder остаются отдельной приёмкой.

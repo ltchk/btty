@@ -10,6 +10,8 @@ const uuid=(id:string)=>parse(z.string().uuid(),id);
 export class BttyDeliveryController {
   constructor(private readonly review:BttyReviewService,private readonly delivery:BttyDeliveryService) {}
   @Patch('/cases/:caseId/publications/:id/target') configure(@Req() r:any,@Param('caseId') c:string,@Param('id') id:string,@Body() b:unknown){return this.review.configure(r.org.id,r.user.id,uuid(c),uuid(id),b);}
+  @Patch('/content/:contentId/publications/:id/target') configureContent(@Req() r:any,@Param('contentId') c:string,@Param('id') id:string,@Body() b:unknown){return this.review.configureContent(r.org.id,r.user.id,uuid(c),uuid(id),b);}
+  @Get('/content/:id/delivery-history') contentHistory(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.delivery.contentHistory(r.org.id,r.user.id,uuid(id),p.limit,p.offset);}
   @Post('/review/preview') preview(@Req() r:any,@Body() b:unknown){return this.review.preview(r.org.id,r.user.id,b);}
   @Post('/review/confirm') confirm(@Req() r:any,@Body() b:unknown){return this.review.confirm(r.org.id,r.user.id,b);}
   @Get('/publications/:id/review-history') history(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.review.history(r.org.id,uuid(id),p.limit,p.offset);}

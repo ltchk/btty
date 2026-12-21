@@ -1,5 +1,7 @@
 # Дорожная карта
 
+Этап3 принят, этап4 общих review/schedule/fake delivery завершён на копии — [STAGE_UNIVERSAL_4.md](STAGE_UNIVERSAL_4.md). Остановка до приёмки. Этап5 — Postiz composer/preview/media/calendar adapters, оба сценария в принятом UI; этап6 — отдельно разрешённое локальное внедрение. Рабочие DB/UI/runtime и real publishing bar не меняются автоматически. Следующие записи исторические.
+
 Текущая точка: этапы1–2 приняты; единые draft API этапа3 завершены и проверены только на копии — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Остановка до приёмки. Этап4 review/fake delivery, этап5 Postiz/UI и этап6 рабочее внедрение требуют отдельных решений. Рабочие DB/UI/editorial-home-1 неизменны; реальные отправки заблокированы. Последующие записи — история.
 
 Актуально: этап1 принят, этап2 ownership/snapshot/migration rehearsal выполнен на копии — [STAGE_UNIVERSAL_2.md](STAGE_UNIVERSAL_2.md). После отчёта остановка. Этап3 (общие drafts/capabilities/authz/idempotency/CAS), дальнейший review/fake, адаптер Postiz и working migration требуют следующих решений владельца.

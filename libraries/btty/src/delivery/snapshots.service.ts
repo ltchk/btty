@@ -5,17 +5,18 @@ import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.
 import { BttyAssetsService } from '../editorial/assets.service';
 import { fingerprint } from '../cases/contracts';
 import { targetSchema } from './contracts';
-import { lockCase } from './write-lock';
+import { lockCase,lockContent } from './write-lock';
+import { BttyPublishingEligibility } from './eligibility.service';
 import { snapshotEnvelope, snapshotVersion } from '../content/snapshot-envelope';
 export type Tx=Prisma.TransactionClient;
 export const conflict=(code:string)=>new ConflictException({code});
 @Injectable()
 export class BttySnapshotsService {
-  constructor(readonly db:PrismaService,private readonly assets:BttyAssetsService) {}
+  constructor(readonly db:PrismaService,private readonly assets:BttyAssetsService,readonly eligibility:BttyPublishingEligibility) {}
   async human(tx:Tx,org:string,actor:string,lock=false) {
-    if (lock) await tx.$queryRaw`SELECT "userId" FROM "UserOrganization" WHERE "userId"=${actor} AND "organizationId"=${org} FOR SHARE`;
-    const member=await tx.userOrganization.findUnique({where:{userId_organizationId:{userId:actor,organizationId:org}}});
-    if (!member || member.disabled || !['ADMIN','SUPERADMIN'].includes(member.role)) throw new ForbiddenException({code:'BTTY_HUMAN_AUTHORITY_REQUIRED'});
+    await tx.$queryRaw`SELECT "userId" FROM "UserOrganization" WHERE "userId"=${actor} AND "organizationId"=${org} FOR SHARE`;
+    const member=await tx.userOrganization.findUnique({where:{userId_organizationId:{userId:actor,organizationId:org}},include:{organization:{select:{deletedAt:true}}}});
+    if (!member || member.disabled || member.organization.deletedAt || !['ADMIN','SUPERADMIN'].includes(member.role)) throw new ForbiddenException({code:'BTTY_HUMAN_AUTHORITY_REQUIRED'});
   }
   async publication(tx:Tx,org:string,id:string) {
     const p=await tx.bttyPublication.findFirst({where:{id,organizationId:org}});
@@ -26,15 +27,18 @@ export class BttySnapshotsService {
     if (selection.kind==='ALL_CURRENT_CASE') {
       await lockCase(tx,org,selection.caseId);
       rows=await tx.bttyPublication.findMany({where:{organizationId:org,caseId:selection.caseId},orderBy:{id:'asc'}});
+    } else if(selection.kind==='ALL_CURRENT_CONTENT'){
+      await lockContent(tx,org,selection.contentItemId);
+      rows=await tx.bttyPublication.findMany({where:{organizationId:org,contentItemId:selection.contentItemId},orderBy:{id:'asc'}});
     } else {
       const ids=[...new Set(selection.publicationIds)] as string[];
       if (ids.length!==selection.publicationIds.length) throw new UnprocessableEntityException({code:'BTTY_DUPLICATE_SELECTION'});
       rows=await tx.bttyPublication.findMany({where:{organizationId:org,id:{in:ids}},orderBy:{id:'asc'}});
       if (rows.length!==ids.length) throw new NotFoundException();
-      for (const id of [...new Set(rows.map(p=>p.caseId))].sort()) await lockCase(tx,org,id);
+      for (const id of [...new Set(rows.map(p=>p.contentItemId))].sort()) await lockContent(tx,org,id);
       rows=await tx.bttyPublication.findMany({where:{organizationId:org,id:{in:ids}},orderBy:{id:'asc'}});
     }
-    if (rows.length>100) throw new UnprocessableEntityException({code:'BTTY_BATCH_TOO_LARGE'});
+    if (rows.filter(p=>p.kind!=='COMMON'&&!p.archived).length>100) throw new UnprocessableEntityException({code:'BTTY_BATCH_TOO_LARGE'});
     return rows;
   }
   async snapshot(tx:Tx,org:string,p:any,verifyBytes=false,envelopeVersion?:1|2) {
@@ -71,6 +75,8 @@ export class BttySnapshotsService {
     return {snapshot,hash:fingerprint(snapshot),fresh,masterRevisionId:masterRevision?.id||null,revision:r};
   }
   async gate(tx:Tx,org:string,p:any,approvalId:string,expectedHash:string,verifyBytes:boolean) {
+    const eligibility=await this.eligibility.check(tx,org,p);
+    if(eligibility.reason)throw conflict('BTTY_'+eligibility.reason);
     const approval=await tx.bttyApproval.findFirst({where:{id:approvalId,organizationId:org,publicationId:p.id}});
     let version:1|2=p.kind==='STANDALONE'||p.integrationId?2:1;
     if (approval) {
@@ -86,7 +92,7 @@ export class BttySnapshotsService {
     return s;
   }
   event(tx:Tx,org:string,actor:string,action:string,details:any,p?:any,request?:{key:string,hash:string}) {
-    return tx.bttyActionEvent.create({data:{organizationId:org,caseId:p?.caseId,publicationId:p?.id,action,actorId:actor,details:JSON.parse(JSON.stringify(details)),requestKey:request?.key,requestHash:request?.hash}});
+    return tx.bttyActionEvent.create({data:{organizationId:org,contentItemId:p?.contentItemId,caseId:p?.caseId,publicationId:p?.id,action,actorId:actor,details:JSON.parse(JSON.stringify(details)),requestKey:request?.key,requestHash:request?.hash}});
   }
   async receipt(tx:Tx,org:string,key:string,hash:string) {
     const identity=JSON.stringify(['btty-human-action',org,key]);

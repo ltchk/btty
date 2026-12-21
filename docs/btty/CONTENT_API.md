@@ -2,6 +2,8 @@
 
 Реализовано в исходниках и проверено на изолированной восстановленной БД. В рабочем приложении `editorial-home-1` эти маршруты ещё не развёрнуты; его БД не мигрирована. Результаты — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Существующие `/btty/cases` API сохраняются.
 
+Дополнение этапа4: GET публикаций также возвращает activeApprovalId/reviewVersion/deliveryVersion/deliveryConfig/plannedAt; unified review/dispatch/history описаны в [CONTENT_DELIVERY_API.md](CONTENT_DELIVERY_API.md). Working runtime по-прежнему прежний.
+
 ## Доступ и запись
 
 Пути ниже относительно backend; внешний proxy добавляет `/api`, если это предусмотрено конфигурацией приложения. Общий префикс — `/btty/v1/content`.

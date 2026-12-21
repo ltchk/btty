@@ -256,3 +256,12 @@ useReceiptAction сохраняет payload/key до определённого 
 Выбран snapshot индивидуальных overrides: отсутствие поля наследуется, явное пустое значение очищает, переданный override заменяет набор, `{}` возвращает наследование. Common PATCH частичный; полный список назначений архивирует удалённые без потери истории. ContentItem.version — общий монотонный CAS, включая legacy writers и assets; idempotency receipts живут в существующем ActionEvent и не обходят актуальные права. Duplicate копирует контент/новые media IDs, но не полномочия/команды/историю источника.
 
 Capabilities выводятся сервером из native IntegrationManager, просмотренного adapter-кода, сохранённых scopes и состояния. VERIFIED не подтверждает live account/media payload или право отправки; Instagram story отдельно unverified без account_type. V1/unbound v2 snapshots сохранены; bound account входит в v2 и инвалидирует прежний approval при смене. Рабочее внедрение/новый UI и SOCIAL review/dispatch этим решением не разрешены. [API](CONTENT_API.md), [проверки/ограничения](STAGE_UNIVERSAL_3.md). Остановиться до решения по этапу4, реальные отправки закрыты.
+
+
+## ADR-043 — общий review/dispatch и отдельные команды аккаунтов
+
+Этап3 принят. На этапе4 обобщены прежние review/snapshots/commands/attempts/fake worker на ARTICLE/SOCIAL, без новой схемы или параллельного publisher. SELECTED и ALL_CURRENT_CONTENT подтверждают точный серверный набор; COMMON/архив/неподтверждённые форматы исключены. Account/revision/media/settings обязательны для нового approval. Старые IDs/snapshots/history не переписываются; draft без каналов остаётся допустимым.
+
+Общий schedule и полные индивидуальные планы нормализуются до подтверждения. UTC/IANA/offset проверяются, изменение расписания — отдельное CAS-действие над командой; содержательная правка публикации отзывает approval. Команды независимы, частичный результат не сводится к успеху всего batch. UNKNOWN/expired lease не повторяются, FAILED_SAFE допускает только явный human retry. Shared owner locks и текущие role/account/bytes gates действуют непосредственно перед fake effect.
+
+Native DTO/checkValidity/maxLength переиспользуются только offline; dimensions читаются из bound immutable файлов отдельным facade. Реальный SDK/HTTP/publisher не включается. Source API проверен на копии, working DB/UI/editorial-home-1 прежние. Этап5 и working deployment требуют отдельного решения. [Договор API](CONTENT_DELIVERY_API.md), [проверки/ограничения](STAGE_UNIVERSAL_4.md).

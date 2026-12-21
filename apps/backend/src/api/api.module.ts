@@ -1,4 +1,6 @@
 import { BttyContentController } from '../btty/content.controller';
+import { nativeProviderMetadata } from '@btty/content/native-validation';
+import { BttyPublishingEligibility } from '@btty/delivery/eligibility.service';
 import { BttyContentService } from '@btty/content/content.service';
 import { BttyCapabilitiesService, BTTY_PROVIDER_METADATA } from '@btty/content/capabilities.service';
 import { BttyWorkspaceController } from '../btty/workspace.controller';
@@ -130,7 +132,8 @@ const authenticatedController = [
   providers: [
     BttyContentService,
     BttyCapabilitiesService,
-    {provide:BTTY_PROVIDER_METADATA,inject:[IntegrationManager],useFactory:(manager:IntegrationManager)=>(id:string)=>{const p:any=manager.getSocialIntegration(id);return p?{identifier:p.identifier,scopes:p.scopes||[]}:null;}},
+    {provide:BTTY_PROVIDER_METADATA,inject:[IntegrationManager],useFactory:(manager:IntegrationManager)=>(id:string)=>nativeProviderMetadata(manager.getSocialIntegration(id))},
+    BttyPublishingEligibility,
     BttyWorkspaceService,
     BttyCasesService,
     BttyEditorialService,

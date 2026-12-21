@@ -2,7 +2,8 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AccountCapabilities } from './contracts';
 export const BTTY_PROVIDER_METADATA='BTTY_PROVIDER_METADATA';
-export type ProviderMetadata=(identifier:string)=>{identifier:string;scopes:string[]}|null;
+export type ValidationMedia={id:string;mime:string;byteSize:number;localPath:string};
+export type ProviderMetadata=(identifier:string)=>{identifier:string;scopes:string[];validate?:(content:any,media:ValidationMedia[])=>Promise<string|null>}|null;
 // Explicit adapters for inspected provider code, not a shared imaginary catalog.
 // Compatibility is distinct from live authorization and media validation.
 const formats:Record<string,AccountCapabilities['formats']>={
@@ -35,5 +36,9 @@ export class BttyCapabilitiesService {
   const account=await tx.integration.findFirst({where:{id,organizationId:org,deletedAt:null},select:channelProjection});
   if(!account||account.providerIdentifier!==platform)throw new NotFoundException();
   return this.describe(account);
+ }
+ async validate(platform:string,content:any,media:ValidationMedia[]){
+  try{const p=this.metadata(platform);return p?.validate?await p.validate(content,media):'BTTY_PROVIDER_VALIDATION_UNAVAILABLE';}
+  catch{return 'BTTY_PROVIDER_VALIDATION_FAILED';}
  }
 }

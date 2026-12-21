@@ -1,5 +1,7 @@
 # Интеграции и восемь площадок
 
+Этап4 переиспользует pure DTO/checkValidity/maxLength native providers для offline fake-gate. Image dimensions читаются только из bound immutable файлов отдельным facade, исходные provider instances не меняются. Instagram story всё ещё unverified; проверки live account, video duration/codec и WordPress custom post types не заявляются. Native publishing/auth/HTTP не вызываются. [Подробности](CONTENT_DELIVERY_API.md).
+
 Этап3: серверный capability resolver использует локальный IntegrationManager Postiz v2.26.4 и явные адаптеры просмотренного provider-кода, сохранённые scopes и состояние подключения. Это не live account probe и не подтверждение эксплуатации площадок. Instagram story отдельно unverified из-за отсутствия account_type; неизвестные adapters/права не получают VERIFIED. Полная семантика — [CONTENT_API.md](CONTENT_API.md). Реальные отправки остаются закрыты.
 
 Уточнение 20.12.2026. Реестр возможностей должен обслуживать оба сценария — статью с производными и самостоятельный social material. Общий список post/short_video/article в текущем редакционном каталоге не является подтверждением формата или доставки. Новый capability resolver учитывает provider/adapter/account/scopes/media. Аудит локального кода, актуальные ссылки и план — [UNIVERSAL_PUBLISHING_AUDIT.md](UNIVERSAL_PUBLISHING_AUDIT.md). Исторические числовые лимиты ниже нужно перепроверять перед подключением конкретного провайдера.

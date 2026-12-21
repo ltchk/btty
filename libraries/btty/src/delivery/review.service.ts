@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { fingerprint, parse } from '../cases/contracts';
 import { configureSchema, confirmSchema, instant, previewSchema } from './contracts';
-import { assertCaseEditable, lockCase } from './write-lock';
+import { assertContentEditable, lockContent, rethrowWriteConflict } from './write-lock';
 import { BttySnapshotsService, conflict, Tx } from './snapshots.service';
 import { BttyDeliveryClock } from './clock';
 @Injectable()
@@ -22,14 +22,21 @@ export class BttyReviewService {
   async build(tx:Tx,org:string,actor:string,data:any,verifyBytes:boolean) {
     const pubs=await this.snapshots.selected(tx,org,data.selection),observed:any[]=[],members:any[]=[],excluded:any[]=[];
     for (const p of pubs) {
+      const eligibility=await this.snapshots.eligibility.check(tx,org,p);
+      // Revocation/return remain possible when an account loses its rights.
+      let reason:string|null=p.kind==='COMMON'?'COMMON_NOT_DELIVERABLE':p.archived?'PUBLICATION_ARCHIVED':!['RETURN','REVOKE'].includes(data.purpose)?eligibility.reason:null;
+      if(reason){
+        if(data.selection.kind==='SELECTED')throw conflict('BTTY_'+reason);
+        observed.push({publicationId:p.id,contentItemId:p.contentItemId,version:p.version,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,eligibility});excluded.push({publicationId:p.id,reason});continue;
+      }
       let s=await this.snapshots.snapshot(tx,org,p,false);
       const delivery=data.purpose==='DISPATCH'?await tx.bttyDispatchCommand.findMany({where:{organizationId:org,publicationId:p.id,status:{in:['READY','EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED']}},select:{id:true,status:true,version:true},orderBy:{id:'asc'}}):[];
-      let reason:string|null=null;
       if(data.purpose==='DISPATCH')reason=!s.fresh?'STALE':s.snapshot.target?.mode!=='FAKE'?'MANUAL_OR_UNCONFIGURED':p.editorialStatus!=='APPROVED' || !p.activeApprovalId?'UNAPPROVED':delivery.length?'DELIVERY_ALREADY_COMMITTED':null;
-      else if(data.selection.kind==='ALL_CURRENT_CASE' && !s.fresh)reason='STALE';
+      else if(['APPROVE','MANUAL_RECORD'].includes(data.purpose)&&!s.snapshot.target){if(data.selection.kind==='SELECTED')throw conflict('BTTY_RECIPIENT_REQUIRED');reason='RECIPIENT_REQUIRED';}
+      else if(data.selection.kind!=='SELECTED' && !s.fresh)reason='STALE';
       if(verifyBytes && !reason && s.fresh)s=await this.snapshots.snapshot(tx,org,p,true);
-      const row={publicationId:p.id,caseId:p.caseId,version:p.version,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,
-        editorialStatus:p.editorialStatus,activeApprovalId:p.activeApprovalId,hash:s.hash,snapshot:s.snapshot,fresh:s.fresh,delivery,
+      const row={publicationId:p.id,contentItemId:p.contentItemId,caseId:p.caseId,version:p.version,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,
+        editorialStatus:p.editorialStatus,activeApprovalId:p.activeApprovalId,hash:s.hash,snapshot:s.snapshot,fresh:s.fresh,delivery,eligibility,
         syncGeneration:p.syncGeneration,checkedMaster:p.lastCheckedMasterRevisionId,currentMaster:s.masterRevisionId};
       observed.push(row);if(reason)excluded.push({publicationId:p.id,reason});else members.push(row);
     }
@@ -42,7 +49,7 @@ export class BttyReviewService {
 
   async preview(org:string,actor:string,input:unknown) {
     const data=parse(previewSchema,input);
-    if (data.purpose!=='DISPATCH' && data.plans!==undefined || data.purpose!=='MANUAL_RECORD' && data.manual!==undefined) throw new UnprocessableEntityException({code:'BTTY_INVALID_ACTION_PARAMETERS'});
+    if (data.purpose!=='DISPATCH' && (data.plans!==undefined || data.schedule!==undefined) || data.purpose!=='MANUAL_RECORD' && data.manual!==undefined) throw new UnprocessableEntityException({code:'BTTY_INVALID_ACTION_PARAMETERS'});
     return this.db.$transaction(async tx=>{
       await this.snapshots.human(tx,org,actor);
       const view=await this.build(tx,org,actor,data,['APPROVE','DISPATCH','MANUAL_RECORD'].includes(data.purpose));
@@ -50,8 +57,9 @@ export class BttyReviewService {
       if (data.purpose==='MANUAL_RECORD' && (view.members.length!==1 || !data.manual)) throw new UnprocessableEntityException({code:'BTTY_SINGLE_MANUAL_RECORD_REQUIRED'});
       if (data.manual && instant(data.manual)>this.clock.now()) throw conflict('BTTY_MANUAL_DATE_IN_FUTURE');
       if (data.purpose==='DISPATCH') {
-        const plans=data.plans ? data.plans.filter(p=>view.members.some(m=>m.publicationId===p.publicationId)) : view.members.map(m=>({publicationId:m.publicationId,when:'NOW' as const,at:undefined,timeZone:'UTC'}));
-        if (data.plans?.some(p=>!view.observed.some(m=>m.publicationId===p.publicationId)) || plans.length!==view.members.length || new Set(plans.map(p=>p.publicationId)).size!==plans.length || plans.some(p=>!view.members.some(m=>m.publicationId===p.publicationId))) throw new UnprocessableEntityException({code:'BTTY_PLAN_SELECTION_MISMATCH'});
+        if(data.plans && (new Set(data.plans.map(p=>p.publicationId)).size!==data.plans.length || data.plans.some(p=>!view.observed.some(m=>m.publicationId===p.publicationId))))throw new UnprocessableEntityException({code:'BTTY_PLAN_SELECTION_MISMATCH'});
+        const plans=data.schedule?view.members.map(m=>({...(data.plans?.find(p=>p.publicationId===m.publicationId)||data.schedule),publicationId:m.publicationId})):data.plans?data.plans.filter(p=>view.members.some(m=>m.publicationId===p.publicationId)):view.members.map(m=>({publicationId:m.publicationId,when:'NOW' as const,at:undefined,timeZone:'UTC'}));
+        if(plans.length!==view.members.length)throw new UnprocessableEntityException({code:'BTTY_PLAN_SELECTION_MISMATCH'});
         for (const plan of plans) {
           if (plan.when==='SCHEDULE') {if (!plan.at || instant({at:plan.at,timeZone:plan.timeZone})<=this.clock.now()) throw conflict('BTTY_SCHEDULE_IN_PAST');}
           else if (plan.at) throw new UnprocessableEntityException({code:'BTTY_NOW_HAS_NO_DATE'});
@@ -61,7 +69,7 @@ export class BttyReviewService {
       const envelope={org,actor,input:data,viewHash:fingerprint(view),expiresAt:this.clock.now().getTime()+10*60*1000};
       const payload=Buffer.from(JSON.stringify(envelope)).toString('base64url');
       return {token:payload+'.'+this.signature(payload),...view,expiresAt:new Date(envelope.expiresAt).toISOString()};
-    },{timeout:30000});
+    },{timeout:30000}).catch(rethrowWriteConflict);
   }
   async validate(tx:Tx,org:string,actor:string,envelope:any,verifyBytes:boolean) {
     if (envelope.expiresAt<this.clock.now().getTime()) throw conflict('BTTY_VIEW_EXPIRED');
@@ -70,15 +78,27 @@ export class BttyReviewService {
     return current;
   }
   async configure(org:string,actor:string,caseId:string,id:string,input:unknown) {
+    return this.configureOwned(org,actor,{caseId},id,input);
+  }
+  async configureContent(org:string,actor:string,contentItemId:string,id:string,input:unknown){
+    return this.configureOwned(org,actor,{contentItemId},id,input);
+  }
+  private async configureOwned(org:string,actor:string,scope:{caseId?:string;contentItemId?:string},id:string,input:unknown){
     const data=parse(configureSchema,input);
     return this.db.$transaction(async tx=>{
-      await lockCase(tx,org,caseId);await assertCaseEditable(tx,org,caseId);await this.snapshots.human(tx,org,actor,true);
-      const p=await this.snapshots.publication(tx,org,id);if(p.caseId!==caseId) throw conflict('BTTY_CASE_MISMATCH');
-      if (p.version!==data.expectedVersion || p.deliveryVersion!==data.expectedDeliveryVersion) throw conflict('BTTY_VERSION_CONFLICT');
-      if (fingerprint(p.deliveryConfig)===fingerprint(data.target)) return p;
-      const result=await tx.bttyPublication.update({where:{id},data:{deliveryConfig:data.target,deliveryVersion:{increment:1},activeApprovalId:null,editorialStatus:'DRAFT'}});
-      await this.snapshots.event(tx,org,actor,'TARGET_CONFIGURED',{previous:p.deliveryConfig,target:data.target,deliveryVersion:result.deliveryVersion},p);return result;
-    });
+      await this.snapshots.human(tx,org,actor,true);
+      const found=await this.snapshots.publication(tx,org,id);
+      if(scope.caseId!==undefined&&found.caseId!==scope.caseId || scope.contentItemId!==undefined&&found.contentItemId!==scope.contentItemId)throw conflict('BTTY_CONTENT_MISMATCH');
+      await lockContent(tx,org,found.contentItemId);await assertContentEditable(tx,org,found.contentItemId);
+      const p=await this.snapshots.publication(tx,org,id);
+      if(p.kind==='COMMON'||p.archived)throw conflict(p.archived?'BTTY_PUBLICATION_ARCHIVED':'BTTY_COMMON_NOT_DELIVERABLE');
+      if(p.version!==data.expectedVersion||p.deliveryVersion!==data.expectedDeliveryVersion)throw conflict('BTTY_VERSION_CONFLICT');
+      const integrationId=data.integrationId??p.integrationId;
+      if(integrationId){const c=await tx.integration.findFirst({where:{organizationId:org,id:integrationId,deletedAt:null},select:{providerIdentifier:true}});if(!c||c.providerIdentifier!==(p.kind==='MASTER'?'wordpress':p.platformKey))throw conflict('BTTY_ACCOUNT_MISMATCH');}
+      if(fingerprint(p.deliveryConfig)===fingerprint(data.target)&&integrationId===p.integrationId)return p;
+      const result=await tx.bttyPublication.update({where:{id},data:{integrationId,deliveryConfig:data.target,deliveryVersion:{increment:1},activeApprovalId:null,editorialStatus:'DRAFT'}});
+      await this.snapshots.event(tx,org,actor,'TARGET_CONFIGURED',{previous:p.deliveryConfig,target:data.target,previousIntegrationId:p.integrationId,integrationId,deliveryVersion:result.deliveryVersion},p);return result;
+    }).catch(rethrowWriteConflict);
   }
   async confirm(org:string,actor:string,input:unknown) {
     const data=parse(confirmSchema,input),envelope=this.decode(data.token,org,actor);
@@ -90,7 +110,7 @@ export class BttyReviewService {
       const view=await this.validate(tx,org,actor,envelope,envelope.input.purpose==='APPROVE'),results:any[]=[];
       await this.snapshots.human(tx,org,actor,true);
       for(const row of view.members){
-        await assertCaseEditable(tx,org,row.caseId);
+        await assertContentEditable(tx,org,row.contentItemId);
         const p=await this.snapshots.publication(tx,org,row.publicationId),action=envelope.input.purpose;
         let approvalId:string|null=null;
         if (action==='APPROVE') {
@@ -113,9 +133,9 @@ export class BttyReviewService {
         const result={publicationId:p.id,status,approvalId,previousApprovalId:p.activeApprovalId,priorDeliveryUnchanged:previousDelivery>0};results.push(result);
         await this.snapshots.event(tx,org,actor,action,{...result,note:data.note,snapshotHash:row.hash},p);
       }
-      const result={purpose:envelope.input.purpose,publications:results};
+      const result={purpose:envelope.input.purpose,publications:results,excluded:view.excluded};
       await this.snapshots.event(tx,org,actor,'REVIEW_BATCH',result,undefined,{key:data.key,hash:requestHash});return result;
-    },{timeout:30000});
+    },{timeout:30000}).catch(rethrowWriteConflict);
   }
   async history(org:string,id:string,limit:number,offset:number) {
     await this.snapshots.publication(this.db,org,id);

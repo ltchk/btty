@@ -8,7 +8,7 @@ import { canonicalArticle } from '../cases/article-content';
 import { fingerprint, parse } from '../cases/contracts';
 import { contentSchema } from '../editorial/contracts';
 import { BttyAssetsService } from '../editorial/assets.service';
-import { assertContentEditable, lockContent } from '../delivery/write-lock';
+import { assertContentEditable, lockContent, isTransactionConflict } from '../delivery/write-lock';
 import { assertContentMember } from './access';
 import { BttyCapabilitiesService } from './capabilities.service';
 import { createArticleMaterialSchema, createSocialMaterialSchema, resolveSocialContent, socialOverridesSchema } from './contracts';
@@ -36,6 +36,7 @@ export class BttyContentService {
    if(prior){if(prior.requestHash!==hash)throw conflict('BTTY_IDEMPOTENCY_CONFLICT');return (prior.details as any).result;}
    const result=await work(tx);await this.event(tx,org,actor,result.id,'CONTENT_REQUEST',{operation,result},{key,hash});return result;
   },{timeout:30000}).catch(error=>{
+   if(isTransactionConflict(error))throw conflict('BTTY_VERSION_CONFLICT');
    if(error instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(error.code))throw conflict(error.code==='P2034'?'BTTY_VERSION_CONFLICT':'BTTY_UNIQUE_CONFLICT');
    throw error;
   });
@@ -118,7 +119,7 @@ export class BttyContentService {
  async get(org:string,actor:string,id:string){return this.db.$transaction(async tx=>{await assertContentMember(tx,org,actor);return this.view(tx,org,id);},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});}
  private async view(tx:Tx,org:string,id:string){
   const item=await this.item(tx,org,id),pubs=await tx.bttyPublication.findMany({where:{organizationId:org,contentItemId:id},orderBy:{id:'asc'}}),rows=[];
-  for(const p of pubs){const head=await this.head(tx,org,p);rows.push({id:p.id,clientId:p.variantKey,kind:p.kind,archived:p.archived,version:p.version,platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides:p.contentOverrides,editorialStatus:p.editorialStatus,revisionId:head.id,content:revisionContent(head)});}
+  for(const p of pubs){const head=await this.head(tx,org,p);rows.push({id:p.id,clientId:p.variantKey,kind:p.kind,archived:p.archived,version:p.version,platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides:p.contentOverrides,editorialStatus:p.editorialStatus,activeApprovalId:p.activeApprovalId,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,deliveryConfig:p.deliveryConfig,plannedAt:p.plannedAt,revisionId:head.id,content:revisionContent(head)});}
   const c=item.type==='ARTICLE'?await tx.bttyCase.findFirst({where:{organizationId:org,contentItemId:id},select:{id:true}}):null;
   return {...item,caseId:c?.id||null,common:rows.find(p=>p.kind==='COMMON')||null,publications:rows};
  }

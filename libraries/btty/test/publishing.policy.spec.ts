@@ -10,8 +10,8 @@ describe('Stage A publishing safety', () => {
   test.each(['now', 'schedule', '', 'QUEUE', undefined])('rejects publishing/unknown mode %s', mode => {
     expect(() => assertDraftWrite(mode as string)).toThrow(ForbiddenException);
   });
-  test.each(['draft', 'update'])('retains %s writes without repeats', mode => {
-    expect(() => assertDraftWrite(mode, 0)).not.toThrow();
+  test.each(['draft', 'update'])('rejects native %s writes that bypass BTTY', mode => {
+    expect(() => assertDraftWrite(mode, 0)).toThrow(ForbiddenException);
     expect(() => assertDraftWrite(mode, 7)).toThrow(ForbiddenException);
   });
   test('has no environment or caller-controlled escape hatch', () => {

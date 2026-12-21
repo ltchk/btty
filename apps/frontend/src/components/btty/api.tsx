@@ -39,6 +39,31 @@ export const errorText = (status: number, code = '') => {
     return 'Сначала одобрите актуальную редакцию материала.';
   if (code === 'BTTY_TIMEZONE_OFFSET_MISMATCH')
     return 'Выбранное время не соответствует часовому поясу.';
+  const guidance: Record<string, string> = {
+    BTTY_FORMAT_UNVERIFIED_OR_UNSUPPORTED:
+      'Формат не подтверждён для выбранного аккаунта. Можно сохранить черновик или выбрать другой формат.',
+    BTTY_FORMAT_MEDIA_MISMATCH:
+      'Проверьте медиа: видео требует один видеофайл, карусель — несколько файлов, история — один файл.',
+    BTTY_FORMAT_SETTINGS_MISMATCH:
+      'Настройки площадки не соответствуют выбранному формату.',
+    BTTY_PROVIDER_SETTINGS_INVALID:
+      'Заполните обязательные настройки выбранной площадки.',
+    BTTY_PROVIDER_MEDIA_INVALID:
+      'Медиа не соответствуют требованиям выбранной площадки.',
+    BTTY_EMPTY_CONTENT: 'Добавьте текст или медиа перед согласованием.',
+    BTTY_EMPTY_SELECTION:
+      'Нет подходящих публикаций. Проверьте аккаунты, форматы и сохранённый контент.',
+    BTTY_ACCOUNT_REQUIRED: 'Выберите конкретный аккаунт для публикации.',
+    BTTY_ACCOUNT_UNAVAILABLE:
+      'Аккаунт недоступен. Проверьте подключение канала.',
+    BTTY_ACCOUNT_CAPABILITIES_UNKNOWN:
+      'Возможности аккаунта пока не подтверждены. Черновик можно сохранить.',
+    BTTY_ACCOUNT_CAPABILITIES_UNAVAILABLE:
+      'Подключение аккаунта требует проверки.',
+    BTTY_NATIVE_WRITER_DISABLED:
+      'Откройте редактор Бэтти: сохранение через штатный редактор Postiz закрыто.',
+  };
+  if (guidance[code]) return guidance[code];
   if (status === 409)
     return 'Данные изменились в другом окне или операция конфликтует с отправкой. Ваш текст сохранён на экране. Обновите данные и сравните редакции.';
   if (status === 413) return 'Файл или запрос слишком большой.';

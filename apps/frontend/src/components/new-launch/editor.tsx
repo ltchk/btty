@@ -123,10 +123,7 @@ const EditorImage = Node.create({
   },
 });
 
-const insertImages = (
-  editor: any,
-  media: { path: string; alt?: string }[]
-) => {
+const insertImages = (editor: any, media: { path: string; alt?: string }[]) => {
   if (!media.length) {
     return;
   }
@@ -607,6 +604,8 @@ export const EditorWrapper: FC<{
 
 export const Editor: FC<{
   flat?: boolean;
+  disableMentions?: boolean;
+  readOnly?: boolean;
   // phones: the post that is being edited shows the toolbar
   active?: boolean;
   autoFocus?: boolean;
@@ -957,6 +956,8 @@ export const Editor: FC<{
               )}
             >
               <OnlyEditor
+                disableMentions={props.disableMentions}
+                readOnly={props.readOnly}
                 value={props.value}
                 editorType={editorType}
                 inlineImages={inlineImages}
@@ -1118,13 +1119,17 @@ export const Editor: FC<{
                           ? clsx(
                               'post-toolbar mobile:fixed mobile:bottom-0 mobile:inset-x-0 mobile:items-center mobile:px-[16px] mobile:py-[12px] mobile:bg-newBgColorInner',
                               // the picker opens from the bar and has to cover the top bar
-                              emojiPickerOpen ? 'mobile:z-[500]' : 'mobile:z-[440]'
+                              emojiPickerOpen
+                                ? 'mobile:z-[500]'
+                                : 'mobile:z-[440]'
                             )
                           : 'mobile:hidden'
                         : undefined
                     }
                     toolsStyle={
-                      flat && active && keyboard ? { bottom: keyboard } : undefined
+                      flat && active && keyboard
+                        ? { bottom: keyboard }
+                        : undefined
                     }
                     toolBarEnd={
                       flat && active ? (
@@ -1151,6 +1156,8 @@ export const Editor: FC<{
 export const OnlyEditor = forwardRef<
   any,
   {
+    disableMentions?: boolean;
+  readOnly?: boolean;
     editorType: 'none' | 'normal' | 'markdown' | 'html';
     inlineImages?: boolean;
     value: string;
@@ -1158,259 +1165,277 @@ export const OnlyEditor = forwardRef<
     paste?: (event: ClipboardEvent | File[], slice?: Slice) => boolean;
     autoFocus?: boolean;
   }
->(({ editorType, inlineImages, value, onChange, paste, autoFocus }, ref) => {
-  const t = useT();
-  const fetch = useFetch();
-
-  const { internal } = useLaunchStore(
-    useShallow((state) => ({
-      internal: state.internal.find((p) => p.integration.id === state.current),
-    }))
-  );
-
-  const loadList = useCallback(
-    async (query: string) => {
-      if (query.length < 2) {
-        return [];
-      }
-
-      if (!internal?.integration.id) {
-        return [];
-      }
-
-      try {
-        const load = await fetch('/integrations/mentions', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: 'mention',
-            id: internal.integration.id,
-            data: { query },
-          }),
-        });
-
-        const result = await load.json();
-        return result;
-      } catch (error) {
-        console.error('Error loading mentions:', error);
-        return [];
-      }
+>(
+  (
+    {
+      editorType,
+      inlineImages,
+      value,
+      onChange,
+      paste,
+      autoFocus,
+      disableMentions,
+      readOnly,
     },
-    [internal, fetch]
-  );
+    ref
+  ) => {
+    const t = useT();
+    const fetch = useFetch();
 
-  const editor = useEditor({
-    extensions: [
-      Document,
-      Paragraph.configure({
-        HTMLAttributes: {
-          dir: 'auto',
-        },
-      }),
-      Text,
-      HardBreak,
-      Underline,
-      Bold,
-      InterceptBoldShortcut,
-      InterceptUnderlineShortcut,
-      BulletList,
-      ListItem,
-      Placeholder.configure({
-        placeholder: t('write_something', 'Write something …'),
-        emptyEditorClass: 'is-editor-empty',
-      }),
-      ...(editorType === 'html' || editorType === 'markdown'
-        ? [
-            Link.configure({
-              openOnClick: false,
-              autolink: true,
-              defaultProtocol: 'https',
-              protocols: ['http', 'https'],
-              isAllowedUri: (url, ctx) => {
-                try {
-                  // prevent transforming plain emails like foo@bar.com into links
-                  const trimmed = String(url).trim();
-                  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                  if (emailPattern.test(trimmed)) {
+    const { internal } = useLaunchStore(
+      useShallow((state) => ({
+        internal: state.internal.find(
+          (p) => p.integration.id === state.current
+        ),
+      }))
+    );
+
+    const loadList = useCallback(
+      async (query: string) => {
+        if (disableMentions || query.length < 2) {
+          return [];
+        }
+
+        if (!internal?.integration.id) {
+          return [];
+        }
+
+        try {
+          const load = await fetch('/integrations/mentions', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: 'mention',
+              id: internal.integration.id,
+              data: { query },
+            }),
+          });
+
+          const result = await load.json();
+          return result;
+        } catch (error) {
+          console.error('Error loading mentions:', error);
+          return [];
+        }
+      },
+      [internal, fetch, disableMentions]
+    );
+
+    const editor = useEditor({
+      extensions: [
+        Document,
+        Paragraph.configure({
+          HTMLAttributes: {
+            dir: 'auto',
+          },
+        }),
+        Text,
+        HardBreak,
+        Underline,
+        Bold,
+        InterceptBoldShortcut,
+        InterceptUnderlineShortcut,
+        BulletList,
+        ListItem,
+        Placeholder.configure({
+          placeholder: t('write_something', 'Write something …'),
+          emptyEditorClass: 'is-editor-empty',
+        }),
+        ...(editorType === 'html' || editorType === 'markdown'
+          ? [
+              Link.configure({
+                openOnClick: false,
+                autolink: true,
+                defaultProtocol: 'https',
+                protocols: ['http', 'https'],
+                isAllowedUri: (url, ctx) => {
+                  try {
+                    // prevent transforming plain emails like foo@bar.com into links
+                    const trimmed = String(url).trim();
+                    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                    if (emailPattern.test(trimmed)) {
+                      return false;
+                    }
+
+                    // construct URL
+                    const parsedUrl = url.includes(':')
+                      ? new URL(url)
+                      : new URL(`${ctx.defaultProtocol}://${url}`);
+
+                    // use default validation
+                    if (!ctx.defaultValidate(parsedUrl.href)) {
+                      return false;
+                    }
+
+                    // disallowed protocols
+                    const disallowedProtocols = ['ftp', 'file', 'mailto'];
+                    const protocol = parsedUrl.protocol.replace(':', '');
+
+                    if (disallowedProtocols.includes(protocol)) {
+                      return false;
+                    }
+
+                    // only allow protocols specified in ctx.protocols
+                    const allowedProtocols = ctx.protocols.map((p) =>
+                      typeof p === 'string' ? p : p.scheme
+                    );
+
+                    if (!allowedProtocols.includes(protocol)) {
+                      return false;
+                    }
+
+                    // all checks have passed
+                    return true;
+                  } catch {
                     return false;
                   }
+                },
+                shouldAutoLink: (url) => {
+                  try {
+                    // prevent auto-linking of plain emails like foo@bar.com
+                    const trimmed = String(url).trim();
+                    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                    if (emailPattern.test(trimmed)) {
+                      return false;
+                    }
 
-                  // construct URL
-                  const parsedUrl = url.includes(':')
-                    ? new URL(url)
-                    : new URL(`${ctx.defaultProtocol}://${url}`);
+                    // construct URL
+                    const parsedUrl = url.includes(':')
+                      ? new URL(url)
+                      : new URL(`https://${url}`);
 
-                  // use default validation
-                  if (!ctx.defaultValidate(parsedUrl.href)) {
+                    // only auto-link if the domain is not in the disallowed list
+                    const disallowedDomains = [
+                      'example-no-autolink.com',
+                      'another-no-autolink.com',
+                    ];
+                    const domain = parsedUrl.hostname;
+
+                    return !disallowedDomains.includes(domain);
+                  } catch {
                     return false;
                   }
-
-                  // disallowed protocols
-                  const disallowedProtocols = ['ftp', 'file', 'mailto'];
-                  const protocol = parsedUrl.protocol.replace(':', '');
-
-                  if (disallowedProtocols.includes(protocol)) {
-                    return false;
-                  }
-
-                  // only allow protocols specified in ctx.protocols
-                  const allowedProtocols = ctx.protocols.map((p) =>
-                    typeof p === 'string' ? p : p.scheme
-                  );
-
-                  if (!allowedProtocols.includes(protocol)) {
-                    return false;
-                  }
-
-                  // all checks have passed
-                  return true;
-                } catch {
-                  return false;
-                }
-              },
-              shouldAutoLink: (url) => {
-                try {
-                  // prevent auto-linking of plain emails like foo@bar.com
-                  const trimmed = String(url).trim();
-                  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                  if (emailPattern.test(trimmed)) {
-                    return false;
-                  }
-
-                  // construct URL
-                  const parsedUrl = url.includes(':')
-                    ? new URL(url)
-                    : new URL(`https://${url}`);
-
-                  // only auto-link if the domain is not in the disallowed list
-                  const disallowedDomains = [
-                    'example-no-autolink.com',
-                    'another-no-autolink.com',
+                },
+              }),
+            ]
+          : []),
+        ...(internal?.integration?.id
+          ? [
+              Mention.configure({
+                HTMLAttributes: {
+                  class: 'mention',
+                },
+                renderHTML({ options, node }) {
+                  return [
+                    'span',
+                    mergeAttributes(options.HTMLAttributes, {
+                      'data-mention-id': node.attrs.id || '',
+                      'data-mention-label': node.attrs.label || '',
+                    }),
+                    `@${node.attrs.label}`,
                   ];
-                  const domain = parsedUrl.hostname;
-
-                  return !disallowedDomains.includes(domain);
-                } catch {
-                  return false;
-                }
-              },
-            }),
-          ]
-        : []),
-      ...(internal?.integration?.id
-        ? [
-            Mention.configure({
-              HTMLAttributes: {
-                class: 'mention',
-              },
-              renderHTML({ options, node }) {
-                return [
-                  'span',
-                  mergeAttributes(options.HTMLAttributes, {
-                    'data-mention-id': node.attrs.id || '',
-                    'data-mention-label': node.attrs.label || '',
-                  }),
-                  `@${node.attrs.label}`,
-                ];
-              },
-              suggestion: suggestion(loadList),
-            }),
-          ]
-        : []),
-      ...(editorType === 'html' || editorType === 'markdown'
-        ? [
-            Heading.configure({
-              levels: [1, 2, 3],
-              HTMLAttributes: {
-                dir: 'auto',
-              },
-            }),
-          ]
-        : []),
-      ...(inlineImages
-        ? [
-            EditorImage,
-            Dropcursor.configure({
-              color: 'var(--new-btn-primary)',
-              width: 2,
-            }),
-            // a picture can't hold the cursor, keep a paragraph after a
-            // trailing one so clicking below the content doesn't select it
-            TrailingNode.configure({
-              node: 'paragraph',
-              notAfter: ['heading', 'bulletList'],
-            }),
-          ]
-        : []),
-      History.configure({
-        depth: 100, // default is 100
-        newGroupDelay: 100, // default is 500ms
-      }),
-    ],
-    content: value || '',
-    autofocus: autoFocus ? 'end' : false,
-    shouldRerenderOnTransaction: true,
-    immediatelyRender: false,
-    editorProps: {
-      // a blank line copied from code editors is a <br> between line divs (or
-      // a div holding only a <br>), keep it as one empty paragraph
-      transformPastedHTML: (html) =>
-        html
-          .replace(/<div[^>]*>\s*<br\s*\/?>\s*<\/div>/gi, '<p></p>')
-          .replace(/(<\/div>)\s*<br\s*\/?>\s*(?=<div)/gi, '$1<p></p>'),
-      handlePaste: (view, event, slice) => {
-        if (paste?.(event as any, slice)) {
-          return true;
-        }
-        // some apps (like Notion) keep the line breaks only in the plain text
-        // and put bare newlines in the html, which pastes as a single line
-        const text = event.clipboardData?.getData('text/plain') || '';
-        let blocks = 0;
-        let rich = false;
-        slice.content.descendants((node) => {
-          if (node.isTextblock) {
-            blocks++;
-          } else if (!node.isText || node.marks.length) {
-            rich = true;
+                },
+                suggestion: suggestion(loadList),
+              }),
+            ]
+          : []),
+        ...(editorType === 'html' || editorType === 'markdown'
+          ? [
+              Heading.configure({
+                levels: [1, 2, 3],
+                HTMLAttributes: {
+                  dir: 'auto',
+                },
+              }),
+            ]
+          : []),
+        ...(inlineImages
+          ? [
+              EditorImage,
+              Dropcursor.configure({
+                color: 'var(--new-btn-primary)',
+                width: 2,
+              }),
+              // a picture can't hold the cursor, keep a paragraph after a
+              // trailing one so clicking below the content doesn't select it
+              TrailingNode.configure({
+                node: 'paragraph',
+                notAfter: ['heading', 'bulletList'],
+              }),
+            ]
+          : []),
+        History.configure({
+          depth: 100, // default is 100
+          newGroupDelay: 100, // default is 500ms
+        }),
+      ],
+      editable: !readOnly,
+      content: value || '',
+      autofocus: autoFocus ? 'end' : false,
+      shouldRerenderOnTransaction: true,
+      immediatelyRender: false,
+      editorProps: {
+        // a blank line copied from code editors is a <br> between line divs (or
+        // a div holding only a <br>), keep it as one empty paragraph
+        transformPastedHTML: (html) =>
+          html
+            .replace(/<div[^>]*>\s*<br\s*\/?>\s*<\/div>/gi, '<p></p>')
+            .replace(/(<\/div>)\s*<br\s*\/?>\s*(?=<div)/gi, '$1<p></p>'),
+        handlePaste: (view, event, slice) => {
+          if (paste?.(event as any, slice)) {
+            return true;
           }
-        });
-        if (
-          !event.clipboardData?.files.length &&
-          event.clipboardData?.getData('text/html') &&
-          blocks <= 1 &&
-          !rich &&
-          text.split(/\r\n?|\n/).filter((line) => line.trim()).length > 1
-        ) {
-          return view.pasteText(text, event);
-        }
-        return false;
-      },
-      // the default parser merges consecutive newlines, which drops the
-      // blank lines of pasted plain text; keep each one as an empty paragraph
-      clipboardTextParser: (text, $context, _plain, view) => {
-        const { schema } = view.state;
-        const marks = $context.marks();
-        return Slice.maxOpen(
-          Fragment.from(
-            text
-              .split(/\r\n?|\n/)
-              .map((line) =>
-                schema.nodes.paragraph.create(
-                  null,
-                  line ? schema.text(line, marks) : undefined
+          // some apps (like Notion) keep the line breaks only in the plain text
+          // and put bare newlines in the html, which pastes as a single line
+          const text = event.clipboardData?.getData('text/plain') || '';
+          let blocks = 0;
+          let rich = false;
+          slice.content.descendants((node) => {
+            if (node.isTextblock) {
+              blocks++;
+            } else if (!node.isText || node.marks.length) {
+              rich = true;
+            }
+          });
+          if (
+            !event.clipboardData?.files.length &&
+            event.clipboardData?.getData('text/html') &&
+            blocks <= 1 &&
+            !rich &&
+            text.split(/\r\n?|\n/).filter((line) => line.trim()).length > 1
+          ) {
+            return view.pasteText(text, event);
+          }
+          return false;
+        },
+        // the default parser merges consecutive newlines, which drops the
+        // blank lines of pasted plain text; keep each one as an empty paragraph
+        clipboardTextParser: (text, $context, _plain, view) => {
+          const { schema } = view.state;
+          const marks = $context.marks();
+          return Slice.maxOpen(
+            Fragment.from(
+              text
+                .split(/\r\n?|\n/)
+                .map((line) =>
+                  schema.nodes.paragraph.create(
+                    null,
+                    line ? schema.text(line, marks) : undefined
+                  )
                 )
-              )
-          )
-        );
+            )
+          );
+        },
       },
-    },
-    onUpdate: (innerProps) => {
-      onChange?.(innerProps.editor.getHTML());
-    },
-  });
+      onUpdate: (innerProps) => {
+        onChange?.(innerProps.editor.getHTML());
+      },
+    });
 
+    useEffect(()=>{editor?.setEditable(!readOnly,false);},[editor,readOnly]);
   useImperativeHandle(ref, () => ({
-    editor,
-  }));
+      editor,
+    }));
 
-  return <EditorContent editor={editor} />;
-});
+    return <EditorContent editor={editor} />;
+  }
+);

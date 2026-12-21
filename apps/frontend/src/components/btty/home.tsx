@@ -13,7 +13,9 @@ import { BttyIcon, BttyIconName } from './icons';
 import { CreatePublication } from './publications';
 import { dateText, Field, LoadState, platforms, WriteOnly } from './ui';
 
-type Material = {
+export type Material = {
+  type?: string;
+  caseId?: string;
   id: string;
   title: string;
   body: string;
@@ -243,7 +245,7 @@ function PhotoPreviews({ material }: { material: Material }) {
             <img
               src={
                 backendUrl +
-                '/btty/v1/cases/' +
+                '/btty/v1/content/' +
                 material.id +
                 '/asset-versions/' +
                 id +
@@ -298,13 +300,16 @@ function CardFooter({ material }: { material: Material }) {
       className={'b-home-card-footer' + (stacked ? ' is-stacked' : '')}
     >
       <ul className="b-home-platforms" aria-label="Площадки">
-        {Array.from(new Set(['wordpress', ...material.platforms])).map(
-          (platform) => (
-            <li key={platform}>
-              <PlatformBadge platform={platform} />
-            </li>
-          )
-        )}
+        {Array.from(
+          new Set([
+            ...(material.type === 'SOCIAL' ? [] : ['wordpress']),
+            ...material.platforms,
+          ])
+        ).map((platform) => (
+          <li key={platform}>
+            <PlatformBadge platform={platform} />
+          </li>
+        ))}
       </ul>
       <div className="b-home-statuses">
         {statuses
@@ -329,9 +334,12 @@ function CardFooter({ material }: { material: Material }) {
   );
 }
 
-function MaterialCard({ material }: { material: Material }) {
-  const url = '/btty/cases/' + material.id;
-  const article = url + '?tab=article';
+export function MaterialCard({ material }: { material: Material }) {
+  const social = material.type === 'SOCIAL';
+  const url = social
+    ? '/btty/content/' + material.id
+    : '/btty/cases/' + (material.caseId || material.id);
+  const article = social ? url : url + '?tab=article';
   return (
     <article className="b-home-material">
       <header>
@@ -342,9 +350,11 @@ function MaterialCard({ material }: { material: Material }) {
           label={'Действия с материалом: ' + material.title}
           summary="more"
         >
-          <Link href={article}>Открыть статью</Link>
-          <Link href={url}>Открыть карточку объекта</Link>
-          {material.platforms.length > 0 && (
+          <Link href={article}>
+            {social ? 'Открыть публикацию' : 'Открыть статью'}
+          </Link>
+          {!social && <Link href={url}>Открыть карточку объекта</Link>}
+          {!social && material.platforms.length > 0 && (
             <Link href={url + '?tab=publications'}>
               Публикации по площадкам
             </Link>
@@ -564,7 +574,7 @@ function Channels({
   );
 }
 
-function CreateControl({
+export function CreateControl({
   onCreate,
 }: {
   onCreate: (format: 'wordpress' | SocialFormat) => void;
@@ -599,7 +609,6 @@ function CreateControl({
 function CreateMaterialDialog({
   format,
   close,
-  hasCases,
 }: {
   format: 'wordpress' | SocialFormat;
   close: () => void;
@@ -607,81 +616,34 @@ function CreateMaterialDialog({
 }) {
   const router = useRouter(),
     { busy } = useBtty();
-  const [caseId, setCaseId] = useState(''),
-    [dirty, setDirty] = useState(false);
-  const [makeCase, setMakeCase] = useState(!hasCases);
-  const cases = useBttyData<{ rows: { id: string; title: string }[] }>(
-    format !== 'wordpress' && !makeCase && !caseId
-      ? '/catalog/cases?limit=100'
-      : null
-  );
-  const done = useCallback(
-    (id: string) => {
-      if (format === 'wordpress') {
-        close();
-        router.push('/btty/cases/' + id + '?tab=article');
-      } else {
-        setDirty(false);
-        setCaseId(id);
-      }
-    },
-    [format, close, router]
-  );
-  const cancel = () => {
-    if (
-      !busy &&
-      (!dirty || window.confirm('Закрыть форму с несохранёнными изменениями?'))
-    )
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (format !== 'wordpress') {
       close();
-  };
+      router.push('/btty/content/new?format=' + format);
+    }
+  }, [format, router, close]);
+  if (format !== 'wordpress') return null;
   return (
     <Dialog
-      title={
-        format === 'wordpress'
-          ? 'Создать статью для WordPress'
-          : formats[format].title
-      }
-      close={cancel}
+      title="Создать статью для WordPress"
       busy={busy}
+      close={() => {
+        if (
+          !busy &&
+          (!dirty ||
+            window.confirm('Закрыть форму с несохранёнными изменениями?'))
+        )
+          close();
+      }}
     >
-      {format === 'wordpress' || (makeCase && !caseId) ? (
-        <CreateCase done={done} onDirty={setDirty} />
-      ) : caseId ? (
-        <div className="b-a-dialog-body">
-          <CreatePublication
-            caseId={caseId}
-            fixedFormat={format}
-            initialPlatform={format === 'story' ? 'instagram' : 'telegram'}
-            onDirty={setDirty}
-            done={async () => {
-              close();
-              router.push('/btty/cases/' + caseId + '?tab=publications');
-            }}
-          />
-        </div>
-      ) : (
-        <div className="b-a-dialog-body b-stack">
-          <LoadState {...cases} />
-          {cases.data && !cases.error && (
-            <Field label="Основная статья">
-              <select
-                value={caseId}
-                onChange={(event) => setCaseId(event.target.value)}
-              >
-                <option value="">Выберите объект</option>
-                {cases.data.rows.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.title}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          <button className="b-a-button" onClick={() => setMakeCase(true)}>
-            Создать новый объект
-          </button>
-        </div>
-      )}
+      <CreateCase
+        onDirty={setDirty}
+        done={(id) => {
+          close();
+          router.push('/btty/cases/' + id + '?tab=article');
+        }}
+      />
     </Dialog>
   );
 }
@@ -725,7 +687,7 @@ export function Overview() {
                 empty="Нет материалов на согласовании."
               />
               <div className="b-home-meta">
-                <Link href="/btty/cases">Объектов: {data.counts.cases}</Link>
+                <Link href="/btty/cases">Материалов: {data.counts.cases}</Link>
                 <Link href="/btty/cases?filter=draft">
                   Черновиков: {data.counts.draftCases}
                 </Link>
@@ -747,8 +709,8 @@ export function Overview() {
                 <BttyIcon name="doc" />
                 <h2>Материалов пока нет</h2>
                 <p className="b-home-muted">
-                  Начните с основной статьи. Версии для площадок можно
-                  подготовить позже.
+                  Создайте статью или самостоятельную публикацию. Подключить
+                  каналы можно позже.
                 </p>
               </div>
               <div className="b-home-card-actions">

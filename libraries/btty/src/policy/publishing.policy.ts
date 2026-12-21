@@ -19,8 +19,11 @@ export function assertActivityPublishingAllowed(operation: string): void {
   throw ApplicationFailure.nonRetryable(message, BTTY_PUBLISHING_DISABLED, { operation });
 }
 
-export function assertDraftWrite(type: string, interval?: number): void {
-  if (!['draft', 'update'].includes(type) || interval) {
-    assertExternalPublishingAllowed('posts.write');
-  }
+// Native content storage cannot acquire BTTY revisions, approvals or commands.
+// This fence has no environment/organization exception.
+export function assertNativeContentWrite(operation: string): void {
+  throw new ForbiddenException({code:'BTTY_NATIVE_WRITER_DISABLED',message:'Сохранение публикаций доступно через защищённый редактор Бэтти.',operation});
+}
+export function assertDraftWrite(_type: string, _interval?: number): void {
+  assertNativeContentWrite('posts.write');
 }

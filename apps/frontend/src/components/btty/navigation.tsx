@@ -19,7 +19,9 @@ export const bttyNavigation: {
   { href: '/btty/settings', label: 'Настройки', icon: 'settings' },
 ];
 export const activeNavigation = (path: string, href: string) =>
-  path === href || (href !== '/btty' && path.startsWith(href + '/'));
+  (href === '/btty/cases' && path.startsWith('/btty/content/')) ||
+  path === href ||
+  (href !== '/btty' && path.startsWith(href + '/'));
 export function BttyNavigation({
   pathname,
   mobile = false,

@@ -332,6 +332,13 @@ export const newDayjs = (config?: ConfigType) => {
   );
 };
 
+// Calendar adapters can choose a viewing zone without changing the saved
+// profile/browser zone or installing a competing dayjs timezone plugin.
+export const inTimezone=(config:ConfigType,timezone:string)=>{
+  if(typeof config==='string'&&!/Z$/i.test(config)&&LOCAL_STRING.test(config))return dayjs(config,{utc:true,x:{$zone:timezone}} as any);
+  return zoned(config===undefined?Date.now():dayjs(config).valueOf(),timezone);
+};
+
 // a UTC date (an API string with or without the Z, or a UTC dayjs) in the
 // user's timezone
 export const fromUtc = (config?: ConfigType) =>

@@ -24,6 +24,7 @@ export class BttyWorkspaceController {
     const { name } = parse(z.object({ name: z.string().trim().min(1).max(72) }).strict(), input);
     return this.workspace.createProject(r.user.id, parse(z.string().uuid(), key), name);
   }
+  @Get('/catalog/materials') materials(@Req() r:any,@Query() q:unknown){return this.workspace.materials(r.org.id,q);}
   @Get('/catalog/cases') cases(@Req() r: any, @Query() q: unknown) {
     return this.workspace.cases(r.org.id, q);
   }

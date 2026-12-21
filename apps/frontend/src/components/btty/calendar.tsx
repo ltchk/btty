@@ -16,14 +16,11 @@ import {
 import { defaultZone, localInput, timeZones, zonedISO } from './time';
 import './review-delivery.css';
 const NativeCalendar = dynamic(
-  () =>
-    import('@gitroom/frontend/components/launches/launches.component').then(
-      (v) => v.LaunchesComponent
-    ),
+  () => import('./protected-calendar').then((v) => v.ProtectedBttyCalendar),
   { ssr: false, loading: () => <p role="status">Загрузка календаря Postiz…</p> }
 );
 export function EditorialCalendar() {
-  const [native, setNative] = useState(false),
+  const [native, setNative] = useState(true),
     [month, setMonth] = useState(() => localInput(new Date()).slice(0, 7)),
     [all, setAll] = useState(false),
     [filter, setFilter] = useState('scheduled'),
@@ -92,11 +89,8 @@ export function EditorialCalendar() {
           Расписание Бэтти
         </Action>
         <Action secondary aria-pressed={native} onClick={() => setNative(true)}>
-          Календарь Postiz
+          Календарь
         </Action>
-        <Link className="b-a-textlink" href="/launches">
-          Открыть Postiz отдельно ↗
-        </Link>
       </div>
       {native ? (
         <div className="b-native-calendar">
@@ -216,7 +210,11 @@ export function EditorialCalendar() {
             {shown?.map((c: any) => (
               <Panel key={c.id} className="b-schedule-card">
                 <div className="b-row">
-                  <h3>{c.publication.case.title}</h3>
+                  <h3>
+                    {c.publication.contentItem?.title ||
+                      c.publication.case?.title ||
+                      c.revision.title}
+                  </h3>
                   <Status group="delivery" value={c.status} />
                 </div>
                 <p>
@@ -247,10 +245,12 @@ export function EditorialCalendar() {
                 <Link
                   className="b-a-textlink"
                   href={
-                    '/btty/review?case=' +
-                    c.caseId +
-                    '&publication=' +
-                    c.publicationId
+                    c.caseId
+                      ? '/btty/review?case=' +
+                        c.caseId +
+                        '&publication=' +
+                        c.publicationId
+                      : '/btty/content/' + c.publication.contentItemId
                   }
                 >
                   Открыть материал и журнал ↗

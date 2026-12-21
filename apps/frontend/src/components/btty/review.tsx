@@ -278,7 +278,14 @@ export function ReviewQueue({
             <h3 style={{ marginTop: 12 }}>
               {p.revisionTitle || 'Без заголовка'}
             </h3>
-            <Link className="b-link" href={'/btty/cases/' + p.caseId}>
+            <Link
+              className="b-link"
+              href={
+                p.caseId
+                  ? '/btty/cases/' + p.caseId
+                  : '/btty/content/' + p.contentItemId
+              }
+            >
               {p.caseTitle || data?.card?.title || 'Открыть объект'} ↗
             </Link>
             <div className="b-actions">
@@ -606,7 +613,11 @@ export function ReviewWorkflow({
         resolved = await Promise.all(
           next.members.map((m: any) =>
             request(
-              '/cases/' + m.caseId + '/revisions/' + m.snapshot.revisionId
+              (m.caseId
+                ? '/cases/' + m.caseId
+                : '/content/' + m.contentItemId) +
+                '/revisions/' +
+                m.snapshot.revisionId
             )
           )
         );
@@ -923,8 +934,8 @@ export function ReviewWorkflow({
                         format={r?.format || 'text'}
                         assetUrl={(id) =>
                           backendUrl +
-                          '/btty/v1/cases/' +
-                          m.caseId +
+                          '/btty/v1/content/' +
+                          (m.contentItemId || m.caseId) +
                           '/asset-versions/' +
                           id +
                           '/download'
@@ -942,8 +953,8 @@ export function ReviewWorkflow({
                                 preload="none"
                                 src={
                                   backendUrl +
-                                  '/btty/v1/cases/' +
-                                  m.caseId +
+                                  '/btty/v1/content/' +
+                                  (m.contentItemId || m.caseId) +
                                   '/asset-versions/' +
                                   asset.assetVersionId +
                                   '/download'
@@ -955,8 +966,8 @@ export function ReviewWorkflow({
                                 alt={'Медиа ' + (asset.position + 1)}
                                 src={
                                   backendUrl +
-                                  '/btty/v1/cases/' +
-                                  m.caseId +
+                                  '/btty/v1/content/' +
+                                  (m.contentItemId || m.caseId) +
                                   '/asset-versions/' +
                                   asset.assetVersionId +
                                   '/download'

@@ -1,6 +1,9 @@
 'use client';
+import {inTimezone} from '@gitroom/frontend/components/layout/set.timezone';
 
+import { ProtectedCalendar } from './calendar.protected';
 import React, {
+  useContext,
   FC,
   Fragment,
   memo,
@@ -112,7 +115,9 @@ const NowTime: FC<{ time: string }> = ({ time }) => (
 // re-render every minute. An absolute grid child is placed inside the grid area
 // it names, here the current hour row (after the header row).
 const WeekNowLine: FC<{ days: dayjs.Dayjs[] }> = ({ days }) => {
-  const now = useNow();
+  const protectedZone = useContext(ProtectedCalendar)?.timeZone;
+  const localNow = useNow();
+  const now = protectedZone ? inTimezone(localNow,protectedZone) : localNow;
   const todayIndex = days.findIndex((day) => day.isSame(now, 'day'));
   if (todayIndex === -1) {
     return null;
@@ -171,15 +176,13 @@ const DayNowLine: FC<{ now: dayjs.Dayjs; className?: string }> = ({
 );
 
 // Shared hook for post actions (edit, delete, statistics)
-export const usePostActions = (
-  onMutate?: () => void,
-  onClose?: () => void
-) => {
+export const usePostActions = (onMutate?: () => void, onClose?: () => void) => {
   const t = useT();
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
+  const protectedActions = useContext(ProtectedCalendar);
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -331,9 +334,7 @@ export const usePostActions = (
         classNames: {
           modal: 'w-[100%] max-w-[800px]',
         },
-        children: (
-          <MissingReleaseModal postId={id} onSuccess={mutate} />
-        ),
+        children: <MissingReleaseModal postId={id} onSuccess={mutate} />,
         size: '60%',
       });
     },
@@ -399,7 +400,24 @@ export const usePostActions = (
     [fetch, toaster, t]
   );
 
-  return { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost };
+  if (protectedActions)
+    return {
+      editPost: (post: any, duplicate?: boolean) => () =>
+        protectedActions.open(post, duplicate),
+      deletePost: (post: any) => () => protectedActions.cancel(post),
+      copyDebugJson: (_post: any) => () => {},
+      openStatistics: (_id: string) => () => {},
+      openMissingRelease: (_id: string) => () => {},
+      openPost: (post: any) => () => protectedActions.open(post),
+    };
+  return {
+    editPost,
+    deletePost,
+    copyDebugJson,
+    openStatistics,
+    openMissingRelease,
+    openPost,
+  };
 };
 
 // A day view slot is a minute of the user's day, on the day in view
@@ -447,9 +465,7 @@ export const DayView = () => {
       .map((post) => {
         const date = postDates.get(post);
         return {
-          integration: integrations.filter(
-            (i) => i.id === post.integration.id
-          ),
+          integration: integrations.filter((i) => i.id === post.integration.id),
           image: post?.integration?.picture || '',
           identifier: post?.integration?.providerIdentifier || '',
           id: post?.integration?.id || '',
@@ -484,7 +500,9 @@ export const DayView = () => {
   }, [integrations, posts, postDates, startDate]);
 
   // the now line goes right before the first upcoming slot, only on today
-  const now = useNow();
+  const protectedZone = useContext(ProtectedCalendar)?.timeZone;
+  const localNow = useNow();
+  const now = protectedZone ? inTimezone(localNow,protectedZone) : localNow;
   const nowIndex = useMemo(() => {
     if (!options.length || !newDayjs(startDate).isSame(now, 'day')) {
       return -1;
@@ -684,7 +702,8 @@ export const MonthView = () => {
 export const ListView = () => {
   const t = useT();
   const user = useUser();
-  const { integrations, loading, listPosts, listState } = useCalendar();
+  const { integrations, loading, listPosts, listState, postDates } = useCalendar();
+  const protectedList=useContext(ProtectedCalendar);
   const emptyMessage =
     listState === 'scheduled'
       ? t('no_upcoming_posts', 'No upcoming posts scheduled')
@@ -695,20 +714,27 @@ export const ListView = () => {
       : t('no_posts', 'No posts');
 
   // Use shared post actions hook
-  const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();
+  const {
+    editPost,
+    deletePost,
+    copyDebugJson,
+    openStatistics,
+    openMissingRelease,
+    openPost,
+  } = usePostActions();
 
   // Group posts by date
   const groupedPosts = useMemo(() => {
     const groups: { [key: string]: any[] } = {};
     listPosts.forEach((post) => {
-      const dateKey = fromUtc(post.publishDate).format('YYYY-MM-DD');
+      const dateKey = (protectedList?postDates.get(post):fromUtc(post.publishDate)).format('YYYY-MM-DD');
       if (!groups[dateKey]) {
         groups[dateKey] = [];
       }
       groups[dateKey].push(post);
     });
     return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [listPosts]);
+  }, [listPosts,postDates,protectedList]);
 
   if (loading) {
     return (
@@ -732,7 +758,9 @@ export const ListView = () => {
         {groupedPosts.map(([dateKey, datePosts]) => (
           <Fragment key={dateKey}>
             <div className="text-center text-[14px] min-h-[21px] text-textColor font-[500] mt-[10px]">
-              {newDayjs(dateKey).format(isUSCitizen() ? 'dddd, MMMM D, YYYY' : 'dddd, D MMMM YYYY')}
+              {newDayjs(dateKey).format(
+                isUSCitizen() ? 'dddd, MMMM D, YYYY' : 'dddd, D MMMM YYYY'
+              )}
             </div>
             <div className="flex flex-col gap-[10px] mb-[20px] px-[10px]">
               {datePosts.map((post) => (
@@ -740,14 +768,16 @@ export const ListView = () => {
                   key={post.id}
                   display="day"
                   isBeforeNow={false}
-                  date={fromUtc(post.publishDate)}
+                  date={protectedList?postDates.get(post):fromUtc(post.publishDate)}
                   state={post.state}
                   statistics={openStatistics(post.id)}
                   missingRelease={openMissingRelease(post.id)}
                   openPost={openPost(post)}
                   editPost={editPost(post, false)}
                   duplicatePost={editPost(post, true)}
-                  copyDebugJson={user?.isSuperAdmin ? copyDebugJson(post) : undefined}
+                  copyDebugJson={
+                    user?.isSuperAdmin ? copyDebugJson(post) : undefined
+                  }
                   post={post}
                   integrations={integrations}
                   deletePost={deletePost(post)}
@@ -784,7 +814,11 @@ export const CalendarColumn: FC<{
 }> = memo((props) => {
   const t = useT();
 
-  const { getDate, randomHour } = props;
+  const protectedActions = useContext(ProtectedCalendar);
+  const randomHour = props.randomHour;
+  const getDate = protectedActions
+    ? inTimezone(props.getDate.format('YYYY-MM-DDTHH:mm:ss'),protectedActions.timeZone)
+    : props.getDate;
   const user = useUser();
   const {
     integrations,
@@ -802,7 +836,14 @@ export const CalendarColumn: FC<{
   const fetch = useFetch();
 
   // Use shared post actions hook
-  const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();
+  const {
+    editPost,
+    deletePost,
+    copyDebugJson,
+    openStatistics,
+    openMissingRelease,
+    openPost,
+  } = usePostActions();
   const postList = useMemo(() => {
     if (display === 'week') {
       const start = getDate.startOf('hour').valueOf();
@@ -814,9 +855,7 @@ export const CalendarColumn: FC<{
     }
     const format = display === 'day' ? 'YYYY-MM-DD HH:mm' : 'DD/MM/YYYY';
     const cell = getDate.format(format);
-    return posts.filter(
-      (post) => postDates.get(post).format(format) === cell
-    );
+    return posts.filter((post) => postDates.get(post).format(format) === cell);
   }, [posts, postDates, display, getDate]);
   const [showAll, setShowAll] = useState(false);
   const showAllFunc = useCallback(() => {
@@ -839,106 +878,124 @@ export const CalendarColumn: FC<{
     [getDate, currentHour]
   );
 
-  const [{ canDrop }, drop] = useDrop(() => ({
-    accept: 'post',
-    drop: async (item: any) => {
-      if (isBeforeNow) return;
+  const [{ canDrop }, drop] = useDrop(
+    () => ({
+      accept: 'post',
+      drop: async (item: any) => {
+        if (isBeforeNow) return;
 
-      // Find the post to check its state
-      const post = posts.find((p) => p.id === item.id);
-      let action: 'schedule' | 'update' = 'schedule';
+        if (protectedActions) {
+          const post = posts.find((p) => p.id === item.id);
+          if (post) await protectedActions.move(post, getDate);
+          return;
+        }
+        // Find the post to check its state
+        const post = posts.find((p) => p.id === item.id);
+        let action: 'schedule' | 'update' = 'schedule';
 
-      // Check if post is already published or queued in the past
-      if (
-        post &&
-        (post.state === 'PUBLISHED' ||
-          (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate))))
-      ) {
-        const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(
-          (resolve) => {
-            modal.openModal({
-              title: t('what_do_you_want_to_do', 'What do you want to do?'),
-              children: (
-                <div className="flex flex-col">
-                  <div className="text-[20px] mb-[20px]">
-                    {t(
-                      'post_already_published_republish_warning',
-                      'This post was already published. Republishing will publish it again to'
-                    )}{' '}
-                    {post.integration?.name}{' '}
-                    {t('republish_at', 'at')} {getDate.format('DD/MM/YYYY HH:mm')}.
-                    {(!!item.interval || !!post.intervalInDays) && (
-                      <div className="mt-[10px]">
-                        {t(
-                          'republish_recurring_note',
-                          'This is a recurring post: your changes apply to all future recurrences starting now.'
-                        )}
+        // Check if post is already published or queued in the past
+        if (
+          post &&
+          (post.state === 'PUBLISHED' ||
+            (post.state === 'QUEUE' &&
+              dayjs().isAfter(dayjs.utc(post.publishDate))))
+        ) {
+          const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(
+            (resolve) => {
+              modal.openModal({
+                title: t('what_do_you_want_to_do', 'What do you want to do?'),
+                children: (
+                  <div className="flex flex-col">
+                    <div className="text-[20px] mb-[20px]">
+                      {t(
+                        'post_already_published_republish_warning',
+                        'This post was already published. Republishing will publish it again to'
+                      )}{' '}
+                      {post.integration?.name} {t('republish_at', 'at')}{' '}
+                      {getDate.format('DD/MM/YYYY HH:mm')}.
+                      {(!!item.interval || !!post.intervalInDays) && (
+                        <div className="mt-[10px]">
+                          {t(
+                            'republish_recurring_note',
+                            'This is a recurring post: your changes apply to all future recurrences starting now.'
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex w-full gap-[10px]">
+                      <div className="flex-1 flex">
+                        <Button
+                          type="button"
+                          className="flex-1"
+                          onClick={() => {
+                            modal.closeAll();
+                            resolve('update');
+                          }}
+                        >
+                          {t(
+                            'just_update_post_details',
+                            'Just update the post details'
+                          )}
+                        </Button>
                       </div>
-                    )}
-                  </div>
-                  <div className="flex w-full gap-[10px]">
-                    <div className="flex-1 flex">
-                      <Button
-                        type="button"
-                        className="flex-1"
-                        onClick={() => {
-                          modal.closeAll();
-                          resolve('update');
-                        }}
-                      >
-                        {t('just_update_post_details', 'Just update the post details')}
-                      </Button>
-                    </div>
-                    <div className="flex-1 flex">
-                      <Button
-                        type="button"
-                        className="flex-1"
-                        onClick={() => {
-                          modal.closeAll();
-                          resolve('schedule');
-                        }}
-                      >
-                        {t('reschedule_post', 'Reschedule the post')}
-                      </Button>
+                      <div className="flex-1 flex">
+                        <Button
+                          type="button"
+                          className="flex-1"
+                          onClick={() => {
+                            modal.closeAll();
+                            resolve('schedule');
+                          }}
+                        >
+                          {t('reschedule_post', 'Reschedule the post')}
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ),
-              onClose: () => resolve('cancel'),
-            });
+                ),
+                onClose: () => resolve('cancel'),
+              });
+            }
+          );
+
+          if (whatToDo === 'cancel') {
+            return;
           }
-        );
+          action = whatToDo;
+        }
 
-        if (whatToDo === 'cancel') {
+        if (!item.interval) {
+          changeDate(item.id, getDate);
+        }
+        const { status } = await fetch(`/posts/${item.id}/date`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
+            action,
+          }),
+        });
+        if (status !== 500) {
+          if (item.interval || action === 'schedule') {
+            reloadCalendarView();
+            return;
+          }
           return;
         }
-        action = whatToDo;
-      }
-
-      if (!item.interval) {
-        changeDate(item.id, getDate);
-      }
-      const { status } = await fetch(`/posts/${item.id}/date`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
-          action,
-        }),
-      });
-      if (status !== 500) {
-        if (item.interval || action === 'schedule') {
-          reloadCalendarView();
-          return;
-        }
-        return;
-      }
-    },
-    collect: (monitor) => ({
-      canDrop: isBeforeNow ? false : !!monitor.canDrop() && !!monitor.isOver(),
+      },
+      collect: (monitor) => ({
+        canDrop: isBeforeNow
+          ? false
+          : !!monitor.canDrop() && !!monitor.isOver(),
+      }),
     }),
-  }), [posts, isBeforeNow]);
+    [posts, isBeforeNow, protectedActions]
+  );
 
   const addModal = useCallback(async () => {
+    if (protectedActions) {
+      protectedActions.create();
+      return;
+    }
     const set: any = !sets.length
       ? undefined
       : await new Promise((resolve) => {
@@ -1087,7 +1144,9 @@ export const CalendarColumn: FC<{
                   openPost={openPost(post)}
                   editPost={editPost(post, false)}
                   duplicatePost={editPost(post, true)}
-                  copyDebugJson={user?.isSuperAdmin ? copyDebugJson(post) : undefined}
+                  copyDebugJson={
+                    user?.isSuperAdmin ? copyDebugJson(post) : undefined
+                  }
                   post={post}
                   integrations={integrations}
                   deletePost={deletePost(post)}
@@ -1242,6 +1301,7 @@ export const CalendarItem: FC<{
   } = props;
   const { disableXAnalytics } = useVariables();
   const user = useUser();
+  const protectedActions = useContext(ProtectedCalendar);
   const brandMark = isBrandMark(post.integration?.providerIdentifier);
   const showCreationMethodBadge =
     user?.impersonate &&
@@ -1253,6 +1313,10 @@ export const CalendarItem: FC<{
   const [{ opacity }, dragRef] = useDrag(
     () => ({
       type: 'post',
+      canDrag: () =>
+        !protectedActions ||
+        (!protectedActions.readonly &&
+          (post as any).bttyCommand?.status === 'READY'),
       item: {
         id: post.id,
         interval: !!post.intervalInDays,
@@ -1262,8 +1326,56 @@ export const CalendarItem: FC<{
         opacity: monitor.isDragging() ? 0 : 1,
       }),
     }),
-    []
+    [protectedActions, post, date]
   );
+  if (protectedActions) {
+    const command = (post as any).bttyCommand;
+    const labels:Record<string,string>={READY:'Запланировано',FAILED_SAFE:'Ошибка отправки',SENT:'Выполнено',BLOCKED:'Заблокировано',CANCELLED:'Отменено',EXECUTING:'Выполняется'};
+    return (
+      <div
+        ref={dragRef as any}
+        className="b-protected-event" data-display={display}
+        style={{ opacity }}
+      >
+        <button type="button" onClick={editPost}>
+          <strong>
+            {date.format('HH:mm')} ·{' '}
+            {command?.status === 'UNKNOWN'
+              ? 'UNKNOWN · требуется проверка'
+              : command?.mode === 'FAKE'
+              ? 'TEST · '+(labels[command.status]||command.status)
+              : 'Ручная отметка'}
+          </strong>
+          <span>{post.integration.name}</span>
+          <span>{post.content}</span>
+        </button>
+        <details
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary aria-label="Действия с запланированной публикацией">
+            ···
+          </summary>
+          <div className="b-protected-event-menu">
+            <button onClick={editPost}>Открыть материал</button>
+            <button onClick={duplicatePost}>Дублировать</button>
+            {command?.status === 'READY' && !protectedActions.readonly && (
+              <>
+                <button onClick={() => protectedActions.move(post, date)}>
+                  Изменить время
+                </button>
+                <button onClick={deletePost}>Отменить тестовую отправку</button>
+              </>
+            )}
+          </div>
+        </details>
+      </div>
+    );
+  }
   return (
     <div
       // @ts-ignore
@@ -1286,7 +1398,9 @@ export const CalendarItem: FC<{
           )}
           data-tooltip-id="tooltip"
           data-tooltip-class-name="!max-w-[400px] break-words"
-          data-tooltip-content={post.error || 'An error occurred while publishing this post'}
+          data-tooltip-content={
+            post.error || 'An error occurred while publishing this post'
+          }
         >
           !
         </div>
@@ -1350,7 +1464,9 @@ export const CalendarItem: FC<{
               <OpenPost />
             </div>
           )}{' '}
-        {((post.integration.providerIdentifier === 'x' && disableXAnalytics) || !post.releaseId || (state !== 'PUBLISHED' && state !== 'ERROR')) ? (
+        {(post.integration.providerIdentifier === 'x' && disableXAnalytics) ||
+        !post.releaseId ||
+        (state !== 'PUBLISHED' && state !== 'ERROR') ? (
           <></>
         ) : post.releaseId === 'missing' && missingRelease ? (
           <div
@@ -1455,12 +1571,12 @@ export const CalendarItem: FC<{
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
           </div>
-            <div className="w-full relative">
-              <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
-                {stripHtmlValidation('none', post.content, false, true, false) ||
-                  t('no_content', 'no content')}
-              </div>
+          <div className="w-full relative">
+            <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
+              {stripHtmlValidation('none', post.content, false, true, false) ||
+                t('no_content', 'no content')}
             </div>
+          </div>
         </div>
         {showTime && (
           <div
@@ -1469,7 +1585,9 @@ export const CalendarItem: FC<{
               isBeforeNow && brandMark && '!grayscale'
             )}
           >
-            {fromUtc(post.publishDate).format(isUSCitizen() ? 'hh:mm A' : 'HH:mm')}
+            {fromUtc(post.publishDate).format(
+              isUSCitizen() ? 'hh:mm A' : 'HH:mm'
+            )}
           </div>
         )}
       </div>
@@ -1484,10 +1602,7 @@ const DebugJsonModal: FC<{ post: any }> = ({ post }) => {
 
   const copyPostId = useCallback(() => {
     copy(post.id);
-    toaster.show(
-      t('post_id_copied', 'Post ID copied to clipboard'),
-      'success'
-    );
+    toaster.show(t('post_id_copied', 'Post ID copied to clipboard'), 'success');
     closeCurrent();
   }, [post, toaster, t, closeCurrent]);
 

@@ -1,0 +1,19 @@
+# Existing dependencies only; isolated acceptance image, never deployed to 14007.
+FROM btty/postiz-local:editorial-home-1
+WORKDIR /app
+ENV FRONTEND_URL=http://localhost:14037 NEXT_PUBLIC_BACKEND_URL=http://localhost:14037/api
+ENV BACKEND_INTERNAL_URL=http://127.0.0.1:3000 NODE_ENV=production STORAGE_PROVIDER=local NOT_SECURED=1
+COPY libraries/nestjs-libraries/src/database/prisma/schema.prisma /app/libraries/nestjs-libraries/src/database/prisma/schema.prisma
+RUN /app/node_modules/.bin/prisma generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
+COPY libraries/btty /app/libraries/btty
+COPY libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts /app/libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts
+COPY apps/backend/src /app/apps/backend/src
+RUN NODE_OPTIONS=--max-old-space-size=1000 /app/node_modules/.bin/tsc --project libraries/btty/tsconfig.stage3.json
+COPY apps/frontend/src /app/apps/frontend/src
+COPY apps/frontend/public/btty-brand /app/apps/frontend/public/btty-brand
+COPY apps/frontend/next.config.js /app/apps/frontend/next.config.js
+# Compile frontend in the retained isolated container; failed type checks must
+# retain its filesystem cache instead of discarding an expensive build layer.
+COPY infra/local/universal-stage-5-preview.cjs /app/infra/local/universal-stage-5-preview.cjs
+
+COPY infra/local/universal-stage-5-overlay.cjs /app/infra/local/universal-stage-5-overlay.cjs

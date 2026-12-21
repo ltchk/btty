@@ -21,8 +21,9 @@ const TikTokItem: FC<{ icon: ReactNode; num: string }> = ({ icon, num }) => {
 export const TiktokPreview: FC<{
   maximumCharacters?: number;
 }> = (props) => {
-  const { value: topValue, integration } = useIntegration();
-  const current = useLaunchStore((state) => state.current);
+  const { value: topValue, integration, controlledCurrent } = useIntegration();
+  const storedCurrent = useLaunchStore((state) => state.current);
+  const current = controlledCurrent ?? storedCurrent;
   const mediaDir = useMediaDirectory();
 
   const renderContent = topValue.map((p) => {
@@ -79,7 +80,9 @@ export const TiktokPreview: FC<{
         />
         <div className="absolute pointer-events-none w-full h-full start-0 top-0 px-[12px] py-[25px] justify-end items-start text-white flex flex-col">
           <div className="text-[14px] font-[500]">@{integration?.name}</div>
-          <div dir="auto" className="text-[13px] font-[400] whitespace-pre-line line-clamp-6 w-full"
+          <div
+            dir="auto"
+            className="text-[13px] font-[400] whitespace-pre-line line-clamp-6 w-full"
             dangerouslySetInnerHTML={{ __html: renderContent?.[0]?.text || '' }}
           />
         </div>

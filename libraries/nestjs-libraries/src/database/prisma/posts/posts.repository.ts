@@ -1,4 +1,4 @@
-import { assertDraftWrite, assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
+import { assertNativeContentWrite, assertDraftWrite, assertExternalPublishingAllowed } from '@btty/policy/publishing.policy';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -140,6 +140,7 @@ export class PostsRepository {
   }
 
   updateImages(id: string, images: string) {
+    assertNativeContentWrite('posts.updateImages');
     return this._post.model.post.update({
       where: {
         id,
@@ -621,6 +622,7 @@ export class PostsRepository {
   }
 
   async deletePost(orgId: string, group: string) {
+    assertNativeContentWrite('posts.deletePost');
     await this._post.model.post.updateMany({
       where: {
         organizationId: orgId,
@@ -724,6 +726,7 @@ export class PostsRepository {
   }
 
   updatePost(id: string, postId: string, releaseURL: string) {
+    assertNativeContentWrite('posts.updatePost');
     return this._post.model.post.update({
       where: {
         id,
@@ -743,6 +746,7 @@ export class PostsRepository {
     releaseId: string,
     releaseURL?: string
   ) {
+    assertNativeContentWrite('posts.updateReleaseId');
     return this._post.model.post.update({
       where: {
         id,
@@ -762,6 +766,7 @@ export class PostsRepository {
     releaseId: string,
     releaseURL: string
   ) {
+    assertNativeContentWrite('posts.updateResolvedRelease');
     return this._post.model.post.update({
       where: {
         id,
@@ -775,6 +780,7 @@ export class PostsRepository {
   }
 
   async changeState(id: string, state: State, err?: any, body?: any) {
+    assertNativeContentWrite('posts.changeState');
     if (state === 'QUEUE') assertExternalPublishingAllowed('posts.state');
     const update = await this._post.model.post.update({
       where: {
@@ -828,6 +834,7 @@ export class PostsRepository {
     isDraft: boolean,
     action: 'schedule' | 'update' = 'schedule'
   ) {
+    assertNativeContentWrite('posts.changeDate');
     if (action !== 'update') assertExternalPublishingAllowed('posts.date');
     return this._post.model.post.update({
       where: {
@@ -1095,6 +1102,7 @@ export class PostsRepository {
   }
 
   async submit(id: string, order: string, buyerOrganizationId: string) {
+    assertNativeContentWrite('posts.submit');
     return this._post.model.post.update({
       where: {
         id,
@@ -1117,6 +1125,7 @@ export class PostsRepository {
   }
 
   updateMessage(id: string, messageId: string) {
+    assertNativeContentWrite('posts.updateMessage');
     return this._post.model.post.update({
       where: {
         id,

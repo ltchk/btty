@@ -1,0 +1,70 @@
+.b-protected-calendar {
+  height: 680px;
+  display: flex;
+  min-width: 0;
+}
+.b-protected-event {
+  position: relative;
+  padding: 6px;
+  border: 1px solid var(--b-border);
+  border-radius: 8px;
+  background: var(--b-surface);
+  color: var(--b-ink);
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+}
+.b-protected-event > button {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  overflow: hidden;
+  flex: 1;
+  font-size: 12px;
+}
+.b-protected-event > button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.b-protected-event details {
+  position: relative;
+}
+.b-protected-event summary {
+  cursor: pointer;
+  min-width: 22px;
+  min-height: 28px;
+}
+.b-protected-event-menu {
+  position: absolute;
+  right: 0;
+  top: 24px;
+  min-width: 185px;
+  z-index: 60;
+  background: var(--b-surface);
+  color: var(--b-ink);
+  border: 1px solid var(--b-border);
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 6px 24px #0002;
+}
+.b-protected-event-menu button {
+  display: block;
+  text-align: left;
+  padding: 8px;
+  width: 100%;
+}
+.b-protected-event-menu button:hover {
+  background: var(--b-hover);
+}
+@media (max-width: 720px) {
+  .b-protected-calendar {
+    height: 570px;
+  }
+  .b-protected-event {
+    padding: 3px;
+  }
+  .b-protected-event > button {font-size:13px;}
+  .b-protected-event[data-display="month"] > button {font-size:10px;}
+}

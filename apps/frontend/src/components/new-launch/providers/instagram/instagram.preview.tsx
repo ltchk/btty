@@ -11,8 +11,9 @@ import { SliderComponent } from '@gitroom/frontend/components/third-parties/slid
 export const InstagramPreview: FC<{
   maximumCharacters?: number;
 }> = (props) => {
-  const { value: topValue, integration } = useIntegration();
-  const current = useLaunchStore((state) => state.current);
+  const { value: topValue, integration, controlledCurrent } = useIntegration();
+  const storedCurrent = useLaunchStore((state) => state.current);
+  const current = controlledCurrent ?? storedCurrent;
   const mediaDir = useMediaDirectory();
 
   const renderContent = topValue.map((p) => {

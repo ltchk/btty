@@ -3,6 +3,16 @@ import { Prisma } from '@prisma/client';
 import * as path from 'path';
 import { BttyCapabilitiesService } from '../content/capabilities.service';
 import { revisionContent } from '../content/revision-writer';
+// Media-bearing native settings must refer to the same frozen files as the
+// approved revision; nesting cannot turn an external URL into an unbound file.
+export function hasUnboundSettingsMedia(settings:any,bound:Set<string>,mediaField=false):boolean {
+ if(typeof settings==='string'&&mediaField&&/^(https?:|data:|blob:|file:|\/uploads\/)/i.test(settings)){
+  const match=/^https:\/\/btty-assets\.invalid\/([a-f0-9-]+)$/.exec(settings);return !match||!bound.has(match[1]);
+ }
+ if(Array.isArray(settings))return settings.some(v=>hasUnboundSettingsMedia(v,bound,mediaField));
+ if(settings&&typeof settings==='object')return Object.entries(settings).some(([k,v])=>hasUnboundSettingsMedia(v,bound,mediaField||/cover|thumb|image|video|media/i.test(k)));
+ return false;
+}
 @Injectable()
 export class BttyPublishingEligibility {
  constructor(private readonly capabilities:BttyCapabilitiesService){}
@@ -25,6 +35,7 @@ export class BttyPublishingEligibility {
   // post_type determines the native Instagram branch; it must agree with the
   // selected BTTY format. Settings are already inside the revision/target hash.
   const settings={...content.settings,...p.deliveryConfig?.providerSettings};
+  if(hasUnboundSettingsMedia(settings,new Set(media.map(m=>m.id))))return {...meta,reason:'EMBEDDED_MEDIA_UNFROZEN'};
   if(platform.startsWith('instagram')&&settings.post_type!==(format==='story'?'story':'post'))return {...meta,reason:'FORMAT_SETTINGS_MISMATCH'};
   if(platform==='wordpress'&&p.kind==='MASTER')settings.title=content.title;
   const error=await this.capabilities.validate(platform,{...content,settings},media.map(m=>({id:m.id,mime:m.mime,byteSize:m.byteSize,localPath:path.join(process.env.BTTY_ASSET_DIRECTORY||'/btty-assets',m.storageKey)})));

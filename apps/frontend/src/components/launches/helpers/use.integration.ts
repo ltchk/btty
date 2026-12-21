@@ -5,6 +5,7 @@ import { Integrations } from '@gitroom/frontend/components/launches/calendar.con
 import dayjs from 'dayjs';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 export type IntegrationContextType = {
+  controlledCurrent?: string;
   date: dayjs.Dayjs;
   integration: Integrations | undefined;
   allIntegrations: Integrations[];

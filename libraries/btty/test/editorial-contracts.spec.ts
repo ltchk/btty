@@ -22,7 +22,11 @@ describe('editorial contracts', () => {
     expect(()=>parse(derivedSchema,{...base,[field]:'forged'})).toThrow();
   });
   it('rejects executable URLs, unconstrained nested settings and unsupported formatting', () => {
-    for (const v of [{links:['javascript:alert(1)']},{settings:{nested:{publish:true}}},{format:'script'}]) expect(()=>parse(contentSchema,v)).toThrow();
+    for (const v of [{links:['javascript:alert(1)']},{settings:{nested:{a:{b:{c:{d:{e:'too deep'}}}}}}},{format:'script'}]) expect(()=>parse(contentSchema,v)).toThrow();
+  });
+  it('accepts bounded native provider arrays and rejects prototype keys and non-finite numbers',()=>{
+    expect(parse(contentSchema,{settings:{collaborators:['team'],options:{enabled:true}}}).settings.collaborators).toEqual(['team']);
+    for(const settings of [JSON.parse('{"__proto__":{"polluted":true}}'),{value:Infinity},{values:Array(101).fill('x')}])expect(()=>parse(contentSchema,{settings})).toThrow();
   });
   it('has a closed result protocol without approval capabilities', () => {
     expect(parse(proposalSchema,{outcome:'no_change',explanation:'Unrelated fact'}).outcome).toBe('no_change');

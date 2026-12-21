@@ -1,3 +1,4 @@
+import {providerSettingsSchema} from '../editorial/contracts';
 import { z } from 'zod';
 import { UnprocessableEntityException } from '@nestjs/common';
 export const requestKey = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/);
@@ -11,7 +12,7 @@ export function instant(input: z.infer<typeof timeSchema>): Date {
   if (!Number.isFinite(date.getTime()) || actual!==declared) throw new UnprocessableEntityException({code:'BTTY_TIMEZONE_OFFSET_MISMATCH'});
   return date;
 }
-const providerSettings=z.record(z.union([z.string().max(2000),z.number().finite(),z.boolean(),z.null()])).refine(x=>Object.keys(x).length<=50);
+const providerSettings=providerSettingsSchema;
 export const targetSchema = z.discriminatedUnion('mode', [
   z.object({mode:z.literal('FAKE'),recipientKey:z.string().regex(/^fake:[a-zA-Z0-9._:-]{1,120}$/),label:z.string().max(300).default(''),providerSettings:providerSettings.optional(),simulation:z.enum(['success','safe_error','reject_once','timeout_before','timeout_after','slow_success']).default('success')}).strict(),
   z.object({mode:z.literal('MANUAL'),recipientKey:z.string().trim().min(1).max(128),label:z.string().max(300).default(''),providerSettings:providerSettings.optional()}).strict(),

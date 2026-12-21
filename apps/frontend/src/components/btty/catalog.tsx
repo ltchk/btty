@@ -8,6 +8,7 @@ import { Action, dateText, Empty, LoadState, WriteOnly } from './ui';
 import { BttyIcon } from './icons';
 import { Dialog } from './dialog';
 import { CreateCase } from './create-case';
+import { CreateControl, MaterialCard } from './home';
 const filters = [
   ['all', 'Все состояния'],
   ['attention', 'Требуют внимания'],
@@ -49,7 +50,7 @@ export function Catalog() {
       limit: '20',
       direction: sort === 'title' ? 'asc' : 'desc',
     }),
-    state = useBttyData('/catalog/cases?' + params),
+    state = useBttyData('/catalog/materials?' + params),
     data = state.error ? undefined : state.data;
   const close = () => {
     if (
@@ -68,14 +69,12 @@ export function Catalog() {
           <h1>Контент</h1>
           <p>От исходных материалов до опубликованной истории.</p>
         </div>
-        <WriteOnly>
-          <button
-            className="b-a-button primary b-create-object"
-            onClick={() => setCreating(true)}
-          >
-            Создать
-          </button>
-        </WriteOnly>
+        <CreateControl
+          onCreate={(format) => {
+            if (format === 'wordpress') setCreating(true);
+            else router.push('/btty/content/new?format=' + format);
+          }}
+        />
       </header>
       {creating && ['ADMIN', 'SUPERADMIN'].includes(role) && (
         <Dialog title="Новый объект" close={close} busy={busy}>
@@ -120,87 +119,16 @@ export function Catalog() {
         >
           <option value="updated">Недавно изменённые</option>
           <option value="title">Название · А–Я</option>
-          <option value="workDate">Дата работ · новые</option>
         </select>
         {data && <span className="b-a-muted">Найдено: {data.total}</span>}
       </div>
       <LoadState {...state} />
       {data && (
         <>
-          <section className="b-a-surface">
-            <table className="b-a-case-table">
-              <thead>
-                <tr>
-                  <th>Название и адрес</th>
-                  <th>Дата работ</th>
-                  <th>Материалы</th>
-                  <th>Состояние материалов</th>
-                  <th className="b-a-updated">Изменён</th>
-                  <th>
-                    <span className="b-a-sr">Переход</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((c: any) => (
-                  <tr key={c.id}>
-                    <td>
-                      <Link
-                        className="b-a-case-title"
-                        href={'/btty/cases/' + c.id}
-                      >
-                        <span className="b-a-object-icon">
-                          <BttyIcon name="cases" />
-                        </span>
-                        <span>
-                          <strong>{c.title}</strong>
-                          <small>{c.address || 'Адрес не указан'}</small>
-                        </span>
-                      </Link>
-                    </td>
-                    <td data-label="Работы">
-                      {dateText(c.workDate?.slice(0, 10))}
-                    </td>
-                    <td data-label="Материалы">
-                      <span>Материалов: {c.publications}</span>
-                      <small className="b-a-table-note">
-                        Статья и публикации
-                      </small>
-                    </td>
-                    <td data-label="Внимание">
-                      <span
-                        className={
-                          'b-a-tag ' + (c.attention ? 'amber' : 'green')
-                        }
-                      >
-                        {c.attention
-                          ? 'Требуют внимания: ' + c.attention
-                          : 'Без замечаний'}
-                      </span>
-                    </td>
-                    <td className="b-a-updated">
-                      {dateText(c.lastActivityAt || c.updatedAt)}
-                    </td>
-                    <td className="b-a-open">
-                      <Link
-                        href={'/btty/cases/' + c.id}
-                        className="b-a-icon-button"
-                        aria-label={'Открыть объект: ' + c.title}
-                      >
-                        <BttyIcon name="chevron" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!data.rows.length && (
-              <div className="b-a-pad">
-                <Empty>
-                  Ничего не найдено. Измените фильтры или создайте объект.
-                </Empty>
-              </div>
-            )}
+          <section className="b-home-grid" aria-label="Материалы">
+            {data.rows.map((material: any) => (
+              <MaterialCard key={material.id} material={material} />
+            ))}
           </section>
           <div className="b-a-pagination">
             <Action

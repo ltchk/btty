@@ -61,7 +61,9 @@ export function TargetForm({
 }) {
   const { request, role, busy: workspaceBusy } = useBtty(),
     operation = useReceiptAction();
-  const [mode, setMode] = useState(p.deliveryConfig?.mode || 'MANUAL'),
+  const capabilities = useBttyData<any[]>('/content/capabilities');
+  const [integrationId, setIntegrationId] = useState(p.integrationId || '');
+  const [mode, setMode] = useState(p.deliveryConfig?.mode || 'FAKE'),
     [recipient, setRecipient] = useState(
       p.deliveryConfig?.recipientKey?.startsWith('fake:')
         ? ''
@@ -101,6 +103,7 @@ export function TargetForm({
             () => ({
               expectedVersion: p.version,
               expectedDeliveryVersion: p.deliveryVersion,
+              ...(integrationId ? { integrationId } : {}),
               target:
                 mode === 'FAKE'
                   ? {
@@ -109,16 +112,27 @@ export function TargetForm({
                         'fake:' + (p.platformKey || 'wordpress') + ':' + p.id,
                       label,
                       simulation,
+                      providerSettings:
+                        p.deliveryConfig?.providerSettings ||
+                        (p.kind === 'MASTER' ? { type: 'post' } : {}),
                     }
                   : {
                       mode,
                       recipientKey: recipient,
                       label: label || recipient,
+                      providerSettings:
+                        p.deliveryConfig?.providerSettings ||
+                        (p.kind === 'MASTER' ? { type: 'post' } : {}),
                     },
             }),
             (body) =>
               request(
-                '/cases/' + p.caseId + '/publications/' + p.id + '/target',
+                (p.caseId
+                  ? '/cases/' + p.caseId
+                  : '/content/' + p.contentItemId) +
+                  '/publications/' +
+                  p.id +
+                  '/target',
                 'PATCH',
                 body
               ),
@@ -129,6 +143,26 @@ export function TargetForm({
           );
         }}
       >
+        <Field label="Аккаунт">
+          <select
+            required
+            value={integrationId}
+            onChange={(e) => {
+              setDirty(true);
+              setIntegrationId(e.target.value);
+            }}
+          >
+            <option value="">Выберите аккаунт</option>
+            {capabilities.data
+              ?.filter((a) => a.platformKey === (p.platformKey || 'wordpress'))
+              .map((a) => (
+                <option key={a.integrationId} value={a.integrationId}>
+                  {a.name || a.platformKey}
+                  {a.status !== 'VERIFIED' ? ' · требует проверки' : ''}
+                </option>
+              ))}
+          </select>
+        </Field>
         <p className="b-alert">
           Смена получателя отзывает одобрение и блокирует ожидающие команды.
           Реальные провайдеры закрыты.

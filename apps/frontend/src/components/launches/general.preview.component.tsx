@@ -12,8 +12,9 @@ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validatio
 export const GeneralPreviewComponent: FC<{
   maximumCharacters?: number;
 }> = (props) => {
-  const { value: topValue, integration } = useIntegration();
-  const current = useLaunchStore((state) => state.current);
+  const { value: topValue, integration, controlledCurrent } = useIntegration();
+  const storedCurrent = useLaunchStore((state) => state.current);
+  const current = controlledCurrent ?? storedCurrent;
   const mediaDir = useMediaDirectory();
 
   const renderContent = topValue.map((p) => {
@@ -94,7 +95,11 @@ export const GeneralPreviewComponent: FC<{
             <div className="flex-1 flex flex-col gap-[4px]">
               <div className="flex">
                 <div className="h-[22px] text-[15px] font-[700]">
-                  {current === 'global' ? 'Global Edit' : integration?.name}
+                  {current === 'global'
+                    ? controlledCurrent
+                      ? 'Общий контент'
+                      : 'Global Edit'
+                    : integration?.name}
                 </div>
                 <div className="text-[15px] text-customColor26 mt-[1px] ms-[2px]">
                   <svg

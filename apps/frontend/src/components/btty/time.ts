@@ -67,3 +67,29 @@ export const timeZones = [
   'Asia/Vladivostok',
   'America/New_York',
 ];
+
+// A repeated autumn hour has two valid instants. Keep the explicit offset in
+// the human-selected plan; the server independently verifies IANA + offset.
+export function zonedAlternatives(local: string, zone: string) {
+  const first = zonedISO(local, zone),
+    wall = local.length === 16 ? local + ':00' : local,
+    stamp = Date.parse(wall + 'Z'),
+    base = Date.parse(first),
+    values: string[] = [];
+  for (const delta of [
+    0, -7200000, -3600000, -1800000, 1800000, 3600000, 7200000,
+  ]) {
+    const instant = base + delta;
+    if (localInput(new Date(instant), zone) !== wall.slice(0, 16)) continue;
+    const offset = Math.round((stamp - instant) / 60000),
+      abs = Math.abs(offset);
+    values.push(
+      wall +
+        (offset < 0 ? '-' : '+') +
+        String(Math.floor(abs / 60)).padStart(2, '0') +
+        ':' +
+        String(abs % 60).padStart(2, '0')
+    );
+  }
+  return [...new Set(values)].sort((a, b) => Date.parse(a) - Date.parse(b));
+}

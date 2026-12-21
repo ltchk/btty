@@ -90,8 +90,16 @@ export class BttyContentService {
    const metadata={overrides,integrationId:d.integrationId,formatKey:d.formatKey};
    if(!p)p=await tx.bttyPublication.create({data:{organizationId:org,contentItemId:item.id,kind:'STANDALONE',variantKey:d.clientId,platformKey:d.platformKey,formatKey:d.formatKey,integrationId:d.integrationId,contentOverrides:overrides}});
    else if(p.kind!=='STANDALONE')throw conflict('BTTY_DESTINATION_IDENTITY_CONFLICT');
+   const explicit=data.destinations?.find((input:any)=>input.clientId===d.clientId)?.overrides;
+   const target=p.deliveryConfig as any;
+   const normalizeSettings=!!target?.providerSettings&&explicit!==undefined&&(Object.prototype.hasOwnProperty.call(explicit,'settings')||Object.keys(explicit).length===0);
+   if(normalizeSettings){
+    const clean={...target};delete clean.providerSettings;
+    p=await tx.bttyPublication.update({where:{id:p.id},data:{deliveryConfig:clean,deliveryVersion:{increment:1}}});
+    await this.event(tx,org,actor,item.id,'CONTENT_PROVIDER_SETTINGS_NORMALIZED',{publicationId:p.id,deliveryVersion:p.deliveryVersion});
+   }
    const old=await tx.bttyRevision.findUnique({where:{organizationId_publicationId_number:{organizationId:org,publicationId:p.id,number:p.version}}});
-   const changed=!old||old.contentHash!==fingerprint(effective)||fingerprint(old.manualChanges)!==fingerprint(metadata)||p.platformKey!==d.platformKey||p.formatKey!==d.formatKey||p.integrationId!==d.integrationId||p.archived||extra.restorePublicationId===p.id;
+   const changed=normalizeSettings||!old||old.contentHash!==fingerprint(effective)||fingerprint(old.manualChanges)!==fingerprint(metadata)||p.platformKey!==d.platformKey||p.formatKey!==d.formatKey||p.integrationId!==d.integrationId||p.archived||extra.restorePublicationId===p.id;
    if(changed){
     p=await tx.bttyPublication.update({where:{id:p.id},data:{platformKey:d.platformKey,formatKey:d.formatKey,integrationId:d.integrationId,contentOverrides:overrides,archived:false}});
     await this.revision(tx,org,actor,p,effective,metadata,restoreExtra(p));
@@ -131,6 +139,7 @@ export class BttyContentService {
    return tx.bttyContentItem.findMany({where:{organizationId:org,type:q.type,AND},orderBy:[{updatedAt:'desc'},{id:'asc'}],take:q.limit,skip:q.offset});
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
  }
+ async revisionView(org:string,actor:string,id:string,revisionId:string){return this.db.$transaction(async tx=>{await assertContentMember(tx,org,actor);await this.item(tx,org,id);const revision=await tx.bttyRevision.findFirst({where:{organizationId:org,contentItemId:id,id:revisionId}});if(!revision)throw new NotFoundException();return {...revision,...revisionContent(revision)};},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});}
  async accountCapabilities(org:string,actor:string){return this.db.$transaction(async tx=>{await assertContentMember(tx,org,actor);return this.capabilities.list(tx,org);},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});}
  async history(org:string,actor:string,id:string,limit:number,offset:number){return this.db.$transaction(async tx=>{
   await assertContentMember(tx,org,actor);await this.item(tx,org,id);
@@ -165,7 +174,9 @@ export class BttyContentService {
    if(source.type==='SOCIAL'){
     const common=pubs.findIndex(p=>p.kind==='COMMON');
     const destinations=pubs.filter(p=>p.kind==='STANDALONE').map(p=>{
-     const overrides:any={...p.contentOverrides as any},remapped=remapContent(overrides);
+     const overrides:any={...p.contentOverrides as any};
+     const legacy=(p.deliveryConfig as any)?.providerSettings;if(legacy)overrides.settings={...revisionContent(heads[pubs.findIndex(row=>row.id===p.id)]).settings,...legacy};
+     const remapped=remapContent(overrides);
      if(overrides.body!==undefined)overrides.body=remapped.body;
      if(overrides.media!==undefined)overrides.media=remapped.media;
      return {clientId:randomUUID(),platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides};

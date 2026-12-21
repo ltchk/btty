@@ -4,6 +4,8 @@
 
 Дополнение этапа4: GET публикаций также возвращает activeApprovalId/reviewVersion/deliveryVersion/deliveryConfig/plannedAt; unified review/dispatch/history описаны в [CONTENT_DELIVERY_API.md](CONTENT_DELIVERY_API.md). Working runtime по-прежнему прежний.
 
+Этап5 добавляет защищённый GET `/:id/revisions/:revisionId` для точного просмотра сохранённой редакции, общий `/btty/v1/catalog/materials` и ARTICLE/SOCIAL projections главной/календаря. Provider settings поддерживают ограниченный вложенный JSON; явная правка индивидуальных settings атомарно убирает прежний target override с delivery CAS и новым согласованием. Дублирование SOCIAL сохраняет legacy provider settings как данные редакции, без отправочного target. Подробности и границы предпросмотра — [STAGE_UNIVERSAL_5.md](STAGE_UNIVERSAL_5.md).
+
 ## Доступ и запись
 
 Пути ниже относительно backend; внешний proxy добавляет `/api`, если это предусмотрено конфигурацией приложения. Общий префикс — `/btty/v1/content`.

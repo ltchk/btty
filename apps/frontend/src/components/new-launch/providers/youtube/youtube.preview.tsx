@@ -12,8 +12,9 @@ import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 export const YoutubePreview: FC<{
   maximumCharacters?: number;
 }> = (props) => {
-  const { value: topValue, integration } = useIntegration();
-  const current = useLaunchStore((state) => state.current);
+  const { value: topValue, integration, controlledCurrent } = useIntegration();
+  const storedCurrent = useLaunchStore((state) => state.current);
+  const current = controlledCurrent ?? storedCurrent;
   const mediaDir = useMediaDirectory();
   const { control } = useSettings();
   const [title, privacyStatus] = useWatch({

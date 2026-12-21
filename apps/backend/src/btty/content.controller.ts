@@ -17,6 +17,7 @@ export class BttyContentController {
  @Patch('/:id') patch(@Req() r:any,@Param('id') id:string,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.patch(r.org.id,r.user.id,uuid(id),requestKey(key),b);}
  @Post('/:id/duplicate') duplicate(@Req() r:any,@Param('id') id:string,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.duplicate(r.org.id,r.user.id,uuid(id),requestKey(key),b);}
  @Post('/:id/restore') restore(@Req() r:any,@Param('id') id:string,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.restore(r.org.id,r.user.id,uuid(id),requestKey(key),b);}
+ @Get('/:id/revisions/:revisionId') revision(@Req() r:any,@Param('id') id:string,@Param('revisionId') revisionId:string){return this.content.revisionView(r.org.id,r.user.id,uuid(id),uuid(revisionId));}
  @Get('/:id/history') history(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.content.history(r.org.id,r.user.id,uuid(id),p.limit,p.offset);}
  @Get('/:id/assets') listAssets(@Req() r:any,@Param('id') id:string){return this.assets.listContent(r.org.id,r.user.id,uuid(id));}
  @Post('/:id/assets') registerAsset(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.assets.registerContent(r.org.id,r.user.id,uuid(id),b);}

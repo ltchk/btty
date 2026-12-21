@@ -1,0 +1,82 @@
+.b-social-page {
+  max-width: 1280px;
+}
+.b-social-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.b-social-columns > .b-home-panel {
+  padding: 20px;
+  min-width: 0;
+}
+.b-social-page h1 {
+  font-size: 24px;
+  font-weight: 600;
+}
+.b-social-page h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.b-social-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.b-social-editor {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.b-social-provider {
+  margin-bottom: 20px;
+}
+.b-social-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--b-border);
+  padding: 10px 0;
+}
+.b-social-schedule {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.b-social-page > .b-home-panel {
+  padding: 20px;
+}
+.b-social-page .b-detail-tabs {
+  overflow-x: auto;
+}
+.b-social-page .b-detail-tabs button {
+  white-space: nowrap;
+}
+@media (max-width: 1024px) {
+  .b-social-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .b-social-plan {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+@media (max-width: 520px) {
+  .b-social-columns > .b-home-panel,
+  .b-social-page > .b-home-panel {
+    padding: 14px;
+  }
+  .b-social-page > .b-row {
+    align-items: flex-start;
+    gap: 12px;
+    flex-direction: column;
+  }
+  .b-social-page .b-social-schedule {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}

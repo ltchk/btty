@@ -25,16 +25,17 @@ export const catalogSchema = z
   })
   .strict();
 const projection = (org: string) => Prisma.sql`
-  SELECT p.*, c.title AS "caseTitle", c.address, c."workDate", r.title AS "revisionTitle",
+  SELECT p.*, coalesce(c.title,i.title) AS "caseTitle", c.address, c."workDate", r.title AS "revisionTitle",
     r.id AS "revisionId",
-    coalesce((p.kind='MASTER' OR (p."lastCheckedMasterRevisionId"=mr.id AND p."syncStatus" IN ('CURRENT','SYNCED'))),false) AS fresh,
+    coalesce((i.type='SOCIAL' OR p.kind='MASTER' OR (p."lastCheckedMasterRevisionId"=mr.id AND p."syncStatus" IN ('CURRENT','SYNCED'))),false) AS fresh,
     d.status AS "deliveryStatus", d."scheduledAt", d.mode AS "deliveryMode", d.id AS "commandId"
-  FROM btty_publications p JOIN btty_cases c ON c.id=p."caseId" AND c."organizationId"=p."organizationId"
+  FROM btty_publications p JOIN btty_content_items i ON i.id=p."contentItemId" AND i."organizationId"=p."organizationId"
+  LEFT JOIN btty_cases c ON c.id=p."caseId" AND c."organizationId"=p."organizationId"
   JOIN btty_revisions r ON r."publicationId"=p.id AND r."organizationId"=p."organizationId" AND r.number=p.version
-  JOIN btty_publications m ON m."caseId"=p."caseId" AND m."organizationId"=p."organizationId" AND m.kind='MASTER'
-  JOIN btty_revisions mr ON mr."publicationId"=m.id AND mr."organizationId"=m."organizationId" AND mr.number=m.version
+  LEFT JOIN btty_publications m ON m."caseId"=p."caseId" AND m."organizationId"=p."organizationId" AND m.kind='MASTER'
+  LEFT JOIN btty_revisions mr ON mr."publicationId"=m.id AND mr."organizationId"=m."organizationId" AND mr.number=m.version
   LEFT JOIN LATERAL (SELECT status,"scheduledAt",mode,id FROM btty_dispatch_commands WHERE "publicationId"=p.id AND "organizationId"=p."organizationId" ORDER BY "createdAt" DESC,id DESC LIMIT 1) d ON true
-  WHERE p."organizationId"=${org}`;
+  WHERE p."organizationId"=${org} AND NOT p.archived AND p.kind<>'COMMON'`;
 const attention = Prisma.sql`(NOT fresh OR "editorialStatus"='CHANGES_REQUESTED' OR "deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED'))`;
 const filter = (value: string) =>
   ({
@@ -53,6 +54,7 @@ type HomeRow = {
   body: string;
   format: string;
   revisionId: string;
+  type: string;
   updatedAt: Date;
   platforms: string[] | null;
   review: boolean;
@@ -76,11 +78,10 @@ async function workspaceCounts(tx: Prisma.TransactionClient, org: string) {
     count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED'))::int AS errors,
     count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','BLOCKED'))::int AS failed,
     count(*) FILTER(WHERE "deliveryStatus"='UNKNOWN')::int AS unknown,
-    (SELECT count(*)::int FROM (
-      SELECT "caseId" FROM pubs GROUP BY "caseId"
-      HAVING bool_or("editorialStatus"='DRAFT') AND NOT bool_or("editorialStatus"='IN_REVIEW')
-    ) draft_cases) AS "draftCases" FROM pubs`);
-  const cases = await tx.bttyCase.count({ where: { organizationId: org } });
+    (SELECT count(*)::int FROM btty_content_items i WHERE i."organizationId"=${org}
+      AND NOT EXISTS(SELECT 1 FROM pubs p WHERE p."contentItemId"=i.id AND p."editorialStatus"='IN_REVIEW')
+      AND (NOT EXISTS(SELECT 1 FROM pubs p WHERE p."contentItemId"=i.id) OR EXISTS(SELECT 1 FROM pubs p WHERE p."contentItemId"=i.id AND p."editorialStatus"='DRAFT'))) AS "draftCases" FROM pubs`);
+  const cases = await tx.bttyContentItem.count({ where: { organizationId: org } });
   return { cases, ...counts };
 }
 
@@ -102,33 +103,11 @@ export class BttyWorkspaceService {
   async home(org: string) {
     return this.db.$transaction(async (tx) => {
       const counts = await workspaceCounts(tx, org);
-      const rows = await tx.$queryRaw<HomeRow[]>(Prisma.sql`
-        WITH pubs AS (${projection(org)}), cards AS (
-          SELECT "caseId", max("updatedAt") AS activity,
-            bool_or("editorialStatus"='IN_REVIEW') AS review,
-            bool_or("editorialStatus"='DRAFT') AS draft,
-            bool_or(NOT fresh) AS stale,
-            bool_or(coalesce("deliveryStatus" IN ('FAILED_SAFE','BLOCKED'), false)) AS failed,
-            bool_or(coalesce("deliveryStatus"='UNKNOWN', false)) AS unknown,
-            array_agg(DISTINCT "platformKey" ORDER BY "platformKey")
-              FILTER (WHERE "platformKey" IS NOT NULL AND kind='DERIVED') AS platforms
-          FROM pubs GROUP BY "caseId"
-        ), ranked AS (
-          SELECT cards.*, greatest(cards.activity,c."updatedAt") AS "updatedAt",
-            row_number() OVER (PARTITION BY cards.review ORDER BY greatest(cards.activity,c."updatedAt") DESC,c.id) AS rank
-          FROM cards JOIN btty_cases c ON c.id=cards."caseId" AND c."organizationId"=${org}
-          WHERE cards.draft OR cards.review
-        )
-        SELECT ranked."caseId" AS id,coalesce(nullif(btrim(r.title),''),m."caseTitle") AS title,
-          left(r.body,4000) AS body,r.format,r.id AS "revisionId",ranked."updatedAt",
-          ranked.platforms,ranked.review,ranked.stale,ranked.failed,ranked.unknown
-        FROM ranked JOIN pubs m ON m."caseId"=ranked."caseId" AND m.kind='MASTER'
-        JOIN btty_revisions r ON r.id=m."revisionId" AND r."organizationId"=${org}
-        WHERE ranked.rank <= 6 ORDER BY ranked."updatedAt" DESC,ranked."caseId"`);
+      const rows = await this.materialRows(tx,org,{},true);
       const photos = await tx.bttyRevisionAsset.findMany({
         where: {
           organizationId: org,
-          revisionId: { in: rows.map((row) => row.revisionId) },
+          revisionId: { in: rows.map((row) => row.revisionId).filter(Boolean) },
           assetVersion: { organizationId: org, mime: { startsWith: 'image/' } },
         },
         orderBy: [{ cover: 'desc' }, { position: 'asc' }],
@@ -156,6 +135,49 @@ export class BttyWorkspaceService {
         }),
       };
     }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  private async materialRows(tx: Prisma.TransactionClient,org: string,input: any,home=false) {
+    const q=parse(catalogSchema,input),pattern='%'+q.q.replace(/[\\%_]/g,'\\$&')+'%';
+    const order=q.sort==='title'?Prisma.sql`title`:Prisma.sql`"updatedAt"`;
+    const direction=q.direction==='asc'?Prisma.sql`ASC`:Prisma.sql`DESC`;
+    return tx.$queryRaw<(HomeRow & {total:number})[]>(Prisma.sql`
+      WITH pubs AS (${projection(org)}), cards AS (
+        SELECT i.id,i.type,i.title,i."updatedAt",c.id AS "caseId",
+          coalesce(bool_or(p."editorialStatus"='IN_REVIEW'),false) AS review,
+          (count(p.id)=0 OR bool_or(p."editorialStatus"='DRAFT')) AS draft,
+          coalesce(bool_or(NOT p.fresh),false) AS stale,
+          coalesce(bool_or(p."deliveryStatus" IN ('FAILED_SAFE','BLOCKED')),false) AS failed,
+          coalesce(bool_or(p."deliveryStatus"='UNKNOWN'),false) AS unknown,
+          coalesce(bool_or(p."deliveryStatus"='READY'),false) AS scheduled,
+          coalesce(bool_or(p."deliveryStatus" IN ('SENT','MANUAL_RECORDED')),false) AS published,
+          array_agg(DISTINCT p."platformKey" ORDER BY p."platformKey") FILTER(WHERE p."platformKey" IS NOT NULL AND p.kind<>'MASTER') AS platforms
+        FROM btty_content_items i LEFT JOIN pubs p ON p."contentItemId"=i.id
+        LEFT JOIN btty_cases c ON c."contentItemId"=i.id AND c."organizationId"=i."organizationId"
+        WHERE i."organizationId"=${org} GROUP BY i.id,c.id
+      ), selected AS (
+        SELECT cards.*,coalesce(nullif(r.title,''),nullif(cards.title,''),'Без названия') AS "displayTitle",
+          coalesce(left(r.body,4000),'') AS body,coalesce(r.format,'text') AS format,r.id AS "revisionId"
+        FROM cards LEFT JOIN LATERAL (
+          SELECT r.* FROM btty_publications p JOIN btty_revisions r ON r."publicationId"=p.id AND r.number=p.version AND r."organizationId"=p."organizationId"
+          WHERE p."organizationId"=${org} AND p."contentItemId"=cards.id AND NOT p.archived
+          ORDER BY CASE p.kind WHEN 'MASTER' THEN 0 WHEN 'COMMON' THEN 1 ELSE 2 END,p.id LIMIT 1
+        ) r ON true
+      ), matches AS (
+        SELECT *,count(*) OVER()::int AS total,row_number() OVER(PARTITION BY review ORDER BY "updatedAt" DESC,id) AS rank FROM selected
+        WHERE (${home} = false OR draft OR review) AND ("displayTitle" ILIKE ${pattern} OR body ILIKE ${pattern})
+          AND ${q.filter==='all'?Prisma.sql`true`:q.filter==='attention'?Prisma.sql`(stale OR failed OR unknown)`:q.filter==='errors'?Prisma.sql`(failed OR unknown)`:({draft:Prisma.sql`draft`,review:Prisma.sql`review`,scheduled:Prisma.sql`scheduled`,published:Prisma.sql`published`}[q.filter]||Prisma.sql`true`)}
+      ) SELECT id,type,"caseId","displayTitle" AS title,body,format,"revisionId","updatedAt",platforms,review,stale,failed,unknown,total FROM matches
+      WHERE ${home?Prisma.sql`rank<=6`:Prisma.sql`true`} ORDER BY ${order} ${direction},id LIMIT ${home?12:q.limit} OFFSET ${home?0:q.offset}`);
+  }
+  async materials(org: string,input: unknown) {
+    const q=parse(catalogSchema,input);
+    return this.db.$transaction(async tx=>{
+      const rows=await this.materialRows(tx,org,q);
+      const photos=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,revisionId:{in:rows.map(r=>r.revisionId).filter(Boolean)},assetVersion:{organizationId:org,mime:{startsWith:'image/'}}},orderBy:[{cover:'desc'},{position:'asc'}],select:{revisionId:true,assetVersionId:true}});
+      const total=rows[0]?.total||(q.offset?(await this.materialRows(tx,org,{...q,offset:0,limit:1}))[0]?.total:0)||0;
+      return {rows:rows.map(r=>{const ids=[...new Set(photos.filter(p=>p.revisionId===r.revisionId).map(p=>p.assetVersionId))];return {...r,photos:ids.slice(0,3),photoCount:ids.length};}),total};
+    },{isolationLevel:'RepeatableRead'});
   }
 
   async createProject(actor: string, id: string, name: string) {
@@ -324,6 +346,9 @@ export class BttyWorkspaceService {
             publication: {
               select: {
                 kind: true,
+                contentItemId: true,
+                contentItem: { select: { title: true, type: true } },
+                integration: { select: {id:true,name:true,providerIdentifier:true,picture:true} },
                 platformKey: true,
                 formatKey: true,
                 case: { select: { title: true } },

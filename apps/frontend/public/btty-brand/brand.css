@@ -1,0 +1,31 @@
+/* Owner-supplied SVGs. Keep the existing link, panel sizing and accessible name. */
+.btty.b-pmp.b-project-shell .b-project-panel-head .b-shell-brand {
+  --btty-brand-image: url('/btty-brand/btty-logo-black.svg');
+  flex: 1;
+  min-width: 0;
+  height: 36.75px;
+  padding-block: 0;
+  padding-inline: 5px 0;
+  gap: 0;
+}
+.btty.b-pmp.b-project-shell .b-project-panel-head .b-shell-brand > :is(span, b) {
+  display: none;
+}
+.btty.b-pmp.b-project-shell .b-project-panel-head .b-shell-brand::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--btty-brand-image) left center / contain no-repeat;
+}
+body.dark .btty.b-pmp.b-project-shell .b-project-panel-head .b-shell-brand {
+  --btty-brand-image: url('/btty-brand/btty-logo-wite.svg');
+}
+@media (min-width: 721px) {
+  .btty.b-pmp.b-project-shell [data-projects-expanded='false'] .b-project-panel-head .b-shell-brand {
+    --btty-brand-image: url('/btty-brand/btty-logo-icon-black.svg');
+  }
+  body.dark .btty.b-pmp.b-project-shell [data-projects-expanded='false'] .b-project-panel-head .b-shell-brand {
+    --btty-brand-image: url('/btty-brand/btty-logo-icon-wite.svg');
+  }
+}

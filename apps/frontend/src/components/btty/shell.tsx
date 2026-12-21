@@ -1,5 +1,6 @@
 'use client';
 import './project-shell.css';
+import '../../../public/btty-brand/brand.css';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';

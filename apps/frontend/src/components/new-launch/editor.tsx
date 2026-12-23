@@ -603,6 +603,8 @@ export const EditorWrapper: FC<{
 };
 
 export const Editor: FC<{
+  // Optional presentation slot; undefined keeps native information unchanged.
+  informationOverride?: React.ReactNode;
   compact?: boolean;
   flat?: boolean;
   disableMentions?: boolean;
@@ -1028,7 +1030,7 @@ export const Editor: FC<{
                             insertImages(editorRef?.current?.editor, media)
                         : undefined
                     }
-                    information={
+                    information={props.informationOverride === undefined ? (
                       <InformationComponent
                         isPicture={pictures?.length > 0}
                         chars={chars}
@@ -1036,7 +1038,7 @@ export const Editor: FC<{
                         totalAllowedChars={props.totalChars}
                         text={valueWithoutHtml}
                       />
-                    }
+                    ) : props.informationOverride}
                     toolBar={
                       <div className="flex gap-[5px] mobile:gap-[4px]">
                         {!props.compact && <SignatureBox editor={editorRef?.current?.editor} />}

@@ -7,10 +7,10 @@
 .b-social-edit-area { position:relative; min-width:0; padding:28px 56px 64px; }
 .b-social-compose-stack { width:100%; max-width:672px; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
 .b-social-page .b-social-compose { min-width:0; width:100%; padding:14px; margin:0; border:0; border-radius:8.75px; gap:12.25px; }
-.b-social-notebook { position:absolute; top:28px; left:8px; width:44px; padding:0; display:flex; flex-direction:column; gap:5px; }
-.b-social-notebook > button { position:relative; display:flex; align-items:center; justify-content:center; padding:8px; height:44px; min-height:44px; width:44px; flex-shrink:0; border:1px solid var(--b-border); border-right:0; border-radius:8px 0 0 8px; color:var(--b-muted); background:var(--b-soft); }
-.b-social-notebook > button:hover { background:var(--b-hover); color:var(--b-ink); }
-.b-social-notebook > button[aria-selected="true"] { background:var(--b-surface); color:var(--b-ink); border-color:var(--b-border); box-shadow:inset 3px 0 var(--b-accent); }
+.b-social-notebook { position:absolute; top:28px; left:0; width:44px; padding:0; display:flex; flex-direction:column; gap:5px; }
+.b-social-notebook > button { position:relative; display:flex; align-items:center; justify-content:center; padding:8px; height:44px; min-height:44px; width:44px; flex-shrink:0; border:0; border-radius:0 8px 8px 0; color:white; background:var(--b-social-network,var(--b-control)); }
+.b-social-notebook > button:hover { background:var(--b-social-network,var(--b-control)); color:white; filter:brightness(1.05); }
+.b-social-notebook > button[aria-selected="true"] { background:var(--b-social-network,var(--b-control)); color:white; box-shadow:inset -3px 0 rgba(255,255,255,.75); }
 .b-social-bookmark-icon { flex-shrink:0; }
 .b-social-columns[data-empty="true"] .b-social-notebook { display:none; }
 /* Geometry of the reference's Post / Story / Reels controls. */
@@ -174,7 +174,7 @@
 /* Compact badges and preview-mode icons; stronger than the global 21px SVG rule. */
 .btty.b-pmp .b-social-avatar > .b-social-avatar-platform:has(> img[src$="/icons/platforms/youtube.svg"]) {
   width:16px; height:16px; min-width:0; min-height:0; padding:0; border:0; border-radius:50%;
-  background:transparent url('/icons/platforms/youtube.png') center / contain no-repeat;
+  display:grid; place-items:center; background:#ff0033;
 }
 .btty.b-pmp .b-social-avatar > .b-social-avatar-platform > img[src$="/icons/platforms/youtube.svg"] { display:none; }
 /* Original button text remains the accessible name; only its visual rendering is replaced. */
@@ -185,3 +185,26 @@
 }
 .btty.b-pmp .b-social-preview-head button:nth-child(1) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9.499%202.996v1.801a.557.557%200%200%200%20.5.6h4.002a.557.557%200%200%200%20.5-.6v-1.8%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M16.002%2021.004H7.998a2%202%200%200%201-2-2.001V4.997a2%202%200%200%201%202-2h8.004a2%202%200%200%201%202%202v14.006a2%202%200%200%201-2%202Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
 .btty.b-pmp .b-social-preview-head button:nth-child(2) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M18.432%2017.002H5.568a2.572%202.572%200%200%201-2.572-2.572V5.568a2.572%202.572%200%200%201%202.572-2.572h12.863a2.572%202.572%200%200%201%202.573%202.572v8.861a2.572%202.572%200%200%201-2.572%202.573Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m14%2017.002.501%204.002M10%2017.002l-.501%204.002M8.141%2021.004h7.718%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+
+/* Rounded platform/selection badges with the reference's contrasting surround. */
+.btty.b-pmp .b-social-page .b-social-account .b-social-avatar-platform,
+.btty.b-pmp .b-social-page .b-social-account .b-social-account-mark { box-shadow:0 0 0 2px var(--b-surface); }
+.btty.b-pmp .b-social-avatar > .b-social-avatar-platform:has(> img[src$="/icons/platforms/youtube.svg"])::before {
+  content:''; display:block; width:7px; height:8px; margin-left:1px; background:white;
+  clip-path:polygon(0 0,100% 50%,0 100%);
+}
+/* Technical notices stay visible below the composer, with contextual help. */
+.b-social-notices:empty { display:none; }
+.b-social-notices { display:flex; flex-direction:column; gap:12px; }
+.b-social-notice { --b-notice-bg:#fff6e8; --b-notice-ink:#f5a400; padding:14px; border:0; border-radius:8.75px; background:var(--b-notice-bg); color:var(--b-notice-ink); }
+.b-social-notice[data-tone="info"] { --b-notice-bg:#e6f2ff; --b-notice-ink:#218cff; }
+.b-social-notice[data-tone="danger"] { --b-notice-bg:#fff0ef; --b-notice-ink:#cf3344; }
+.btty.b-pmp .b-social-notice p { margin:0; color:inherit; font-size:14px; font-weight:500; line-height:19.6px; overflow-wrap:anywhere; }
+.b-social-notice-help { margin-top:14px; }
+.b-social-notice-help > summary { display:inline-flex; align-items:center; gap:7px; min-height:36.75px; padding:7px 10.5px; border-radius:8.75px; color:white; background:var(--b-notice-ink); font-size:14px; line-height:19.6px; font-weight:500; cursor:pointer; list-style:none; }
+.b-social-notice-help > summary::-webkit-details-marker { display:none; }
+.btty.b-pmp .b-social-notice-help > summary svg { width:21px; height:21px; flex-shrink:0; }
+.btty.b-pmp .b-social-notice-help > p { margin-top:14px; }
+.b-social-notice-help a { text-decoration:underline; }
+.btty.b-pmp:has(.b-social-workspace) .b-alert { padding:14px; border:0; border-radius:8.75px; background:#e6f2ff; color:#218cff; font-size:14px; font-weight:500; line-height:19.6px; }
+.btty.b-pmp:has(.b-social-workspace) .b-alert.b-danger, .btty.b-pmp:has(.b-social-workspace) .b-alert[role="alert"] { background:#fff0ef; color:#cf3344; }

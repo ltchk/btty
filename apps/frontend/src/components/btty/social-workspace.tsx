@@ -46,6 +46,13 @@ export function SocialFormatPicker({value, account, disabled, onChange}: {
   </div>;
 }
 
+const notebookColors: Record<string,string> = {
+  telegram:'#229ed9',vk:'#0077ff',max:'#3b3eed',ok:'#ee8208',dzen:'#ffcc00',instagram:'#c13584',
+  'instagram-standalone':'#c13584',wordpress:'#21759b',youtube:'#ff0033',facebook:'#1877f2',x:'#000000',
+  tiktok:'#000000','tiktok-business':'#000000',linkedin:'#0a66c2','linkedin-page':'#0a66c2',
+  pinterest:'#e60023',threads:'#000000',bluesky:'#1185fe',mastodon:'#6364ff',discord:'#5865f2',reddit:'#ff4500',
+};
+
 export function SocialVersionTabs({destinations, accounts, current, onChange, disabled = false}: {
   destinations: {clientId: string; integrationId: string; platformKey: string; overrides: Record<string, any>; pictures?: any[]}[];
   accounts: any[]; current: string; onChange: (value: string) => void; disabled?: boolean;
@@ -55,7 +62,8 @@ export function SocialVersionTabs({destinations, accounts, current, onChange, di
     return {key:d.clientId, name:a?.name || d.platformKey, platform:d.platformKey};
   });
   return <nav className="b-social-notebook" role="tablist" aria-label="Версии выбранных аккаунтов" aria-orientation="vertical">
-    {tabs.map((t, i) => <button key={t.key} type="button" role="tab" id={'b-social-tab-' + t.key}
+    {tabs.map((t, i) => <button key={t.key} type="button" role="tab" id={'b-social-tab-' + t.key} data-platform={t.platform}
+      style={{'--b-social-network':notebookColors[t.platform] || 'var(--b-control)'} as React.CSSProperties}
       aria-label={t.platform ? (platforms[t.platform] || t.platform) + ': ' + t.name : t.name} aria-selected={current === t.key} aria-controls="b-social-version-panel" tabIndex={current === t.key ? 0 : -1}
       disabled={disabled} title={(platforms[t.platform] || t.platform) + ': ' + t.name}
       onClick={() => onChange(t.key)} onKeyDown={e => {
@@ -123,4 +131,17 @@ export function SocialActionMenu({label, children}: {label:string; children:Reac
     <summary aria-label={label} title={label} aria-haspopup="menu"><BttyIcon name="down" /></summary>
     <div role="menu" aria-label={label} className="b-social-action-popup" onClick={e=>{if((e.target as HTMLElement).closest('button')) close(true);}}>{children}</div>
   </details>;
+}
+
+
+export function SocialNotice({tone='warning', children, help}: {
+  tone?:'info'|'warning'|'danger'; children:React.ReactNode; help?:React.ReactNode;
+}) {
+  return <section className="b-social-notice" data-tone={tone} role={tone==='danger'?'alert':'status'}>
+    <p>{children}</p>
+    {help && <details className="b-social-notice-help">
+      <summary><BttyIcon name="doc" />Как исправить?</summary>
+      <p>{help}</p>
+    </details>}
+  </section>;
 }

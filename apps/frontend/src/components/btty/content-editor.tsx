@@ -13,6 +13,7 @@ import { getProviderSettingsMeta } from '@gitroom/frontend/components/new-launch
 import { GeneralPreviewComponent } from '@gitroom/frontend/components/launches/general.preview.component';
 import { IntegrationContext } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useBtty, useBttyData } from './api';
 import {
@@ -33,7 +34,7 @@ import './content-editor.css';
 import { AccountAvatar } from './account-avatar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
-import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu } from './social-workspace';
+import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu, SocialNotice } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -256,6 +257,8 @@ export function SocialEditor({
     effective = destination ? { ...empty, ...destination.overrides } : common,
     shownPictures = destination ? destination.pictures || [] : pictures;
   const activeFormat = destination?.formatKey || format;
+  const plainText = stripHtmlValidation('normal',effective.body || '',true);
+  const textLength = countLength(destination?.platformKey || '',plainText);
   const update = (patch: Partial<Content>) => {
     edit();
     if (destination)
@@ -566,6 +569,7 @@ export function SocialEditor({
                   className="b-social-editor"
                 >
                   {(!contentId || item) && <SocialNativeEditor
+                    informationOverride={null}
                     compact
                     disableMentions
                   readOnly={!writable || busy}
@@ -590,8 +594,20 @@ export function SocialEditor({
                     }
                   />}
                 </fieldset>
-                {destination && !supportsSocialFormat(account, destination.formatKey) && <p className="b-alert" role="status">Формат «{labels[destination.formatKey]}» недоступен этому аккаунту. Выберите совместимый формат. Черновик можно сохранить.</p>}
-                {destination && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <p className="b-muted">Возможности аккаунта требуют проверки; отправка неподтверждённого формата запрещена.</p>}
+                <div className="b-social-notices">
+                  {destination && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
+                    Добавьте текст или медиа перед согласованием.
+                  </SocialNotice>}
+                  {textLength > 100000 && <SocialNotice help="Сократите текст до лимита редактора. Возможности конкретного аккаунта дополнительно проверяются сервером при согласовании.">
+                    Текст превышает лимит редактора: {textLength} / 100000.
+                  </SocialNotice>}
+                  {destination && !supportsSocialFormat(account,destination.formatKey) && <SocialNotice help="Выберите доступный формат вверху редактора или другой аккаунт. Можно сохранить черновик; неподдерживаемый формат не допускается к отправке.">
+                    Аккаунт «{account?.name || destination.platformKey}» не поддерживает формат «{labels[destination.formatKey]}».
+                  </SocialNotice>}
+                  {destination && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
+                    Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
+                  </SocialNotice>}
+                </div>
                 {destination && <details className="b-social-settings"><summary>Настройки площадки</summary>
                   <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
                     if (JSON.stringify(settings) !== JSON.stringify(effective.settings)) update({settings});

@@ -1,6 +1,7 @@
 'use client';
 import React from 'react';
 import { AccountAvatar } from './account-avatar';
+import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { BttyIcon } from './icons';
 import { platforms } from './ui';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
@@ -49,18 +50,14 @@ export function SocialVersionTabs({destinations, accounts, current, onChange, di
   destinations: {clientId: string; integrationId: string; platformKey: string; overrides: Record<string, any>; pictures?: any[]}[];
   accounts: any[]; current: string; onChange: (value: string) => void; disabled?: boolean;
 }) {
-  const tabs = [
-    ...(destinations.length !== 1 ? [{key:'common',name:'Общий контент',platform:'',picture:undefined, individual:false}] : []),
-    ...destinations.map(d => {
-      const a = accounts.find(a => a.integrationId === d.integrationId);
-      return {key:d.clientId, name:a?.name || d.platformKey, platform:d.platformKey,
-        picture:a?.picture, individual:Object.keys(d.overrides).length > 0 || !!d.pictures};
-    }),
-  ];
+  const tabs = destinations.map(d => {
+    const a = accounts.find(a => a.integrationId === d.integrationId);
+    return {key:d.clientId, name:a?.name || d.platformKey, platform:d.platformKey};
+  });
   return <nav className="b-social-notebook" role="tablist" aria-label="Версии выбранных аккаунтов" aria-orientation="vertical">
     {tabs.map((t, i) => <button key={t.key} type="button" role="tab" id={'b-social-tab-' + t.key}
       aria-label={t.platform ? (platforms[t.platform] || t.platform) + ': ' + t.name : t.name} aria-selected={current === t.key} aria-controls="b-social-version-panel" tabIndex={current === t.key ? 0 : -1}
-      disabled={disabled} title={t.name + (t.individual ? ' · Индивидуальная версия' : '')}
+      disabled={disabled} title={(platforms[t.platform] || t.platform) + ': ' + t.name}
       onClick={() => onChange(t.key)} onKeyDown={e => {
         const step = ['ArrowDown','ArrowRight'].includes(e.key) ? 1 : ['ArrowUp','ArrowLeft'].includes(e.key) ? -1 : 0;
         if (!step && !['Home','End'].includes(e.key)) return;
@@ -69,9 +66,8 @@ export function SocialVersionTabs({destinations, accounts, current, onChange, di
         onChange(tabs[next].key);
         document.getElementById('b-social-tab-' + tabs[next].key)?.focus();
       }}>
-      {t.platform ? <AccountAvatar name={t.name} picture={t.picture} platform={t.platform} /> : <span className="b-social-common-icon"><BttyIcon name="cases" /></span>}
-      <span className="b-social-tab-name"><strong>{t.platform ? platforms[t.platform] || t.platform : 'Общий контент'}</strong>{t.platform && <small>{t.name}</small>}</span>
-      {t.individual && <span className="b-social-individual-mark" aria-label="Индивидуальная версия" />}
+      <PlatformIcon identifier={t.platform} size={24} className="b-social-bookmark-icon" />
+      <span className="sr-only">{t.name}</span>
     </button>)}
   </nav>;
 }
@@ -89,4 +85,10 @@ export function SocialPreview({format, name, platform, picture, body, media, chi
     {!!body && <p>{stripHtmlValidation('normal', body, true)}</p>}
     {media.length > 1 && <span className="b-social-preview-media-count">Медиа: {media.length}</span>}
   </div>;
+}
+
+
+// Snapshot the active SOCIAL version; COMMON remains a technical draft only.
+export function independentSocialContent(content: any) {
+  return JSON.parse(JSON.stringify({title:content.title,body:content.body || '',format:content.format || 'html',settings:content.settings || {}}));
 }

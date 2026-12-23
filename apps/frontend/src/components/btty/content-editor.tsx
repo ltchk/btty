@@ -24,7 +24,7 @@ import {
   platforms,
 } from './ui';
 import { Dialog } from './dialog';
-import { defaultZone, localInput, timeZones, zonedISO } from './time';
+import { defaultZone, timeZones } from './time';
 import { ScheduleTime, resolveScheduleTime } from './schedule-time';
 import { useUnsaved } from './unsaved';
 import './home.css';
@@ -32,7 +32,7 @@ import './content-editor.css';
 import { AccountAvatar } from './account-avatar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
-import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia } from './social-workspace';
+import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -151,11 +151,10 @@ export function SocialEditor({
     [current, setCurrent] = useState('common'),
     [dirty, setDirty] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
-    [zone, setZone] = useState(defaultZone),
-    [when, setWhen] = useState('NOW'),
-    [at, setAt] = useState(() => localInput(new Date(Date.now() + 3600000))),
+    [zone] = useState(defaultZone),
     [offsets, setOffsets] = useState<Record<string, string>>({}),
     [individual, setIndividual] = useState<Record<string, string>>({}),
+    [accountZones, setAccountZones] = useState<Record<string,string>>({}),
     [preview, setPreview] = useState<any>(),
     [history, setHistory] = useState<any>(),
     [revisions, setRevisions] = useState<any[]>([]),
@@ -165,7 +164,10 @@ export function SocialEditor({
     [sideMode, setSideMode] = useState<'preview'|'discussion'>('preview'),
     [sideCollapsed, setSideCollapsed] = useState(false),
     [topActions, setTopActions] = useState<HTMLElement | null>(null);
-  useEffect(() => setTopActions(document.getElementById('b-social-top-actions')), []);
+  useEffect(() => {
+    setTopActions(document.getElementById('b-social-top-actions'));
+    if (window.matchMedia?.('(max-width:820px)').matches) setSideCollapsed(true);
+  }, []);
   const assetMime = useRef<Record<string, string>>({});
   const mediaState = useBttyData<any[]>(
     contentId ? '/content/' + contentId + '/assets' : null
@@ -211,18 +213,11 @@ export function SocialEditor({
           integrationId: p.integrationId || '',
           platformKey: p.platformKey,
           formatKey: p.formatKey,
-          overrides: {
-            ...p.overrides,
-            ...(Object.keys(p.deliveryConfig?.providerSettings || {}).length
-              ? {
-                  settings: {
-                    ...p.content.settings,
-                    ...p.deliveryConfig.providerSettings,
-                  },
-                }
-              : {}),
-          },
-          pictures: p.overrides.media?.map((m: any) => ({
+          overrides: independentSocialContent({
+            ...p.content,
+            settings: {...p.content.settings,...p.deliveryConfig?.providerSettings},
+          }),
+          pictures: (p.content.media || []).map((m: any) => ({
             id: m.assetVersionId,
             path: url(m.assetVersionId, value.id),
             frozen: true,
@@ -247,8 +242,7 @@ export function SocialEditor({
     );
   }, [mediaState.data]);
   useEffect(() => {
-    setCurrent(value => destinations.length === 1 ? destinations[0].clientId
-      : !destinations.length || (value !== 'common' && !destinations.some(d => d.clientId === value)) ? 'common' : value);
+    setCurrent(value => destinations.some(d => d.clientId === value) ? value : destinations[0]?.clientId || 'common');
   }, [destinations]);
   const edit = () => {
     setDirty(true);
@@ -258,11 +252,12 @@ export function SocialEditor({
     account = accounts.data?.find(
       (a) => a.integrationId === destination?.integrationId
     ),
-    effective = { ...common, ...destination?.overrides },
-    shownPictures = destination?.pictures || pictures;
+    effective = destination ? { ...empty, ...destination.overrides } : common,
+    shownPictures = destination ? destination.pictures || [] : pictures;
+  const activeFormat = destination?.formatKey || format;
   const update = (patch: Partial<Content>) => {
     edit();
-    if (destination && !(destinations.length === 1 && 'body' in patch && !Object.prototype.hasOwnProperty.call(destination.overrides, 'body')))
+    if (destination)
       setDestinations((rows) =>
         rows.map((d) =>
           d.clientId === destination.clientId
@@ -275,11 +270,30 @@ export function SocialEditor({
   const mediaChange = (media: Media[]) => {
     if (sameSocialMedia(media, shownPictures)) return;
     edit();
-    if (destination && !(destinations.length === 1 && !destination.pictures))
+    if (destination)
       setDestinations((rows) =>
         rows.map((d) => (d.clientId === destination.clientId ? { ...d, pictures: media } : d))
       );
     else setPictures(media);
+  };
+  const toggleAccount = (a: any) => {
+    const existing = destinations.find(d => d.integrationId === a.integrationId);
+    edit();
+    if (existing) {
+      if (destinations.length === 1) {
+        setCommon(independentSocialContent(effective));
+        setPictures(JSON.parse(JSON.stringify(shownPictures)));
+        setFormat(activeFormat);
+      }
+      setDestinations(rows => rows.filter(d => d.clientId !== existing.clientId));
+      return;
+    }
+    const clientId = id();
+    const ownFormat = supportsSocialFormat(a, activeFormat) ? activeFormat : a.formats?.includes('post') ? 'post' : a.formats?.[0] || activeFormat;
+    const content = independentSocialContent({...effective,settings:{}});
+    const media = JSON.parse(JSON.stringify(shownPictures));
+    setDestinations(rows => [...rows,{clientId,integrationId:a.integrationId,platformKey:a.platformKey,formatKey:ownFormat,overrides:content,pictures:media}]);
+    setCurrent(clientId);
   };
   const write = async (path: string, method: string, body: any) => {
     const signature = JSON.stringify([path, method, body]);
@@ -441,14 +455,7 @@ export function SocialEditor({
       fresh = await request('/content/' + fresh.id);
       setItem(fresh);
     }
-    const schedule =
-      when === 'NOW'
-        ? { when: 'NOW', timeZone: zone }
-        : {
-            when: 'SCHEDULE',
-            at: resolveScheduleTime(at, zone, offsets.common),
-            timeZone: zone,
-          };
+    const schedule = {when:'NOW',timeZone:zone};
     const v = await request('/review/preview', 'POST', {
       purpose,
       selection: selected.length
@@ -457,14 +464,9 @@ export function SocialEditor({
       ...(purpose === 'DISPATCH'
         ? {
             schedule,
-            plans: chosen
-              .filter((p: any) => individual[p.id])
-              .map((p: any) => ({
-                publicationId: p.id,
-                when: 'SCHEDULE',
-                at: resolveScheduleTime(individual[p.id], zone, offsets[p.id]),
-                timeZone: zone,
-              })),
+            plans: chosen.filter((p:any)=>individual[p.id]).map((p:any)=>({
+              publicationId:p.id,when:'SCHEDULE',at:resolveScheduleTime(individual[p.id],accountZones[p.id] || zone,offsets[p.id]),timeZone:accountZones[p.id] || zone,
+            })),
           }
         : {}),
     });
@@ -485,7 +487,7 @@ export function SocialEditor({
   }
   const integration: any = {
     id: account?.integrationId || 'common',
-    name: account?.name || 'Общий контент',
+    name: account?.name || 'Публикация',
     identifier: destination?.platformKey || '',
     picture: account?.picture || '/no-picture.jpg',
     editor: 'normal',
@@ -513,48 +515,6 @@ export function SocialEditor({
         </Link>
       ) : (
         <>
-          <div className="b-detail-tabs b-social-document-tabs">
-            <Action
-              secondary
-              aria-pressed={tab === 'edit'}
-              onClick={() => setTab('edit')}
-            >
-              Редактор
-            </Action>
-            <Action
-              secondary
-              aria-pressed={tab === 'delivery' || tab === 'planning'}
-              onClick={() => setTab('delivery')}
-            >
-              Согласование и расписание
-            </Action>
-            <Action
-              secondary
-              aria-pressed={tab === 'history'}
-              aria-label="История материала"
-              onClick={() =>
-                void run(async () => {
-                  if (materialId.current) {
-                    const [delivery, editorial] = await Promise.all([
-                      request(
-                        '/content/' + materialId.current + '/delivery-history'
-                      ),
-                      request('/content/' + materialId.current + '/history'),
-                    ]);
-                    setHistory(delivery);
-                    setRevisions(editorial.revisions);
-                    setTab('history');
-                  }
-                }, 'История обновлена')
-              }
-            >
-              История
-            </Action>
-          </div>
-          <div className="b-social-mobile-switch" role="group" aria-label="Рабочая область">
-            <button type="button" aria-pressed={mobilePane === 'editor'} onClick={() => setMobilePane('editor')}>Редактор</button>
-            <button type="button" aria-pressed={mobilePane === 'preview'} onClick={() => {setMobilePane('preview'); setSideCollapsed(false); setTab('edit');}}>Предпросмотр</button>
-          </div>
           {tab === 'edit' && (
                 <IntegrationContext.Provider
                   value={{
@@ -567,17 +527,15 @@ export function SocialEditor({
                     value: [{ content: effective.body, image: shownPictures }],
                   }}
                 >
-            <div className="b-social-columns">
+            <div className="b-social-columns" data-empty={destinations.length === 0}>
               <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={setCurrent} disabled={busy || uploading} />
-              <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Общий контент'}>
+              <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Публикация'}>
                 <SocialFormatPicker value={destination?.formatKey || format} account={account} disabled={!writable || busy || uploading} onChange={next => {
                   edit();
                   if (destination) {
-                    if (destinations.length === 1) setFormat(next);
                     setDestinations(rows => rows.map(d => d.clientId === destination.clientId ? {...d, formatKey: next} : d));
                   } else {
                     setFormat(next);
-                    setDestinations(rows => rows.map(d => d.formatKey === format ? {...d, formatKey: next} : d));
                   }
                 }} />
                 <Field label="Название материала">
@@ -597,17 +555,12 @@ export function SocialEditor({
                   <div className="b-social-accounts" role="group" aria-label="Аккаунты">
                     {accounts.data?.length ? accounts.data.map(a => {
                       const chosen = destinations.some(d => d.integrationId === a.integrationId);
-                      const supported = supportsSocialFormat(a, format);
+                      const supported = supportsSocialFormat(a, activeFormat);
                       return <button key={a.integrationId} type="button" className="b-social-account"
                         aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
-                        title={!supported ? 'Формат недоступен для этого аккаунта' : a.reason || a.name}
-                        disabled={!writable || busy || uploading || (!chosen && !supported)}
-                        onClick={() => {
-                          edit();
-                          setDestinations(rows => chosen ? rows.filter(d => d.integrationId !== a.integrationId) : [...rows, {
-                            clientId: id(), integrationId: a.integrationId, platformKey: a.platformKey, formatKey: format, overrides: {},
-                          }]);
-                        }}>
+                        title={!supported ? 'Для этого аккаунта будет выбран поддерживаемый формат' : a.reason || a.name}
+                        disabled={!writable || busy || uploading}
+                        onClick={() => toggleAccount(a)}>
                         <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} />
                         <span>{a.name || a.platformKey}</span>
                         <span className="b-social-account-mark" aria-hidden="true"><BttyIcon name={chosen ? 'close' : 'plus'} /></span>
@@ -615,15 +568,6 @@ export function SocialEditor({
                     }) : <p className="b-muted">Можно сохранить черновик без подключённых каналов.</p>}
                     <WriteOnly><Link className="b-social-add-account" href="/btty/channels"><BttyIcon name="plus" />Добавить аккаунт</Link></WriteOnly>
                   </div>
-                </div>
-                <div className="b-social-version-context">
-                  <div><strong>{destination ? 'Версия для аккаунта' : 'Общий контент'}</strong>
-                    <p className="b-muted">{destination ? 'Индивидуальные изменения только для этого аккаунта.' : 'Общий текст и медиа для выбранных аккаунтов.'}</p>
-                  </div>
-                  {destination && <Action secondary disabled={!writable || busy}
-                    onClick={() => {
-                      edit(); setDestinations(rows => rows.map(d => d.clientId === destination.clientId ? { ...d, overrides: {}, pictures: undefined } : d));
-                    }}>Вернуть общий контент</Action>}
                 </div>
                 <fieldset
                   disabled={!writable || busy}
@@ -665,6 +609,12 @@ export function SocialEditor({
                   <WriteOnly><Action disabled={busy || uploading} onClick={() => void run(async () => {await save();}, 'Черновик сохранён')}>Сохранить черновик</Action></WriteOnly>
                   <Action secondary onClick={() => setTab('delivery')}>Согласование</Action>
                   <Action secondary onClick={() => {setTab('planning');}}>Планирование</Action>
+                  <details className="b-social-footer-more"><summary aria-label="Другие действия с материалом" title="Другие действия с материалом"><BttyIcon name="more" /></summary>
+                    <Action secondary disabled={busy || !item} onClick={() => void run(async () => {
+                      const [delivery,editorial] = await Promise.all([request('/content/'+materialId.current+'/delivery-history'),request('/content/'+materialId.current+'/history')]);
+                      setHistory(delivery);setRevisions(editorial.revisions);setTab('history');
+                    })}>История</Action>
+                  </details>
                   <span className="b-muted">{dirty ? 'Не сохранено' : item ? 'Сохранено' : 'Черновик'}</span>
                 </footer>
               </div>
@@ -676,7 +626,7 @@ export function SocialEditor({
                     <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
                   </div>
                 </header>
-                <p className="b-social-preview-channel">{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Общий контент'} · {labels[destination?.formatKey || format]}</p>
+                <p className="b-social-preview-channel">{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
 
                     <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
                       <PreviewForm settings={effective.settings}>
@@ -696,6 +646,7 @@ export function SocialEditor({
           )}
           {(tab === 'delivery' || tab === 'planning') && (
             <div className="b-social-delivery b-stack">
+              <Action secondary onClick={()=>setTab('edit')}>Вернуться к публикации</Action>
               <section className="b-home-panel b-stack b-social-review" hidden={tab === 'planning'} aria-label="Согласование">
               <h2>Согласование</h2>
               <p className="b-muted">
@@ -774,66 +725,15 @@ export function SocialEditor({
                 <h2>Планирование</h2>
                 <p className="b-muted">Только тестовая отправка. {selected.length ? 'Выбрано аккаунтов: ' + selected.length : 'Все подходящие аккаунты материала'}. Для отправки требуется действующее согласование.</p>
                 <WriteOnly>
-                <div className="b-social-schedule">
-                  <Field label="Отправить тест">
-                    <select
-                      value={when}
-                      onChange={(e) => {
-                        setPreview(undefined);
-                        setWhen(e.target.value);
-                      }}
-                    >
-                      <option value="NOW">Сейчас</option>
-                      <option value="SCHEDULE">По расписанию</option>
-                    </select>
-                  </Field>
-                  {when === 'SCHEDULE' && (
-                    <Field label="Общее время">
-                      <ScheduleTime
-                        value={at}
-                        zone={zone}
-                        resolved={offsets.common}
-                        onChange={(wall, iso) => {
-                          setPreview(undefined);
-                          setAt(wall);
-                          setOffsets((v) => ({ ...v, common: iso || '' }));
-                        }}
-                      />
-                    </Field>
-                  )}
-                  <Field label="Часовой пояс">
-                    <input
-                      list="social-zones"
-                      value={zone}
-                      onChange={(e) => {
-                        setPreview(undefined);
-                        setZone(e.target.value);
-                      }}
-                    />
-                    <datalist id="social-zones">
-                      {timeZones.map((z) => (
-                        <option key={z} value={z} />
-                      ))}
-                    </datalist>
-                  </Field>
+                <div className="b-social-account-times b-stack">
+                  {pubs.filter((p:any)=>!selected.length || selected.includes(p.id)).map((p:any)=><section className="b-social-plan b-stack" key={p.id}>
+                    <strong>{accounts.data?.find(a=>a.integrationId===p.integrationId)?.name || p.platformKey}</strong>
+                    <Field label="Дата и время (пусто — сейчас)"><ScheduleTime value={individual[p.id] || ''} zone={accountZones[p.id] || zone} resolved={offsets[p.id]}
+                      onChange={(wall,iso)=>{setPreview(undefined);setIndividual(v=>({...v,[p.id]:wall}));setOffsets(v=>({...v,[p.id]:iso || ''}));}} /></Field>
+                    <Field label="Часовой пояс"><input list="social-zones" value={accountZones[p.id] || zone} onChange={e=>{setPreview(undefined);setAccountZones(v=>({...v,[p.id]:e.target.value}));setOffsets(v=>({...v,[p.id]:''}));}} /></Field>
+                  </section>)}
+                  <datalist id="social-zones">{timeZones.map(z=><option key={z} value={z}/>)}</datalist>
                 </div>
-                <details className="b-social-individual-times">
-                  <summary>Индивидуальное время для аккаунтов</summary>
-                  <div className="b-stack">
-                    {pubs.filter((p: any) => !selected.length || selected.includes(p.id)).map((p: any) => (
-                      <div className="b-social-plan" key={p.id}>
-                        <span>{accounts.data?.find(a => a.integrationId === p.integrationId)?.name || p.platformKey}</span>
-                        <Field label="Индивидуальное время (необязательно)">
-                          <ScheduleTime value={individual[p.id] || ''} zone={zone} resolved={offsets[p.id]}
-                            onChange={(wall, iso) => {
-                              setPreview(undefined); setIndividual(v => ({ ...v, [p.id]: wall }));
-                              setOffsets(v => ({ ...v, [p.id]: iso || '' }));
-                            }} />
-                        </Field>
-                      </div>
-                    ))}
-                  </div>
-                </details>
                 <Action
                   disabled={busy || dirty || !pubs.length}
                   onClick={() =>
@@ -851,6 +751,7 @@ export function SocialEditor({
           )}
           {tab === 'history' && (
             <div className="b-home-panel b-stack">
+              <Action secondary onClick={()=>setTab('edit')}>Вернуться к публикации</Action>
               <h2>История материала</h2>
               {revisions.map((r: any) => (
                 <div key={r.id} className="b-row">

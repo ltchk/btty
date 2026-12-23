@@ -155,6 +155,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
       <SocialWorkspaceHeader project={orgs.current} />
       {orgs.error && <p className="b-alert" role="alert">{orgs.error}</p>}
       {children}
+      <div className="b-social-theme-toggle"><ModeComponent /></div>
     </main>;
   }
   return (

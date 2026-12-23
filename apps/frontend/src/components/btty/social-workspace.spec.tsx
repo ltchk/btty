@@ -1,7 +1,7 @@
 import React from 'react';
 import {render, screen, fireEvent, cleanup, waitFor} from '@testing-library/react';
 import {SocialEditor} from './content-editor';
-import {sameSocialMedia} from './social-workspace';
+import {sameSocialMedia, independentSocialContent} from './social-workspace';
 
 const mockAccounts = [
   {integrationId:'tg-one', platformKey:'telegram',name:'Редакция',status:'VERIFIED',formats:['post','story','short_video']},
@@ -67,13 +67,14 @@ test('recipient buttons and version tabs are independent; two accounts of one ne
   version('Новости');
   expect(text().value).toBe('Общий текст');
   expect(screen.getByTestId('media-count').textContent).toBe('0');
-  version('Общий контент');
-  fireEvent.change(text(),{target:{value:'Новое общее'}});
+  fireEvent.change(text(),{target:{value:'Только новости'}});
   version('Редакция');
   expect(text().value).toBe('Только редакция');
   expect(screen.getByTestId('media-count').textContent).toBe('1');
   version('Новости');
-  expect(text().value).toBe('Новое общее');
+  expect(text().value).toBe('Только новости');
+  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
+  expect(screen.queryByRole('tab',{name:'Все',exact:true})).toBeNull();
   expect(screen.getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
   expect(mockRequest).not.toHaveBeenCalled();
@@ -96,7 +97,7 @@ test('format switches preserve text/media, reflect active account capabilities, 
   expect(text().value).toBe('Содержание');
 });
 
-test('keyboard navigation only activates versions; one remaining recipient hides common tab',()=>{
+test('keyboard navigation only activates selected account versions and never exposes COMMON',()=>{
   render(<SocialEditor/>);pick('Редакция');pick('Новости');
   version('Редакция');
   fireEvent.keyDown(screen.getByRole('tab',{name:/Редакция/}),{key:'ArrowDown'});
@@ -134,13 +135,18 @@ test('draft with no accounts uses only BTTY content API, without fabricated Word
 });
 
 
-test('a single account edits the shared baseline until an individual override exists, so adding another recipient inherits content',()=>{
+test('adding an account snapshots the active text/media, then both accounts remain independent',()=>{
   render(<SocialEditor/>);pick('Редакция');
   fireEvent.change(text(),{target:{value:'Первый текст'}});
   fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
   pick('Новости');version('Новости');
   expect(text().value).toBe('Первый текст');
   expect(screen.getByTestId('media-count').textContent).toBe('1');
+  fireEvent.change(text(),{target:{value:'Отдельная копия'}});
+  version('Редакция');
+  expect(text().value).toBe('Первый текст');
+  version('Новости');
+  expect(text().value).toBe('Отдельная копия');
 });
 
 
@@ -190,4 +196,40 @@ test('header mode/collapse actions preserve the editor document and recipients w
   expect(text().value).toBe('Текст перед переключением панели');
   expect(screen.getAllByRole('button',{name:/Аккаунт:/}).every(b=>b.getAttribute('aria-pressed')==='true')).toBe(true);
   expect(mockRequest).not.toHaveBeenCalled();
+});
+
+
+test('removing the final account preserves its current draft, without exposing COMMON',()=>{
+  render(<SocialEditor/>);pick('Редакция');
+  fireEvent.change(text(),{target:{value:'Не терять при снятии аккаунта'}});
+  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
+  pick('Редакция');
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  expect(text().value).toBe('Не терять при снятии аккаунта');
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+  pick('Новости');
+  expect(text().value).toBe('Не терять при снятии аккаунта');
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+});
+
+test('cold opening a legacy inherited version materializes its resolved content rather than sparse overrides',async()=>{
+  mockLoaded={id:'loaded-social',type:'SOCIAL',title:'Материал',version:1,formatKey:'post',
+    common:{content:{body:'Технический черновик',format:'html',media:[]}},
+    publications:[{id:'p-one',clientId:'c-one',kind:'STANDALONE',integrationId:'tg-one',platformKey:'telegram',formatKey:'post',overrides:{},
+      content:{body:'Сохранённая версия',format:'html',settings:{caption:'Индивидуально'},media:[{assetVersionId:'old-photo'}]}}]};
+  render(<SocialEditor contentId="loaded-social"/>);
+  await waitFor(()=>expect(text().value).toBe('Сохранённая версия'));
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+  pick('Новости');
+  expect(text().value).toBe('Сохранённая версия');
+  fireEvent.change(text(),{target:{value:'Новая копия'}});
+  version('Редакция');expect(text().value).toBe('Сохранённая версия');
+  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
+});
+
+test('snapshot settings are not shared by reference across independent versions',()=>{
+  const active={body:'Текст',format:'html',settings:{nested:{caption:'Исходный'}}};
+  const copy=independentSocialContent(active);
+  copy.settings.nested.caption='Изменённый';
+  expect(active.settings.nested.caption).toBe('Исходный');
 });

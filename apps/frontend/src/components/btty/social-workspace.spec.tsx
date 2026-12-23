@@ -85,15 +85,15 @@ test('format switches preserve text/media, reflect active account capabilities, 
   pick('Редакция');pick('Новости');version('Редакция');
   fireEvent.change(text(),{target:{value:'Содержание'}});
   fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
-  fireEvent.click(screen.getByRole('button',{name:'История',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Story',exact:true}));
   expect(text().value).toBe('Содержание');
   expect(screen.getByTestId('media-count').textContent).toBe('1');
   expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
   version('Новости');
-  expect((screen.getByRole('button',{name:'История — формат недоступен'}) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button',{name:'Story — формат недоступен'}) as HTMLButtonElement).disabled).toBe(true);
   expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('post');
   version('Редакция');
-  expect(screen.getByRole('button',{name:'История',exact:true}).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button',{name:'Story',exact:true}).getAttribute('aria-pressed')).toBe('true');
   expect(text().value).toBe('Содержание');
 });
 
@@ -112,8 +112,8 @@ test('read-only role can inspect versions but cannot alter recipients/content/fo
   mockRole='USER';render(<SocialEditor/>);
   expect((screen.getByRole('button',{name:'Аккаунт: Редакция'}) as HTMLButtonElement).disabled).toBe(true);
   expect(text().readOnly).toBe(true);
-  expect((screen.getByRole('button',{name:'Пост',exact:true}) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.queryByRole('button',{name:'Сохранить черновик'})).toBeNull();
+  expect((screen.getByRole('button',{name:'Post',exact:true}) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole('button',{name:'В черновик'})).toBeNull();
   expect(mockRequest).not.toHaveBeenCalled();
 });
 
@@ -125,13 +125,13 @@ test('draft with no accounts uses only BTTY content API, without fabricated Word
     return {id:'new-social',type:'SOCIAL',version:saved?2:1,publications:[]};
   });
   render(<SocialEditor/>);
-  fireEvent.change(screen.getByLabelText('Название материала'),{target:{value:'Без каналов'}});
+  expect(screen.queryByLabelText('Название материала')).toBeNull();
   fireEvent.change(text(),{target:{value:'Свободный черновик'}});
-  fireEvent.click(screen.getByRole('button',{name:'Сохранить черновик',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'В черновик',exact:true}));
   await waitFor(()=>expect(saved?.common.body).toBe('Свободный черновик'));
   expect(saved.destinations).toEqual([]);
   expect(mockRequest.mock.calls.some(([path])=>!path.startsWith('/content'))).toBe(false);
-  expect(mockRequest.mock.calls.find(([path,method])=>path==='/content' && method==='POST')?.[2]).toEqual({type:'SOCIAL',format:'post',title:'Без каналов'});
+  expect(mockRequest.mock.calls.find(([path,method])=>path==='/content' && method==='POST')?.[2]).toEqual({type:'SOCIAL',format:'post',title:'Свободный черновик'});
 });
 
 

@@ -1,6 +1,18 @@
 // Static UI SVGs from PostMyPost, explicitly requested by the product owner.
 // Source/provenance: docs/btty/POSTMYPOST_VISUAL_MATCH.md. No user markup.
 export const referenceIcons = {
+  socialPost: {
+    viewBox: '0 0 24 24', fill: 'none',
+    body: '<path clip-rule="evenodd" d="M5.462 21h13.076A2.453 2.453 0 0 0 21 18.553V5.447A2.453 2.453 0 0 0 18.538 3H5.462A2.453 2.453 0 0 0 3 5.447v13.106A2.453 2.453 0 0 0 5.462 21Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path stroke="currentColor" d="M3 8h18"/>',
+  },
+  socialStory: {
+    viewBox: '0 0 24 24', fill: 'none',
+    body: '<path d="M7.735 19.945a9.055 9.055 0 0 0 6.301.82M3.21 14.13a8.963 8.963 0 0 0 2.564 4.404M3.795 8.206A8.898 8.898 0 0 0 3 11.103M6.04 5.187a9.283 9.283 0 0 0-.17.2M16.605 19.728A9.05 9.05 0 0 0 21 12c0-4.963-4.047-9-9.022-9" stroke="currentColor" stroke-linecap="round"/>',
+  },
+  socialReels: {
+    viewBox: '0 0 24 24', fill: 'none',
+    body: '<path clip-rule="evenodd" d="M15.885 21h-7.77A5.116 5.116 0 0 1 3 15.885v-7.77A5.116 5.116 0 0 1 8.115 3h7.768A5.116 5.116 0 0 1 21 8.115v7.768A5.116 5.116 0 0 1 15.885 21Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.938 3 3.402 5.83M13.13 3l3.401 5.83M3 9h18" stroke="currentColor"/><path d="M9.873 12.485h.002-.002Zm.127 4.96v-4.887l4.238 2.437L10 17.445Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/>',
+  },
   editorClose: {
     viewBox: '0 0 24 24',
     fill: 'none',

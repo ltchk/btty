@@ -12,6 +12,7 @@ import { Providers } from '@gitroom/frontend/components/new-launch/providers/sho
 import { getProviderSettingsMeta } from '@gitroom/frontend/components/new-launch/providers/high.order.provider';
 import { GeneralPreviewComponent } from '@gitroom/frontend/components/launches/general.preview.component';
 import { IntegrationContext } from '@gitroom/frontend/components/launches/helpers/use.integration';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useBtty, useBttyData } from './api';
 import {
@@ -32,7 +33,7 @@ import './content-editor.css';
 import { AccountAvatar } from './account-avatar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
-import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent } from './social-workspace';
+import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -331,6 +332,7 @@ export function SocialEditor({
   }
   async function save() {
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
+    const materialTitle = title.trim() || stripHtmlValidation('normal', effective.body, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
     let owner = materialId.current;
     const original = owner ? await request('/content/' + owner) : null;
     if (original && item && original.version !== item.version)
@@ -341,7 +343,7 @@ export function SocialEditor({
       const created = await request(
         '/content',
         'POST',
-        { type: 'SOCIAL', format, title },
+        { type: 'SOCIAL', format, title: materialTitle },
         createKey.current
       );
       owner = created.id;
@@ -375,13 +377,14 @@ export function SocialEditor({
       );
     await write('/content/' + owner, 'PATCH', {
       expectedVersion: latest.version,
-      title,
+      title: materialTitle,
       format,
       common: { ...common, media },
       destinations: bound,
     });
     const fresh = await request('/content/' + owner);
     setItem(fresh);
+    setTitle(materialTitle);
     setDirty(false);
     setPictures(
       media.map((m: any) => ({
@@ -528,7 +531,9 @@ export function SocialEditor({
                   }}
                 >
             <div className="b-social-columns" data-empty={destinations.length === 0}>
+              <div className="b-social-edit-area">
               <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={setCurrent} disabled={busy || uploading} />
+              <div className="b-social-compose-stack">
               <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Публикация'}>
                 <SocialFormatPicker value={destination?.formatKey || format} account={account} disabled={!writable || busy || uploading} onChange={next => {
                   edit();
@@ -538,20 +543,7 @@ export function SocialEditor({
                     setFormat(next);
                   }
                 }} />
-                <Field label="Название материала">
-                  <input
-                    value={title}
-                    readOnly={!writable || busy}
-                    maxLength={300}
-                    onChange={(e) => {
-                      edit();
-                      setTitle(e.target.value);
-                    }}
-                    placeholder="Название для вашего рабочего пространства"
-                  />
-                </Field>
                 <div className="b-social-account-section">
-                  <span className="b-social-label">Куда опубликовать</span>
                   <div className="b-social-accounts" role="group" aria-label="Аккаунты">
                     {accounts.data?.length ? accounts.data.map(a => {
                       const chosen = destinations.some(d => d.integrationId === a.integrationId);
@@ -563,10 +555,10 @@ export function SocialEditor({
                         onClick={() => toggleAccount(a)}>
                         <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} />
                         <span>{a.name || a.platformKey}</span>
-                        <span className="b-social-account-mark" aria-hidden="true"><BttyIcon name={chosen ? 'close' : 'plus'} /></span>
+                        <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
                       </button>;
-                    }) : <p className="b-muted">Можно сохранить черновик без подключённых каналов.</p>}
-                    <WriteOnly><Link className="b-social-add-account" href="/btty/channels"><BttyIcon name="plus" />Добавить аккаунт</Link></WriteOnly>
+                    }) : null}
+                    <WriteOnly><Link className="b-social-add-account" href="/btty/channels" aria-label="Добавить аккаунт" title="Добавить аккаунт"><BttyIcon name="plus" /></Link></WriteOnly>
                   </div>
                 </div>
                 <fieldset
@@ -605,18 +597,37 @@ export function SocialEditor({
                     if (JSON.stringify(settings) !== JSON.stringify(effective.settings)) update({settings});
                   }}>{null}</ProviderFields>
                 </details>}
+              </div>
                 <footer className="b-social-savebar">
-                  <WriteOnly><Action disabled={busy || uploading} onClick={() => void run(async () => {await save();}, 'Черновик сохранён')}>Сохранить черновик</Action></WriteOnly>
-                  <Action secondary onClick={() => setTab('delivery')}>Согласование</Action>
-                  <Action secondary onClick={() => {setTab('planning');}}>Планирование</Action>
-                  <details className="b-social-footer-more"><summary aria-label="Другие действия с материалом" title="Другие действия с материалом"><BttyIcon name="more" /></summary>
-                    <Action secondary disabled={busy || !item} onClick={() => void run(async () => {
-                      const [delivery,editorial] = await Promise.all([request('/content/'+materialId.current+'/delivery-history'),request('/content/'+materialId.current+'/history')]);
-                      setHistory(delivery);setRevisions(editorial.revisions);setTab('history');
-                    })}>История</Action>
-                  </details>
-                  <span className="b-muted">{dirty ? 'Не сохранено' : item ? 'Сохранено' : 'Черновик'}</span>
+                  <div className="b-social-draft-group b-social-split-action">
+                    <WriteOnly><button type="button" className="b-social-cta b-social-draft-cta" disabled={busy || uploading} onClick={() => void run(async () => {await save();}, 'Черновик сохранён')}>В черновик</button></WriteOnly>
+                    <SocialActionMenu label="Действия с черновиком">
+                      <button type="button" role="menuitem" disabled={busy || !item} onClick={() => void run(async () => {
+                        const [delivery,editorial] = await Promise.all([request('/content/'+materialId.current+'/delivery-history'),request('/content/'+materialId.current+'/history')]);
+                        setHistory(delivery);setRevisions(editorial.revisions);setTab('history');
+                      })}><BttyIcon name="history" />История</button>
+                    </SocialActionMenu>
+                  </div>
+                  <div className="b-social-publish-actions">
+                    <button type="button" className="b-social-cta" disabled={busy || uploading} onClick={() => setTab('planning')}>Выбор даты</button>
+                    <WriteOnly><div className="b-social-split-action b-social-approve-group">
+                      <button type="button" className="b-social-cta" disabled={busy || uploading} onClick={() => setTab('delivery')}>Согласовать</button>
+                      <SocialActionMenu label="Действия согласования">
+                        <button type="button" role="menuitem" disabled={busy || uploading} onClick={()=>setTab('delivery')}><BttyIcon name="review" />Согласование</button>
+                        {[
+                          {purpose:'SUBMIT',label:'Отправить на согласование'},
+                          {purpose:'APPROVE',label:'Согласовать'},
+                          {purpose:'RETURN',label:'Вернуть на доработку'},
+                          {purpose:'REVOKE',label:'Отозвать согласование'},
+                        ].map(action=><button type="button" role="menuitem" key={action.purpose} disabled={busy || uploading || dirty || !pubs.length}
+                          title={dirty || !item ? 'Сначала сохраните черновик' : undefined}
+                          onClick={()=>void run(()=>prepare(action.purpose))}>{action.label}</button>)}
+                      </SocialActionMenu>
+                    </div></WriteOnly>
+                  </div>
+                  <span className="sr-only" role="status">{dirty ? 'Не сохранено' : item ? 'Сохранено' : 'Черновик'}</span>
                 </footer>
+              </div>
               </div>
               <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode}>
                 <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>

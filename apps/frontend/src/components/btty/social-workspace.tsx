@@ -1,8 +1,8 @@
 'use client';
-import React from 'react';
+import React, {useEffect, useRef} from 'react';
 import { AccountAvatar } from './account-avatar';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
-import { BttyIcon } from './icons';
+import { BttyIcon, type BttyIconName } from './icons';
 import { platforms } from './ui';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -27,9 +27,9 @@ export function SocialFormatPicker({value, account, disabled, onChange}: {
   value: string; account?: any; disabled: boolean; onChange: (format: string) => void;
 }) {
   const formats = [
-    {key:'post', label:'Пост', icon:'cases'},
-    {key:'story', label:'История', icon:'history'},
-    {key:'short_video', label:'Reels', icon:'video'},
+    {key:'post', label:'Post', icon:'socialPost'},
+    {key:'story', label:'Story', icon:'socialStory'},
+    {key:'short_video', label:'Reels/Shorts/Clips', icon:'socialReels'},
     ...(value === 'video' ? [{key:'video',label:'Видео',icon:'media'}] : []),
     ...(value === 'carousel' ? [{key:'carousel',label:'Карусель',icon:'media'}] : []),
   ] as const;
@@ -39,7 +39,7 @@ export function SocialFormatPicker({value, account, disabled, onChange}: {
       return <button type="button" key={f.key} aria-pressed={value === f.key}
         disabled={disabled || !supported} title={!supported ? 'Формат недоступен этому аккаунту' : f.label}
         aria-label={f.label + (!supported ? ' — формат недоступен' : '')} onClick={() => onChange(f.key)}>
-        <BttyIcon name={f.icon as 'cases' | 'history' | 'media' | 'video'} />{f.label}
+        <BttyIcon name={f.icon as BttyIconName} />{f.label}
         {!supported && <span className="b-social-unavailable" aria-hidden>—</span>}
       </button>;
     })}
@@ -91,4 +91,36 @@ export function SocialPreview({format, name, platform, picture, body, media, chi
 // Snapshot the active SOCIAL version; COMMON remains a technical draft only.
 export function independentSocialContent(content: any) {
   return JSON.parse(JSON.stringify({title:content.title,body:content.body || '',format:content.format || 'html',settings:content.settings || {}}));
+}
+
+
+// The native details trigger remains usable without a separate popup library.
+export function SocialActionMenu({label, children}: {label:string; children:React.ReactNode}) {
+  const element = useRef<HTMLDetailsElement>(null);
+  const close = (focus=false) => {
+    if (!element.current?.open) return;
+    element.current.open=false;
+    if (focus) element.current.querySelector('summary')?.focus();
+  };
+  useEffect(()=>{
+    const outside=(e:PointerEvent)=>{if(!element.current?.contains(e.target as Node)) close();};
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[]);
+  return <details ref={element} className="b-social-action-menu"
+    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) close();}}
+    onKeyDown={e=>{
+      if(e.key==='Escape'){e.preventDefault();close(true);return;}
+      if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return;
+      e.preventDefault();
+      if(element.current) element.current.open=true;
+      const options=Array.from(element.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') || []);
+      if(!options.length) return;
+      const current=options.indexOf(document.activeElement as HTMLButtonElement);
+      const next=e.key==='Home'?0:e.key==='End'?options.length-1:e.key==='ArrowDown'?(current+1)%options.length:(current<0?options.length-1:(current-1+options.length)%options.length);
+      options[next]?.focus();
+    }}>
+    <summary aria-label={label} title={label} aria-haspopup="menu"><BttyIcon name="down" /></summary>
+    <div role="menu" aria-label={label} className="b-social-action-popup" onClick={e=>{if((e.target as HTMLElement).closest('button')) close(true);}}>{children}</div>
+  </details>;
 }

@@ -40,6 +40,7 @@ export const errorText = (status: number, code = '') => {
   if (code === 'BTTY_TIMEZONE_OFFSET_MISMATCH')
     return 'Выбранное время не соответствует часовому поясу.';
   const guidance: Record<string, string> = {
+    BTTY_FORMAT_UNSUPPORTED: 'Аккаунт не поддерживает выбранный тип публикации. Выберите другой формат или снимите выбор аккаунта.',
     BTTY_FORMAT_UNVERIFIED_OR_UNSUPPORTED:
       'Формат не подтверждён для выбранного аккаунта. Можно сохранить черновик или выбрать другой формат.',
     BTTY_FORMAT_MEDIA_MISMATCH:

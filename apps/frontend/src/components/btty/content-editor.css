@@ -215,3 +215,11 @@ body:not(.dark) .btty.b-pmp .b-social-workspace .ProseMirror { color:#454545; }
 body:not(.dark) .btty.b-pmp .b-social-workspace .tiptap p.is-editor-empty:first-child::before { color:#808080; opacity:1; }
 body:not(.dark) .btty.b-pmp .b-social-preview-head [role="group"] { background:var(--b-soft); }
 body:not(.dark) .btty.b-pmp .b-social-preview-head button[aria-pressed="true"] { background:var(--b-control); }
+
+/* Unsupported formats remain selectable drafts in the UI; account badges explain the conflict. */
+.btty.b-pmp .b-social-page .b-social-avatar-warning {
+  position:absolute; top:-2px; right:-2px; z-index:3; display:grid; place-items:center;
+  width:16px; height:16px; border-radius:50%; color:white; background:#ff3f3f;
+  box-shadow:0 0 0 2px var(--b-surface);
+}
+.btty.b-pmp .b-social-page .b-social-avatar-warning > svg { display:block; width:12px; height:12px; min-width:12px; max-width:12px; min-height:12px; max-height:12px; }

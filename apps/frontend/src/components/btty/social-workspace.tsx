@@ -37,10 +37,9 @@ export function SocialFormatPicker({value, account, disabled, onChange}: {
     {formats.map(f => {
       const supported = supportsSocialFormat(account, f.key);
       return <button type="button" key={f.key} aria-pressed={value === f.key}
-        disabled={disabled || !supported} title={!supported ? 'Формат недоступен этому аккаунту' : f.label}
-        aria-label={f.label + (!supported ? ' — формат недоступен' : '')} onClick={() => onChange(f.key)}>
+        disabled={disabled} title={!supported ? 'Аккаунт не поддерживает этот формат. При выборе появится предупреждение.' : f.label}
+        aria-label={f.label + (!supported ? ' — не поддерживается аккаунтом' : '')} onClick={() => onChange(f.key)}>
         <BttyIcon name={f.icon as BttyIconName} />{f.label}
-        {!supported && <span className="b-social-unavailable" aria-hidden>—</span>}
       </button>;
     })}
   </div>;
@@ -134,10 +133,10 @@ export function SocialActionMenu({label, children}: {label:string; children:Reac
 }
 
 
-export function SocialNotice({tone='warning', children, help}: {
-  tone?:'info'|'warning'|'danger'; children:React.ReactNode; help?:React.ReactNode;
+export function SocialNotice({tone='warning', children, help, id}: {
+  id?:string; tone?:'info'|'warning'|'danger'; children:React.ReactNode; help?:React.ReactNode;
 }) {
-  return <section className="b-social-notice" data-tone={tone} role={tone==='danger'?'alert':'status'}>
+  return <section id={id} className="b-social-notice" data-tone={tone} role={tone==='danger'?'alert':'status'}>
     <p>{children}</p>
     {help && <details className="b-social-notice-help">
       <summary><BttyIcon name="doc" />Как исправить?</summary>

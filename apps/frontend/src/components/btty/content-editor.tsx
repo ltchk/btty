@@ -257,6 +257,11 @@ export function SocialEditor({
     effective = destination ? { ...empty, ...destination.overrides } : common,
     shownPictures = destination ? destination.pictures || [] : pictures;
   const activeFormat = destination?.formatKey || format;
+  const formatWarnings = destinations.flatMap(d=>{
+    const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
+    return supportsSocialFormat(targetAccount,d.formatKey) ? [] : [{...d,account:targetAccount,
+      message:'Аккаунт «'+(targetAccount?.name || d.platformKey)+'» не поддерживает формат «'+(labels[d.formatKey] || d.formatKey)+'».'}];
+  });
   const plainText = stripHtmlValidation('normal',effective.body || '',true);
   const textLength = countLength(destination?.platformKey || '',plainText);
   const update = (patch: Partial<Content>) => {
@@ -293,7 +298,7 @@ export function SocialEditor({
       return;
     }
     const clientId = id();
-    const ownFormat = supportsSocialFormat(a, activeFormat) ? activeFormat : a.formats?.includes('post') ? 'post' : a.formats?.[0] || activeFormat;
+    const ownFormat = activeFormat;
     const content = independentSocialContent({...effective,settings:{}});
     const media = JSON.parse(JSON.stringify(shownPictures));
     setDestinations(rows => [...rows,{clientId,integrationId:a.integrationId,platformKey:a.platformKey,formatKey:ownFormat,overrides:content,pictures:media}]);
@@ -335,6 +340,7 @@ export function SocialEditor({
   }
   async function save() {
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
+    if(formatWarnings.length) throw new Error(formatWarnings.map(w=>w.message).join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
     const materialTitle = title.trim() || stripHtmlValidation('normal', effective.body, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
     let owner = materialId.current;
     const original = owner ? await request('/content/' + owner) : null;
@@ -550,13 +556,14 @@ export function SocialEditor({
                   <div className="b-social-accounts" role="group" aria-label="Аккаунты">
                     {accounts.data?.length ? accounts.data.map(a => {
                       const chosen = destinations.some(d => d.integrationId === a.integrationId);
-                      const supported = supportsSocialFormat(a, activeFormat);
+                      const warning = formatWarnings.find(w=>w.integrationId===a.integrationId);
                       return <button key={a.integrationId} type="button" className="b-social-account"
                         aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
-                        title={!supported ? 'Для этого аккаунта будет выбран поддерживаемый формат' : a.reason || a.name}
+                        title={warning?.message || a.reason || a.name}
+                        aria-describedby={warning ? 'b-social-format-warning-'+a.integrationId : undefined}
                         disabled={!writable || busy || uploading}
                         onClick={() => toggleAccount(a)}>
-                        <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} />
+                        <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} warning={warning?.message} />
                         <span>{a.name || a.platformKey}</span>
                         <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
                       </button>;
@@ -601,9 +608,10 @@ export function SocialEditor({
                   {textLength > 100000 && <SocialNotice help="Сократите текст до лимита редактора. Возможности конкретного аккаунта дополнительно проверяются сервером при согласовании.">
                     Текст превышает лимит редактора: {textLength} / 100000.
                   </SocialNotice>}
-                  {destination && !supportsSocialFormat(account,destination.formatKey) && <SocialNotice help="Выберите доступный формат вверху редактора или другой аккаунт. Можно сохранить черновик; неподдерживаемый формат не допускается к отправке.">
-                    Аккаунт «{account?.name || destination.platformKey}» не поддерживает формат «{labels[destination.formatKey]}».
-                  </SocialNotice>}
+                  {formatWarnings.map(warning=><SocialNotice key={warning.clientId} id={'b-social-format-warning-'+warning.integrationId}
+                    help="Выберите поддерживаемый тип во вкладке этого аккаунта или снимите аккаунт с публикации. Выбранный тип автоматически не меняется. Сервер не сохраняет материал с неподдерживаемым форматом у привязанного аккаунта; черновик без аккаунтов можно сохранить.">
+                    {warning.message}
+                  </SocialNotice>)}
                   {destination && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
                     Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
                   </SocialNotice>}

@@ -90,8 +90,12 @@ test('format switches preserve text/media, reflect active account capabilities, 
   expect(screen.getByTestId('media-count').textContent).toBe('1');
   expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
   version('Новости');
-  expect((screen.getByRole('button',{name:'Story — формат недоступен'}) as HTMLButtonElement).disabled).toBe(true);
-  expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('post');
+  const unsupported=screen.getByRole('button',{name:'Story — не поддерживается аккаунтом'});
+  expect((unsupported as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(unsupported);
+  expect(unsupported.getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Аккаунт «Новости» не поддерживает формат «История».')).toBeTruthy();
+  expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
   version('Редакция');
   expect(screen.getByRole('button',{name:'Story',exact:true}).getAttribute('aria-pressed')).toBe('true');
   expect(text().value).toBe('Содержание');

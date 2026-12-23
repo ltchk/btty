@@ -33,6 +33,7 @@ import { AccountAvatar } from './account-avatar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
 import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia } from './social-workspace';
+import { SocialHeaderControls } from './social-header';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -161,6 +162,8 @@ export function SocialEditor({
     [tab, setTab] = useState('edit'),
     [previewMode, setPreviewMode] = useState<'mobile' | 'desktop'>('mobile'),
     [mobilePane, setMobilePane] = useState('editor'),
+    [sideMode, setSideMode] = useState<'preview'|'discussion'>('preview'),
+    [sideCollapsed, setSideCollapsed] = useState(false),
     [topActions, setTopActions] = useState<HTMLElement | null>(null);
   useEffect(() => setTopActions(document.getElementById('b-social-top-actions')), []);
   const assetMime = useRef<Record<string, string>>({});
@@ -497,22 +500,11 @@ export function SocialEditor({
     Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
-    <BttyNativeLocale><section className="b-social-page b-stack" data-mobile-pane={mobilePane}>
+    <BttyNativeLocale><section className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
-      {topActions && createPortal(<div className="b-actions">
-          <WriteOnly>
-            <Action
-              disabled={busy || uploading}
-              onClick={() =>
-                void run(async () => {
-                  await save();
-                }, 'Черновик сохранён')
-              }
-            >
-              Сохранить черновик
-            </Action>
-          </WriteOnly>
-        </div>, topActions)}
+      {topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
+        onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
+        onCollapse={()=>{setSideCollapsed(value=>!value);setMobilePane('editor');}} />, topActions)}
       <LoadState {...loaded} />
       <LoadState {...accounts} />
       {item?.type === 'ARTICLE' ? (
@@ -561,7 +553,7 @@ export function SocialEditor({
           </div>
           <div className="b-social-mobile-switch" role="group" aria-label="Рабочая область">
             <button type="button" aria-pressed={mobilePane === 'editor'} onClick={() => setMobilePane('editor')}>Редактор</button>
-            <button type="button" aria-pressed={mobilePane === 'preview'} onClick={() => {setMobilePane('preview'); setTab('edit');}}>Предпросмотр</button>
+            <button type="button" aria-pressed={mobilePane === 'preview'} onClick={() => {setMobilePane('preview'); setSideCollapsed(false); setTab('edit');}}>Предпросмотр</button>
           </div>
           {tab === 'edit' && (
                 <IntegrationContext.Provider
@@ -676,7 +668,8 @@ export function SocialEditor({
                   <span className="b-muted">{dirty ? 'Не сохранено' : item ? 'Сохранено' : 'Черновик'}</span>
                 </footer>
               </div>
-              <aside className="b-social-preview b-stack" aria-label="Предпросмотр публикации" data-preview-mode={previewMode}>
+              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode}>
+                <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>
                 <header className="b-social-preview-head"><h2>Предпросмотр</h2>
                   <div role="group" aria-label="Режим предпросмотра">
                     <button type="button" aria-pressed={previewMode === 'mobile'} onClick={() => setPreviewMode('mobile')}>Мобильный</button>
@@ -692,6 +685,11 @@ export function SocialEditor({
                         </SocialPreview>
                       </PreviewForm>
                     </div>
+                </div>
+                <section className="b-social-discussion" hidden={sideMode!=='discussion'} aria-label="Обсуждение материала">
+                  <h2>Обсуждение</h2>
+                  <p className="b-muted">Пока нет сообщений.</p>
+                </section>
               </aside>
             </div>
             </IntegrationContext.Provider>

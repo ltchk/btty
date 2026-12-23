@@ -1,6 +1,21 @@
 // Static UI SVGs from PostMyPost, explicitly requested by the product owner.
 // Source/provenance: docs/btty/POSTMYPOST_VISUAL_MATCH.md. No user markup.
 export const referenceIcons = {
+  editorClose: {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    body: '<path d="m6 6 13 12M18 6 6 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+  panelRightHide: {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    body: '<path d="M11.043 3v18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path clip-rule="evenodd" d="M19 21.004H5a2 2 0 0 1-2-2v-14a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.003 6.498h-2M8.003 9.496h-2M8.003 12.495h-2M17.5 11.5 15 9M15 14l2.5-2.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+  panelRightShow: {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    body: '<path d="M11.043 3v18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path clip-rule="evenodd" d="M19 21.004H5a2 2 0 0 1-2-2v-14a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.003 6.498h-2M8.003 9.496h-2M8.003 12.495h-2M14.5 11.496l2.5-2.5M17 13.996l-2.5-2.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
   bold: {
     viewBox: '0 0 24 24',
     fill: 'none',

@@ -16,6 +16,7 @@ import { BttyNavigation, BttyBreadcrumbs, isBttyRoute } from './navigation';
 import { allowWorkspaceReload, confirmWorkspaceChange } from './unsaved';
 import { Dialog } from './dialog';
 import { Action, Field, WriteOnly } from './ui';
+import { SocialWorkspaceHeader } from './social-header';
 
 type Drawer = 'projects' | 'menu';
 type PanelPreferences = { projectsExpanded: boolean; menuCompact: boolean };
@@ -151,14 +152,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
   // never mounts either global navigation panel or changes saved preferences.
   if (hasProject && pathname.startsWith('/btty/content/')) {
     return <main className="b-social-workspace" id="btty-content">
-      <header className="b-social-workspace-bar">
-        <span className="b-social-project">{orgs.current?.name}</span>
-        <div className="b-social-workspace-tools">
-          <div id="b-social-top-actions" />
-          <ModeComponent />
-          <Link className="b-social-close" href="/btty/cases" aria-label="Закрыть редактор" title="Закрыть редактор"><BttyIcon name="close" /></Link>
-        </div>
-      </header>
+      <SocialWorkspaceHeader project={orgs.current} />
       {orgs.error && <p className="b-alert" role="alert">{orgs.error}</p>}
       {children}
     </main>;

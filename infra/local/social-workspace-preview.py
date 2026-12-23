@@ -43,7 +43,7 @@ def main():
     # These mocked DOM suites fit beside the working stack. Fail before any
     # service pause; only the full type check/source build needs its RAM budget.
     print('Targeted SOCIAL/shell DOM regressions', flush=True)
-    run(['docker','exec','-w','/app','-e','NODE_OPTIONS=--max-old-space-size=1500',s['preview'],'node','infra/local/frontend-dom-test.cjs','--config','jest.config.btty-frontend.cjs','--runInBand','--runTestsByPath','apps/frontend/src/components/btty/social-workspace.spec.tsx','apps/frontend/src/components/btty/shell.spec.tsx','--json','--outputFile=/stage5-report/social-workspace-unit.json'])
+    run(['docker','exec','-w','/app','-e','NODE_OPTIONS=--max-old-space-size=1500',s['preview'],'node','infra/local/frontend-dom-test.cjs','--config','jest.config.btty-frontend.cjs','--runInBand','--runTestsByPath','apps/frontend/src/components/btty/social-workspace.spec.tsx','apps/frontend/src/components/btty/shell.spec.tsx','apps/frontend/src/components/btty/social-header.spec.tsx','--json','--outputFile=/stage5-report/social-workspace-unit.json'])
     try:
         print('Pausing existing working services for the shared 6 GiB build budget', flush=True)
         run(['docker','stop',*[c['Id'] for c in rows]])

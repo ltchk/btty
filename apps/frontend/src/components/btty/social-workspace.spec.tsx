@@ -174,3 +174,20 @@ test('retained native media callback survives a new destination object created b
   version('Редакция');expect(text().value).toBe('Правка до выбора фото');
   expect(screen.getByTestId('media-count').textContent).toBe('1');
 });
+
+test('header mode/collapse actions preserve the editor document and recipients without writing',()=>{
+  render(<><div id="b-social-top-actions"/><SocialEditor/></>);
+  pick('Редакция');pick('Новости');version('Редакция');
+  fireEvent.change(text(),{target:{value:'Текст перед переключением панели'}});
+  fireEvent.click(screen.getByRole('button',{name:'Свернуть правую панель'}));
+  expect(document.querySelector('.b-social-page')?.getAttribute('data-side-collapsed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Обсуждение',exact:true}));
+  expect(document.querySelector('.b-social-page')?.getAttribute('data-side-mode')).toBe('discussion');
+  expect((document.querySelector('.b-social-preview-content') as HTMLElement).hidden).toBe(true);
+  fireEvent.click(screen.getByRole('group',{name:'Правая панель редактора'}).querySelector('button')!);
+  expect(document.querySelector('.b-social-page')?.getAttribute('data-side-mode')).toBe('preview');
+  expect(document.querySelector('.b-social-page')?.getAttribute('data-side-collapsed')).toBe('false');
+  expect(text().value).toBe('Текст перед переключением панели');
+  expect(screen.getAllByRole('button',{name:/Аккаунт:/}).every(b=>b.getAttribute('aria-pressed')==='true')).toBe(true);
+  expect(mockRequest).not.toHaveBeenCalled();
+});

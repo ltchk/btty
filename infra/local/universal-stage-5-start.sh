@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-if [ -f /tmp/stage5-api.pid ] && kill -0 $(cat /tmp/stage5-api.pid) 2>/dev/null; then
+if [ -f /tmp/stage5-api.pid ] && kill -0 $(cat /tmp/stage5-api.pid) 2>/dev/null && grep -Fq '/app/infra/local/universal-stage-5-preview.cjs' /proc/$(cat /tmp/stage5-api.pid)/cmdline 2>/dev/null; then
  api_pid=$(cat /tmp/stage5-api.pid)
 else
  node --experimental-require-module -r /app/infra/local/universal-stage-5-overlay.cjs /app/infra/local/universal-stage-5-preview.cjs &

@@ -152,7 +152,7 @@ test('catalog shows actual case counts and server errors instead of demo rows', 
   mockData.mockReturnValue({
     data: {
       rows: [
-        { id: 'one', title: 'Берёзовый парк', publications: 8, attention: 2 },
+        { id: 'one', type: 'SOCIAL', title: 'Берёзовый парк', body: 'Без подключённых каналов', format: 'text', updatedAt: '2026-12-21T12:00:00Z', platforms: [], photos: [], photoCount: 0 },
       ],
       total: 1,
     },
@@ -162,7 +162,8 @@ test('catalog shows actual case counts and server errors instead of demo rows', 
   });
   render(<Catalog />);
   expect(screen.getByText('Берёзовый парк')).toBeTruthy();
-  expect(screen.getByText(/Материалов: 8/)).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.queryByRole('img', {name:'WordPress'})).toBeNull();
   fireEvent.change(screen.getByLabelText('Состояние объекта'), {
     target: { value: 'attention' },
   });
@@ -236,7 +237,7 @@ test('create dialog keeps payload and receipt key when a request fails', async (
     reload: jest.fn(),
   });
   render(<Catalog />);
-  fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Создать статью для WordPress' }));
   const d = within(screen.getByRole('dialog'));
   fireEvent.change(d.getByLabelText('Название объекта'), {
     target: { value: 'Новая липа' },
@@ -267,7 +268,7 @@ test('dirty create dialog remains open after cancelled close', () => {
     reload: jest.fn(),
   });
   render(<Catalog />);
-  fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Создать статью для WordPress' }));
   const d = within(screen.getByRole('dialog'));
   fireEvent.change(d.getByLabelText('Название объекта'), {
     target: { value: 'Не терять' },

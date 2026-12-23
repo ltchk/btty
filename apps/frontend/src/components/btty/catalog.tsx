@@ -9,6 +9,7 @@ import { BttyIcon } from './icons';
 import { Dialog } from './dialog';
 import { CreateCase } from './create-case';
 import { CreateControl, MaterialCard } from './home';
+import type { Material } from './home';
 const filters = [
   ['all', 'Все состояния'],
   ['attention', 'Требуют внимания'],
@@ -50,7 +51,7 @@ export function Catalog() {
       limit: '20',
       direction: sort === 'title' ? 'asc' : 'desc',
     }),
-    state = useBttyData('/catalog/materials?' + params),
+    state = useBttyData<{ rows: Material[]; total: number }>('/catalog/materials?' + params),
     data = state.error ? undefined : state.data;
   const close = () => {
     if (
@@ -126,7 +127,7 @@ export function Catalog() {
       {data && (
         <>
           <section className="b-home-grid" aria-label="Материалы">
-            {data.rows.map((material: any) => (
+            {data.rows.map((material) => (
               <MaterialCard key={material.id} material={material} />
             ))}
           </section>

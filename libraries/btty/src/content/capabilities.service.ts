@@ -11,7 +11,7 @@ const formats:Record<string,AccountCapabilities['formats']>={
  instagram:['post','story','short_video','carousel'],'instagram-standalone':['post','story','short_video','carousel'],
  youtube:['video','short_video'],tiktok:['post','video','short_video','carousel'],'tiktok-business':['video','short_video'],
 };
-export const channelProjection={id:true,organizationId:true,name:true,providerIdentifier:true,disabled:true,deletedAt:true,refreshNeeded:true,inBetweenSteps:true,tokenExpiration:true,scopes:true} as const;
+export const channelProjection={id:true,organizationId:true,name:true,picture:true,providerIdentifier:true,disabled:true,deletedAt:true,refreshNeeded:true,inBetweenSteps:true,tokenExpiration:true,scopes:true} as const;
 @Injectable()
 export class BttyCapabilitiesService {
  constructor(@Inject(BTTY_PROVIDER_METADATA)private readonly metadata:ProviderMetadata){}
@@ -29,7 +29,7 @@ export class BttyCapabilitiesService {
  }
  async list(tx:Prisma.TransactionClient,org:string){
   const rows=await tx.integration.findMany({where:{organizationId:org,deletedAt:null},select:channelProjection,orderBy:{id:'asc'}});
-  return rows.map(a=>({name:a.name,...this.describe(a)}));
+  return rows.map(a=>({name:a.name,picture:a.picture,...this.describe(a)}));
  }
  async account(tx:Prisma.TransactionClient,org:string,id:string,platform:string){
   await tx.$queryRaw`SELECT id FROM "Integration" WHERE id=${id} AND "organizationId"=${org} FOR SHARE`;

@@ -72,13 +72,13 @@ export function EditorialCalendar() {
             часовой пояс.
           </p>
         </div>
-        <Action
+        {!native && <Action
           secondary
-          disabled={state.loading || native}
+          disabled={state.loading}
           onClick={() => void state.reload()}
         >
           Обновить расписание
-        </Action>
+        </Action>}
       </div>
       <div className="b-detail-tabs">
         <Action

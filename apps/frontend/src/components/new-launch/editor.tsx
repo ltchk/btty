@@ -603,6 +603,7 @@ export const EditorWrapper: FC<{
 };
 
 export const Editor: FC<{
+  compact?: boolean;
   flat?: boolean;
   disableMentions?: boolean;
   readOnly?: boolean;
@@ -956,6 +957,7 @@ export const Editor: FC<{
               )}
             >
               <OnlyEditor
+                placeholder={props.compact ? 'Напишите текст публикации…' : undefined}
                 disableMentions={props.disableMentions}
                 readOnly={props.readOnly}
                 value={props.value}
@@ -1011,6 +1013,7 @@ export const Editor: FC<{
               <div className="flex bg-newBgColorInner rounded-b-[6px] cursor-default">
                 {setImages && (
                   <MultiMediaComponent
+                    compact={props.compact}
                     mediaNotAvailable={num > 0 && comments === 'no-media'}
                     allData={allValues}
                     text={valueWithoutHtml}
@@ -1036,14 +1039,16 @@ export const Editor: FC<{
                     }
                     toolBar={
                       <div className="flex gap-[5px] mobile:gap-[4px]">
-                        <SignatureBox editor={editorRef?.current?.editor} />
+                        {!props.compact && <SignatureBox editor={editorRef?.current?.editor} />}
                         {editorType !== 'none' && (
                           <>
                             <UText
+                              label={props.compact ? 'Подчёркнутый текст' : undefined}
                               editor={editorRef?.current?.editor}
                               currentValue={props.value!}
                             />
                             <BoldText
+                              label={props.compact ? 'Жирный текст' : undefined}
                               editor={editorRef?.current?.editor}
                               currentValue={props.value!}
                             />
@@ -1164,6 +1169,7 @@ export const OnlyEditor = forwardRef<
     onChange: (value: string) => void;
     paste?: (event: ClipboardEvent | File[], slice?: Slice) => boolean;
     autoFocus?: boolean;
+    placeholder?: string;
   }
 >(
   (
@@ -1176,6 +1182,7 @@ export const OnlyEditor = forwardRef<
       autoFocus,
       disableMentions,
       readOnly,
+      placeholder,
     },
     ref
   ) => {
@@ -1237,7 +1244,7 @@ export const OnlyEditor = forwardRef<
         BulletList,
         ListItem,
         Placeholder.configure({
-          placeholder: t('write_something', 'Write something …'),
+          placeholder: placeholder || t('write_something', 'Write something …'),
           emptyEditorClass: 'is-editor-empty',
         }),
         ...(editorType === 'html' || editorType === 'markdown'

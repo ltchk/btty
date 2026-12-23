@@ -2,6 +2,7 @@
 import {inTimezone} from '@gitroom/frontend/components/layout/set.timezone';
 
 import { ProtectedCalendar } from './calendar.protected';
+import { ProtectedCalendarEvent } from './calendar.protected-event';
 import React, {
   useContext,
   FC,
@@ -548,14 +549,15 @@ export const DayView = () => {
 export const WeekView = () => {
   const { startDate, endDate } = useCalendar();
   const t = useT();
+  const protectedView = useContext(ProtectedCalendar);
 
   // Use dayjs to get localized day names
   const localizedDays = useMemo(() => {
-    const currentLanguage = i18next.resolvedLanguage || 'en';
-    dayjs.locale(currentLanguage);
+    const currentLanguage = protectedView ? 'ru' : i18next.resolvedLanguage || 'en';
+    if (!protectedView) dayjs.locale(currentLanguage);
 
     const days = [];
-    const weekStart = newDayjs(startDate);
+    const weekStart = (protectedView ? inTimezone(startDate + 'T00:00:00', protectedView.timeZone) : newDayjs(startDate)).locale(currentLanguage);
     for (let i = 0; i < 7; i++) {
       const day = weekStart.add(i, 'day');
       days.push({
@@ -565,12 +567,12 @@ export const WeekView = () => {
       });
     }
     return days;
-  }, [i18next.resolvedLanguage, startDate]);
+  }, [i18next.resolvedLanguage, startDate, protectedView]);
 
   return (
     <div className="flex flex-col text-textColor flex-1">
       <div className="flex-1 relative">
-        <div className="grid [grid-template-columns:136px_repeat(7,_minmax(0,_1fr))] tablet:[grid-template-columns:72px_repeat(7,_minmax(100px,_1fr))] gap-[4px] rounded-[10px] absolute h-full start-0 top-0 w-full overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+        <div data-btty-grid={protectedView ? "b-protected-week-grid" : undefined} className="grid [grid-template-columns:136px_repeat(7,_minmax(0,_1fr))] tablet:[grid-template-columns:72px_repeat(7,_minmax(100px,_1fr))] gap-[4px] rounded-[10px] absolute h-full start-0 top-0 w-full overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
           <div className="z-10 bg-newTableHeader flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0"></div>
           {localizedDays.map((day, index) => (
             <div
@@ -621,22 +623,23 @@ export const WeekView = () => {
 export const MonthView = () => {
   const { startDate } = useCalendar();
   const t = useT();
+  const protectedView = useContext(ProtectedCalendar);
 
   // Use dayjs to get localized day names
   const localizedDays = useMemo(() => {
-    const currentLanguage = i18next.resolvedLanguage || 'en';
-    dayjs.locale(currentLanguage);
+    const currentLanguage = protectedView ? 'ru' : i18next.resolvedLanguage || 'en';
+    if (!protectedView) dayjs.locale(currentLanguage);
 
     const days = [];
     // Starting from Monday (1) to Sunday (7)
     for (let i = 1; i <= 7; i++) {
       days.push({
-        name: newDayjs().day(i).format('dddd'),
-        short: newDayjs().day(i).format('ddd'),
+        name: newDayjs().locale(currentLanguage).day(i).format('dddd'),
+        short: newDayjs().locale(currentLanguage).day(i).format('ddd'),
       });
     }
     return days;
-  }, [i18next.resolvedLanguage]);
+  }, [i18next.resolvedLanguage, protectedView]);
 
   const calendarDays = useMemo(() => {
     const monthStart = newDayjs(startDate);
@@ -673,7 +676,7 @@ export const MonthView = () => {
     <div className="flex flex-col text-textColor flex-1">
       <div className="flex-1 flex relative">
         {/* on phones the whole month fits the width, posts show as channel avatars */}
-        <div className="grid grid-cols-7 tablet:[grid-template-columns:repeat(7,_minmax(100px,_1fr))] mobile:!grid-cols-7 grid-rows-[62px_auto] mobile:grid-rows-[36px_auto] gap-[4px] mobile:gap-[2px] rounded-[10px] absolute start-0 top-0 overflow-auto w-full h-full scrollbar scrollbar-thumb-tableBorder scrollbar-track-secondary">
+        <div data-btty-grid={protectedView ? "b-protected-month-grid" : undefined} className="grid grid-cols-7 tablet:[grid-template-columns:repeat(7,_minmax(100px,_1fr))] mobile:!grid-cols-7 grid-rows-[62px_auto] mobile:grid-rows-[36px_auto] gap-[4px] mobile:gap-[2px] rounded-[10px] absolute start-0 top-0 overflow-auto w-full h-full scrollbar scrollbar-thumb-tableBorder scrollbar-track-secondary">
           {localizedDays.map((day) => (
             <div
               key={day.name}
@@ -686,7 +689,7 @@ export const MonthView = () => {
           {calendarDays.map((date, index) => (
             <div
               key={index}
-              className="text-center items-center justify-center flex mobile:min-w-0"
+              className="text-center items-center justify-center flex mobile:min-w-0" data-btty-day={protectedView ? date.day.format("YYYY-MM-DD") : undefined}
             >
               <CalendarColumn
                 getDate={newDayjs(date.day).endOf('day')}
@@ -758,8 +761,8 @@ export const ListView = () => {
         {groupedPosts.map(([dateKey, datePosts]) => (
           <Fragment key={dateKey}>
             <div className="text-center text-[14px] min-h-[21px] text-textColor font-[500] mt-[10px]">
-              {newDayjs(dateKey).format(
-                isUSCitizen() ? 'dddd, MMMM D, YYYY' : 'dddd, D MMMM YYYY'
+              {newDayjs(dateKey).locale(protectedList ? 'ru' : i18next.resolvedLanguage || 'en').format(
+                !protectedList && isUSCitizen() ? 'dddd, MMMM D, YYYY' : 'dddd, D MMMM YYYY'
               )}
             </div>
             <div className="flex flex-col gap-[10px] mb-[20px] px-[10px]">
@@ -1074,9 +1077,10 @@ export const CalendarColumn: FC<{
     <div
       className={clsx(
         'flex flex-col w-full min-h-full relative',
-        isBeforeNow && 'repeated-strip',
+        protectedActions && 'b-protected-column',
+        isBeforeNow && !protectedActions && 'repeated-strip',
         loading && 'animate-pulse',
-        isBeforeNow
+        isBeforeNow && !protectedActions
           ? 'cursor-not-allowed'
           : 'border border-newTextColor/5 rounded-[8px]'
       )}
@@ -1111,7 +1115,7 @@ export const CalendarColumn: FC<{
           className={clsx(
             'flex-col text-[12px] pointer w-full flex scrollbar scrollbar-thumb-tableBorder scrollbar-track-secondary',
             isBeforeNow ? 'flex-1' : 'cursor-pointer',
-            isBeforeNow && postList.length === 0 && 'col-calendar',
+            isBeforeNow && postList.length === 0 && !protectedActions && 'col-calendar',
             // the "Date passed" hint is wider than a phone month cell
             display === 'month' && 'mobile:before:hidden'
           )}
@@ -1160,7 +1164,7 @@ export const CalendarColumn: FC<{
               onClick={showAllFunc}
             >
               <span className={clsx(display === 'month' && 'mobile:hidden')}>
-                {t('show_more', '+ Show more')} ({postList.length - 3})
+                {protectedActions ? 'Ещё' : t('show_more', '+ Show more')} ({postList.length - 3})
               </span>
               {display === 'month' && (
                 <span className="hidden mobile:inline">
@@ -1175,7 +1179,7 @@ export const CalendarColumn: FC<{
               onClick={showLessFunc}
             >
               <span className={clsx(display === 'month' && 'mobile:hidden')}>
-                {t('show_less', '- Show less')}
+                {protectedActions ? 'Свернуть' : t('show_less', '- Show less')}
               </span>
               {display === 'month' && (
                 <ChevronUpIcon size={16} className="hidden mobile:inline" />
@@ -1329,53 +1333,9 @@ export const CalendarItem: FC<{
     [protectedActions, post, date]
   );
   if (protectedActions) {
-    const command = (post as any).bttyCommand;
-    const labels:Record<string,string>={READY:'Запланировано',FAILED_SAFE:'Ошибка отправки',SENT:'Выполнено',BLOCKED:'Заблокировано',CANCELLED:'Отменено',EXECUTING:'Выполняется'};
-    return (
-      <div
-        ref={dragRef as any}
-        className="b-protected-event" data-display={display}
-        style={{ opacity }}
-      >
-        <button type="button" onClick={editPost}>
-          <strong>
-            {date.format('HH:mm')} ·{' '}
-            {command?.status === 'UNKNOWN'
-              ? 'UNKNOWN · требуется проверка'
-              : command?.mode === 'FAKE'
-              ? 'TEST · '+(labels[command.status]||command.status)
-              : 'Ручная отметка'}
-          </strong>
-          <span>{post.integration.name}</span>
-          <span>{post.content}</span>
-        </button>
-        <details
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.currentTarget.open = false;
-              e.currentTarget.querySelector('summary')?.focus();
-            }
-          }}
-        >
-          <summary aria-label="Действия с запланированной публикацией">
-            ···
-          </summary>
-          <div className="b-protected-event-menu">
-            <button onClick={editPost}>Открыть материал</button>
-            <button onClick={duplicatePost}>Дублировать</button>
-            {command?.status === 'READY' && !protectedActions.readonly && (
-              <>
-                <button onClick={() => protectedActions.move(post, date)}>
-                  Изменить время
-                </button>
-                <button onClick={deletePost}>Отменить тестовую отправку</button>
-              </>
-            )}
-          </div>
-        </details>
-      </div>
-    );
+    return <ProtectedCalendarEvent {...{post, date, display, editPost, duplicatePost, deletePost, dragRef, opacity}} actions={protectedActions} />;
   }
+
   return (
     <div
       // @ts-ignore

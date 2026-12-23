@@ -72,8 +72,9 @@ const reverseMap = Object.fromEntries(
 );
 export const BoldText: FC<{
   editor: any;
+  label?: string;
   currentValue: string;
-}> = ({ editor }) => {
+}> = ({ editor, label }) => {
   const mark = () => {
     editor?.commands?.unsetUnderline();
     editor?.commands?.toggleBold();
@@ -82,7 +83,7 @@ export const BoldText: FC<{
   return (
     <div
       data-tooltip-id="tooltip"
-      data-tooltip-content="Bold Text"
+      data-tooltip-content={label || "Bold Text"}
       onClick={mark}
       className="select-none cursor-pointer rounded-[6px] mobile:rounded-[8px] w-[30px] h-[30px] mobile:w-[40px] mobile:h-[40px] bg-newColColor mobile:bg-newSettings flex justify-center items-center"
     >

@@ -12,6 +12,8 @@ import { Dialog } from './dialog';
 import { defaultZone, localInput, timeZones, zonedISO } from './time';
 import { ScheduleTime, resolveScheduleTime } from './schedule-time';
 import './protected-calendar.css';
+import { BttyNativeLocale } from './native-locale';
+import { BttyIcon } from './icons';
 export function ProtectedBttyCalendar() {
   const router = useRouter(),
     { request, run, busy, role } = useBtty(),
@@ -159,15 +161,16 @@ export function ProtectedBttyCalendar() {
     trendings: [],
   };
   return (
-    <div className="b-stack">
-      <div className="b-actions">
+    <BttyNativeLocale><div className="b-stack">
+      <div className="b-calendar-toolbar" aria-label="Управление календарём">
+        <div className="b-calendar-navigation">
         <Action
-          secondary
+          secondary aria-label="Предыдущий период" title="Предыдущий период" className="b-calendar-arrow b-calendar-previous"
           onClick={() =>
             setDate(start.subtract(1, range).format('YYYY-MM-DD'))
           }
         >
-          Назад
+          <BttyIcon name="chevron" />
         </Action>
         <Field label="Дата">
           <input
@@ -177,11 +180,13 @@ export function ProtectedBttyCalendar() {
           />
         </Field>
         <Action
-          secondary
+          secondary aria-label="Следующий период" title="Следующий период" className="b-calendar-arrow"
           onClick={() => setDate(start.add(1, range).format('YYYY-MM-DD'))}
         >
-          Вперёд
+          <BttyIcon name="chevron" />
         </Action>
+        <Action secondary onClick={() => setDate(inTimezone(clock,zone).format('YYYY-MM-DD'))}>Сегодня</Action>
+        </div>
         <Field label="Вид">
           <select
             value={display}
@@ -210,7 +215,7 @@ export function ProtectedBttyCalendar() {
       <ProtectedCalendar.Provider value={actions}>
         <CalendarContext.Provider value={value}>
           <DNDProvider>
-            <div className="b-protected-calendar">
+            <div className="b-protected-calendar" data-view={display}>
               <Calendar />
             </div>
           </DNDProvider>
@@ -257,6 +262,6 @@ export function ProtectedBttyCalendar() {
           </div>
         </Dialog>
       )}
-    </div>
+    </div></BttyNativeLocale>
   );
 }

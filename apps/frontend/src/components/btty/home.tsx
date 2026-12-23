@@ -13,22 +13,8 @@ import { BttyIcon, BttyIconName } from './icons';
 import { CreatePublication } from './publications';
 import { dateText, Field, LoadState, platforms, WriteOnly } from './ui';
 
-export type Material = {
-  type?: string;
-  caseId?: string;
-  id: string;
-  title: string;
-  body: string;
-  format: string;
-  updatedAt: string;
-  platforms: string[];
-  photos: string[];
-  photoCount: number;
-  review: boolean;
-  stale: boolean;
-  failed: boolean;
-  unknown: boolean;
-};
+export type { MaterialCardData as Material } from '@btty/workspace/material-card';
+import type { MaterialCardData as Material } from '@btty/workspace/material-card';
 type Channel = {
   id: string;
   name: string | null;

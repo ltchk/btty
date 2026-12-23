@@ -27,6 +27,9 @@ import { ScheduleTime, resolveScheduleTime } from './schedule-time';
 import { useUnsaved } from './unsaved';
 import './home.css';
 import './content-editor.css';
+import { AccountAvatar } from './account-avatar';
+import { BttyIcon } from './icons';
+import { BttyNativeLocale } from './native-locale';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -440,7 +443,7 @@ export function SocialEditor({
     id: account?.integrationId || 'common',
     name: account?.name || 'Общий контент',
     identifier: destination?.platformKey || '',
-    picture: '/no-picture.jpg',
+    picture: account?.picture || '/no-picture.jpg',
     editor: 'normal',
     inBetweenSteps: false,
     additionalSettings: '[]',
@@ -453,7 +456,7 @@ export function SocialEditor({
     Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
-    <section className="b-social-page b-stack">
+    <BttyNativeLocale><section className="b-social-page b-stack">
       <header className="b-row">
         <h1>{labels[format] || 'Публикация'}</h1>
         <div className="b-actions">
@@ -532,59 +535,31 @@ export function SocialEditor({
                     placeholder="Название для вашего рабочего пространства"
                   />
                 </Field>
-                <div className="b-social-accounts" aria-label="Аккаунты">
-                  {accounts.data?.length ? (
-                    accounts.data.map((a) => (
-                      <label key={a.integrationId} className="b-checkbox">
-                        <input
-                          type="checkbox"
-                          disabled={
-                            !writable ||
-                            busy ||
-                            (a.status === 'VERIFIED' &&
-                              !a.formats.includes(format) &&
-                              !a.unverifiedFormats?.includes(format))
-                          }
-                          checked={destinations.some(
-                            (d) => d.integrationId === a.integrationId
-                          )}
-                          onChange={(e) => {
-                            edit();
-                            setDestinations((rows) =>
-                              e.target.checked
-                                ? [
-                                    ...rows,
-                                    {
-                                      clientId: id(),
-                                      integrationId: a.integrationId,
-                                      platformKey: a.platformKey,
-                                      formatKey: format,
-                                      overrides: {},
-                                    },
-                                  ]
-                                : rows.filter(
-                                    (d) => d.integrationId !== a.integrationId
-                                  )
-                            );
-                            setCurrent('common');
-                          }}
-                        />
-                        {a.name || a.platformKey}
-                        {a.status !== 'VERIFIED' && (
-                          <span className="b-muted" title={a.reason}>
-                            {' '}
-                            · Требует проверки
-                          </span>
-                        )}
-                      </label>
-                    ))
-                  ) : (
-                    <p className="b-muted">
-                      Можно сохранить черновик без подключённых каналов.
-                    </p>
-                  )}
+                <div className="b-social-account-section">
+                  <span className="b-social-label">Куда опубликовать</span>
+                  <div className="b-social-accounts" role="group" aria-label="Аккаунты">
+                    {accounts.data?.length ? accounts.data.map(a => {
+                      const chosen = destinations.some(d => d.integrationId === a.integrationId);
+                      const supported = a.status !== 'VERIFIED' || a.formats.includes(format) || a.unverifiedFormats?.includes(format);
+                      return <button key={a.integrationId} type="button" className="b-social-account"
+                        aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
+                        title={!supported ? 'Формат недоступен для этого аккаунта' : a.reason || a.name}
+                        disabled={!writable || busy || !supported}
+                        onClick={() => {
+                          edit();
+                          setDestinations(rows => chosen ? rows.filter(d => d.integrationId !== a.integrationId) : [...rows, {
+                            clientId: id(), integrationId: a.integrationId, platformKey: a.platformKey, formatKey: format, overrides: {},
+                          }]);
+                          setCurrent('common');
+                        }}>
+                        <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} />
+                        <span>{a.name || a.platformKey}{a.status !== 'VERIFIED' && <small>Требует проверки</small>}</span>
+                        <span className="b-social-account-mark" aria-hidden="true"><BttyIcon name={chosen ? 'close' : 'plus'} /></span>
+                      </button>;
+                    }) : <p className="b-muted">Можно сохранить черновик без подключённых каналов.</p>}
+                  </div>
                 </div>
-                <div className="b-detail-tabs">
+                <div className="b-detail-tabs b-social-version-tabs" role="group" aria-label="Версия контента">
                   <Action
                     secondary
                     aria-pressed={current === 'common'}
@@ -605,34 +580,23 @@ export function SocialEditor({
                     </Action>
                   ))}
                 </div>
-                {destination && (
-                  <div className="b-row">
-                    <span className="b-muted">
-                      Индивидуальная версия аккаунта
-                    </span>
-                    <Action
-                      secondary
-                      disabled={!writable}
-                      onClick={() => {
-                        edit();
-                        setDestinations((rows) =>
-                          rows.map((d) =>
-                            d === destination
-                              ? { ...d, overrides: {}, pictures: undefined }
-                              : d
-                          )
-                        );
-                      }}
-                    >
-                      Вернуть общий контент
-                    </Action>
+                <div className="b-social-version-context">
+                  <div><strong>{destination ? 'Версия для аккаунта' : 'Общий контент'}</strong>
+                    <p className="b-muted">{destination
+                      ? 'Изменения здесь относятся только к этому аккаунту. Остальные версии сохранятся.'
+                      : 'Текст и медиа для выбранных аккаунтов. Индивидуальные правки остаются в их версиях.'}</p>
                   </div>
-                )}
+                  {destination && <Action secondary disabled={!writable || busy}
+                    onClick={() => {
+                      edit(); setDestinations(rows => rows.map(d => d === destination ? { ...d, overrides: {}, pictures: undefined } : d));
+                    }}>Вернуть общий контент</Action>}
+                </div>
                 <fieldset
                   disabled={!writable || busy}
                   className="b-social-editor"
                 >
                   <Editor
+                    compact
                     disableMentions
                   readOnly={!writable || busy}
                     key={current+':'+(item?.id||'new')}
@@ -721,13 +685,15 @@ export function SocialEditor({
             </div>
           )}
           {tab === 'delivery' && (
-            <div className="b-home-panel b-stack">
-              <h2>Согласование и тестовая отправка</h2>
+            <div className="b-social-delivery b-stack">
+              <section className="b-home-panel b-stack b-social-review" aria-label="Согласование">
+              <h2>Согласование</h2>
               <p className="b-muted">
                 Реальные отправки заблокированы. Согласование привязано к
                 сохранённой редакции, аккаунту, настройкам и файлам.
               </p>
               {!item && <p>Сначала сохраните черновик.</p>}
+              {item && <p className="b-muted">{selected.length ? 'Выбрано: ' + selected.length : 'Без выделения — все подходящие публикации материала.'}{dirty ? ' Сначала сохраните изменения.' : ''}</p>}
               {pubs.map((p: any) => (
                 <div className="b-social-plan" key={p.id}>
                   <label className="b-checkbox">
@@ -748,18 +714,7 @@ export function SocialEditor({
                     · {labels[p.formatKey]} ·{' '}
                     {reviewLabels[p.editorialStatus] || p.editorialStatus}
                   </label>
-                  <Field label="Индивидуальное время (необязательно)">
-                    <ScheduleTime
-                      value={individual[p.id] || ''}
-                      zone={zone}
-                      resolved={offsets[p.id]}
-                      onChange={(wall, iso) => {
-                        setPreview(undefined);
-                        setIndividual((v) => ({ ...v, [p.id]: wall }));
-                        setOffsets((v) => ({ ...v, [p.id]: iso || '' }));
-                      }}
-                    />
-                  </Field>
+
                 </div>
               ))}
               <WriteOnly>
@@ -803,6 +758,12 @@ export function SocialEditor({
                     Отозвать согласование
                   </Action>
                 </div>
+              </WriteOnly>
+              </section>
+              <section className="b-home-panel b-stack b-social-planning" aria-label="Планирование тестовых публикаций">
+                <h2>Планирование</h2>
+                <p className="b-muted">Только тестовая отправка. {selected.length ? 'Выбрано аккаунтов: ' + selected.length : 'Все подходящие аккаунты материала'}. Для отправки требуется действующее согласование.</p>
+                <WriteOnly>
                 <div className="b-social-schedule">
                   <Field label="Отправить тест">
                     <select
@@ -846,6 +807,23 @@ export function SocialEditor({
                     </datalist>
                   </Field>
                 </div>
+                <details className="b-social-individual-times">
+                  <summary>Индивидуальное время для аккаунтов</summary>
+                  <div className="b-stack">
+                    {pubs.filter((p: any) => !selected.length || selected.includes(p.id)).map((p: any) => (
+                      <div className="b-social-plan" key={p.id}>
+                        <span>{accounts.data?.find(a => a.integrationId === p.integrationId)?.name || p.platformKey}</span>
+                        <Field label="Индивидуальное время (необязательно)">
+                          <ScheduleTime value={individual[p.id] || ''} zone={zone} resolved={offsets[p.id]}
+                            onChange={(wall, iso) => {
+                              setPreview(undefined); setIndividual(v => ({ ...v, [p.id]: wall }));
+                              setOffsets(v => ({ ...v, [p.id]: iso || '' }));
+                            }} />
+                        </Field>
+                      </div>
+                    ))}
+                  </div>
+                </details>
                 <Action
                   disabled={busy || dirty || !pubs.length}
                   onClick={() =>
@@ -858,6 +836,7 @@ export function SocialEditor({
                   Подготовить тестовую отправку
                 </Action>
               </WriteOnly>
+              </section>
             </div>
           )}
           {tab === 'history' && (
@@ -984,6 +963,6 @@ export function SocialEditor({
           </div>
         </Dialog>
       )}
-    </section>
+    </section></BttyNativeLocale>
   );
 }

@@ -33,13 +33,26 @@ def build():
  s=load();run(['docker','update','--memory','4g','--cpus','3',s['preview']]);assert not any(n.startswith('btty-dev-') for n in subprocess.check_output(['docker','ps','--format','{{.Names}}']).decode().splitlines()),'Working stack must be stopped during source build'
  run(['docker','exec','-w','/app/apps/frontend','-e','NODE_OPTIONS=--max-old-space-size=3072','-e','BTTY_LOCAL_BUILD_NO_SOURCEMAPS=1',s['preview'],'/app/node_modules/.bin/next','build'])
  s['frontendBuilt']=True;STATE.write_text(json.dumps(s,indent=2))
+def ready():
+ import urllib.request,urllib.error
+ class NoRedirect(urllib.request.HTTPRedirectHandler):
+  def redirect_request(self,*args):return None
+ client=urllib.request.build_opener(NoRedirect())
+ for attempt in range(90):
+  try:
+   response=client.open('http://localhost:14037/preview',timeout=2);status=response.status;response.close()
+  except urllib.error.HTTPError as error:status=error.code;error.close()
+  except (urllib.error.URLError,TimeoutError):status=0
+  if status==302:return
+  time.sleep(1)
+ raise RuntimeError('Acceptance preview did not become ready on localhost:14037')
 def start():
- s=load();assert s.get('frontendBuilt');run(['docker','update','--memory','2g','--cpus','1.5',s['preview']]);run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1']);print('Acceptance entry: http://localhost:14037/preview')
+ s=load();assert s.get('frontendBuilt');run(['docker','update','--memory','2g','--cpus','1.5',s['preview']]);run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1']);run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf']);ready();print('Acceptance entry: http://localhost:14037/preview')
 def restore_working():
  rows=json.loads((REPORT/'working-containers.json').read_text());info={c['Name'].lstrip('/'):c for c in rows}
  for name in ['btty-dev-postgres-1','btty-dev-temporal-db-1','btty-dev-redis-1','btty-dev-elasticsearch-1','btty-dev-temporal-1','btty-dev-app-1','btty-dev-gateway-1']:
   old=info[name];current=json.loads(subprocess.check_output(['docker','inspect',old['Id']]))[0];assert current['Image']==old['Image'] and current['Id']==old['Id'];run(['docker','start',old['Id']])
-  for attempt in range(120):
+  for attempt in range(600):
    health=json.loads(subprocess.check_output(['docker','inspect',old['Id']]))[0]['State'].get('Health',{}).get('Status')
    if health in [None,'healthy']:break
    if health=='unhealthy':raise RuntimeError('Previous service is unhealthy: '+name)
@@ -47,4 +60,4 @@ def restore_working():
   else:raise RuntimeError('Previous service startup timed out: '+name)
  print('Previous seven working containers/images started unchanged; no migration/recreation')
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('action',choices=['create','types','build','start','restore_working']);a=p.parse_args();globals()[a.action]()
+ p=argparse.ArgumentParser();p.add_argument('action',choices=['create','types','build','start','ready','restore_working']);a=p.parse_args();globals()[a.action]()

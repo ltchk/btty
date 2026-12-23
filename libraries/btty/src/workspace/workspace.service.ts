@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { z } from 'zod';
 import { parse } from '../cases/contracts';
+import { materialCard } from './material-card';
 
 export const catalogSchema = z
   .object({
@@ -126,13 +127,7 @@ export class BttyWorkspaceService {
       });
       return {
         counts, channels,
-        materials: rows.map(({ revisionId, platforms, ...row }) => {
-          const ids = photoIds.get(revisionId);
-          return {
-            ...row, platforms: platforms || [],
-            photoCount: ids?.size || 0, photos: ids ? [...ids].slice(0, 3) : [],
-          };
-        }),
+        materials: rows.map(row => materialCard(row, photoIds.get(row.revisionId))),
       };
     }, { isolationLevel: 'RepeatableRead' });
   }
@@ -176,7 +171,7 @@ export class BttyWorkspaceService {
       const rows=await this.materialRows(tx,org,q);
       const photos=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,revisionId:{in:rows.map(r=>r.revisionId).filter(Boolean)},assetVersion:{organizationId:org,mime:{startsWith:'image/'}}},orderBy:[{cover:'desc'},{position:'asc'}],select:{revisionId:true,assetVersionId:true}});
       const total=rows[0]?.total||(q.offset?(await this.materialRows(tx,org,{...q,offset:0,limit:1}))[0]?.total:0)||0;
-      return {rows:rows.map(r=>{const ids=[...new Set(photos.filter(p=>p.revisionId===r.revisionId).map(p=>p.assetVersionId))];return {...r,photos:ids.slice(0,3),photoCount:ids.length};}),total};
+      return {rows:rows.map(r=>materialCard(r,photos.filter(p=>p.revisionId===r.revisionId).map(p=>p.assetVersionId))),total};
     },{isolationLevel:'RepeatableRead'});
   }
 

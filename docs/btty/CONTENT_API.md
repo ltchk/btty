@@ -84,8 +84,13 @@ Duplicate принимает expectedVersion и необязательный tit
 
 ## Возможности аккаунта и границы
 
-Сервер использует `IntegrationManager` Postiz v2.26.4 и явные адаптеры просмотренного provider-кода: telegram, vk, wordpress, instagram, instagram-standalone, youtube, tiktok, tiktok-business. Возвращаются только имя/ID/providerVersion/formats/status/reason и unverifiedFormats, без токенов. Учитываются disabled/deleted/refreshNeeded/inBetweenSteps/tokenExpiration и сохранённые обязательные scopes. Непроверенный адаптер или недостаточные scopes → UNKNOWN; неготовое подключение → UNAVAILABLE.
+Сервер использует `IntegrationManager` Postiz v2.26.4 и явные адаптеры просмотренного provider-кода: telegram, vk, wordpress, instagram, instagram-standalone, youtube, tiktok, tiktok-business. Возвращаются только имя/аватар/ID/providerVersion/formats/status/reason и unverifiedFormats, без токенов. Учитываются disabled/deleted/refreshNeeded/inBetweenSteps/tokenExpiration и сохранённые обязательные scopes. Непроверенный адаптер или недостаточные scopes → UNKNOWN; неготовое подключение → UNAVAILABLE.
 
 VERIFIED означает совместимость с локальной реализацией и доступными метаданными, а не проверку живого аккаунта или произвольного media payload. Instagram story исключена из подтверждённых formats и попадает в unverifiedFormats: текущая запись auth не хранит account_type, необходимый для подтверждения допустимости Stories. Клиент не может сам передать VERIFIED. Перед review/delivery нужны проверки конкретных media/provider DTO, свежих полномочий и формата; это следующий согласуемый этап.
 
 Существующие revisions/media/approval/history и ограничения EXECUTING/UNKNOWN остаются общими. V1 и непривязанный v2 snapshot сохраняют прежнее представление; integrationId добавляется в v2 только при привязке аккаунта. Изменение binding/overrides/archive отзывает прежнее одобрение и блокирует READY, не возвращая UNKNOWN в очередь. SOCIAL review/dispatch endpoints и адаптер composer/calendar этим этапом не включены. Native отправка остаётся закрытой.
+
+
+## Контракт карточек (корректировка5.1)
+
+`GET /home` (`materials`) и `GET /catalog/materials` (`rows`) используют общий `MaterialCardData`: `platforms: string[]`, `photos: string[]`, `photoCount: number`. Списки всегда массивы, в том числе у SOCIAL без каналов/медиа. SQL NULL агрегатов нормализуется единым сериализатором. ID принадлежит BttyContentItem, caseId для SOCIAL равен null; фиктивная WordPress-площадка не добавляется.

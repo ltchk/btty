@@ -733,6 +733,7 @@ export const MediaBox: FC<{
   );
 };
 export const MultiMediaComponent: FC<{
+  compact?: boolean;
   label: string;
   description: string;
   mediaNotAvailable?: boolean;
@@ -974,7 +975,7 @@ export const MultiMediaComponent: FC<{
                     </div>
                   </div>
                 </div>
-                <div
+                {!props.compact && <div
                   onClick={designMedia}
                   className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
                 >
@@ -986,13 +987,13 @@ export const MultiMediaComponent: FC<{
                       {t('design_media', 'Design Media')}
                     </div>
                   </div>
-                </div>
+                </div>}
 
-                {!insertInContent && (
+                {!props.compact && !insertInContent && (
                   <ThirdPartyMedia allData={allData} onChange={changeMedia} />
                 )}
 
-                {!!user?.tier?.ai && (
+                {!props.compact && !!user?.tier?.ai && (
                   <>
                     <AiImage value={text} onChange={changeMedia} />
                     {!insertInContent && (

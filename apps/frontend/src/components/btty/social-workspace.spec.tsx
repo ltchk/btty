@@ -1,0 +1,176 @@
+import React from 'react';
+import {render, screen, fireEvent, cleanup, waitFor} from '@testing-library/react';
+import {SocialEditor} from './content-editor';
+import {sameSocialMedia} from './social-workspace';
+
+const mockAccounts = [
+  {integrationId:'tg-one', platformKey:'telegram',name:'Редакция',status:'VERIFIED',formats:['post','story','short_video']},
+  {integrationId:'tg-two', platformKey:'telegram',name:'Новости',status:'VERIFIED',formats:['post']},
+];
+let mockRole = 'ADMIN';
+let mockLoaded: any;
+const mockRequest = jest.fn();
+jest.mock('next/link', () => ({__esModule:true,default:({children,href,...p}:any)=><a href={href} {...p}>{children}</a>}));
+jest.mock('next/navigation', () => ({useRouter:()=>({push:jest.fn(),refresh:jest.fn()})}));
+jest.mock('@gitroom/react/helpers/variable.context', () => ({useVariables:()=>({backendUrl:'/api'})}));
+jest.mock('./api', () => ({useBtty:()=>({request:mockRequest,run:async(fn:any)=>fn(),busy:false,role:mockRole}),useBttyData:(path:string)=>({data:path === '/content/capabilities' ? mockAccounts : path === '/content/loaded-social' ? mockLoaded : undefined,loading:false,error:'',reload:jest.fn()})}));
+jest.mock('./ui', () => ({
+  ...jest.requireActual('./ui'),
+  Action:({children,secondary,loading,...p}:any)=><button {...p}>{children}</button>,
+  WriteOnly:({children}:any)=>mockRole === 'ADMIN' ? children : null,
+  LoadState:()=>null,
+}));
+jest.mock('./native-locale', () => ({BttyNativeLocale:({children}:any)=>children}));
+jest.mock('./account-avatar', () => ({AccountAvatar:({name}:any)=><span>{name.slice(0,1)}</span>}));
+jest.mock('@gitroom/frontend/components/new-launch/store', () => ({useLaunchStore:(select:any)=>select({locked:false})}));
+jest.mock('@gitroom/frontend/components/new-launch/providers/show.all.providers', () => ({Providers:[]}));
+jest.mock('@gitroom/frontend/components/new-launch/providers/high.order.provider', () => ({getProviderSettingsMeta:()=>undefined}));
+jest.mock('@gitroom/frontend/components/launches/helpers/use.integration', () => ({IntegrationContext:require('react').createContext({})}));
+jest.mock('@gitroom/frontend/components/launches/general.preview.component', () => ({GeneralPreviewComponent:()=> {
+  const context=require('react').useContext(require('@gitroom/frontend/components/launches/helpers/use.integration').IntegrationContext);
+  return <div data-testid="live-preview">{context.integration.name}:{context.value[0].content}</div>;
+}}));
+jest.mock('@gitroom/react/helpers/video.or.image', () => ({VideoOrImage:({src}:any)=><img src={src} alt="Медиа"/>}));
+jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly}:any)=>{
+  // Match Tiptap's initial-content lifecycle: a changed value prop alone does
+  // not replace its document. This catches hydration hidden by controlled mocks.
+  const [document, setDocument] = require('react').useState(value);
+  // Native media callbacks may retain the closure from before a text/settings
+  // update. They must still address the same destination by stable clientId.
+  const retainedMediaChange = require('react').useRef(setImages).current;
+  require('react').useEffect(()=>setImages(pictures.map((m:any)=>({...m,chosen:false,selected:false}))),[]);
+  return <div>
+    <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>
+    <span data-testid="media-count">{pictures.length}</span>
+    <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([{id:'native-media',path:'/sample.jpg'}])}>Добавить тестовое фото</button>
+  </div>;
+}}));
+const text=()=>screen.getByLabelText('Текст публикации') as HTMLTextAreaElement;
+const pick=(name:string)=>fireEvent.click(screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}));
+const version=(name:string)=>fireEvent.click(screen.getByRole('tab',{name:new RegExp(name)}));
+beforeEach(()=>{
+  Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
+  mockLoaded=undefined;
+  mockRequest.mockResolvedValue({});
+});
+afterEach(()=>{cleanup();mockRole='ADMIN';mockRequest.mockReset();});
+
+test('recipient buttons and version tabs are independent; two accounts of one network keep individual text/media',()=>{
+  render(<SocialEditor/>);
+  fireEvent.change(text(),{target:{value:'Общий текст'}});
+  pick('Редакция');
+  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
+  pick('Новости');
+  version('Редакция');
+  fireEvent.change(text(),{target:{value:'Только редакция'}});
+  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
+  version('Новости');
+  expect(text().value).toBe('Общий текст');
+  expect(screen.getByTestId('media-count').textContent).toBe('0');
+  version('Общий контент');
+  fireEvent.change(text(),{target:{value:'Новое общее'}});
+  version('Редакция');
+  expect(text().value).toBe('Только редакция');
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+  version('Новости');
+  expect(text().value).toBe('Новое общее');
+  expect(screen.getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('format switches preserve text/media, reflect active account capabilities, and do not alter another version',()=>{
+  render(<SocialEditor/>);
+  pick('Редакция');pick('Новости');version('Редакция');
+  fireEvent.change(text(),{target:{value:'Содержание'}});
+  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
+  fireEvent.click(screen.getByRole('button',{name:'История',exact:true}));
+  expect(text().value).toBe('Содержание');
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+  expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
+  version('Новости');
+  expect((screen.getByRole('button',{name:'История — формат недоступен'}) as HTMLButtonElement).disabled).toBe(true);
+  expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('post');
+  version('Редакция');
+  expect(screen.getByRole('button',{name:'История',exact:true}).getAttribute('aria-pressed')).toBe('true');
+  expect(text().value).toBe('Содержание');
+});
+
+test('keyboard navigation only activates versions; one remaining recipient hides common tab',()=>{
+  render(<SocialEditor/>);pick('Редакция');pick('Новости');
+  version('Редакция');
+  fireEvent.keyDown(screen.getByRole('tab',{name:/Редакция/}),{key:'ArrowDown'});
+  expect(screen.getByRole('tab',{name:/Новости/}).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getAllByRole('button',{name:/Аккаунт:/}).every(b=>b.getAttribute('aria-pressed')==='true')).toBe(true);
+  pick('Новости');
+  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
+  expect(screen.getByRole('tab',{name:/Редакция/}).getAttribute('aria-selected')).toBe('true');
+});
+
+test('read-only role can inspect versions but cannot alter recipients/content/formats',()=>{
+  mockRole='USER';render(<SocialEditor/>);
+  expect((screen.getByRole('button',{name:'Аккаунт: Редакция'}) as HTMLButtonElement).disabled).toBe(true);
+  expect(text().readOnly).toBe(true);
+  expect((screen.getByRole('button',{name:'Пост',exact:true}) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole('button',{name:'Сохранить черновик'})).toBeNull();
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('draft with no accounts uses only BTTY content API, without fabricated WordPress/MASTER targets',async()=>{
+  let saved:any;
+  mockRequest.mockImplementation(async(path:string,method='GET',body:any)=>{
+    if(method==='POST' && path==='/content') return {id:'new-social'};
+    if(method==='PATCH'){saved=body;return {};}
+    return {id:'new-social',type:'SOCIAL',version:saved?2:1,publications:[]};
+  });
+  render(<SocialEditor/>);
+  fireEvent.change(screen.getByLabelText('Название материала'),{target:{value:'Без каналов'}});
+  fireEvent.change(text(),{target:{value:'Свободный черновик'}});
+  fireEvent.click(screen.getByRole('button',{name:'Сохранить черновик',exact:true}));
+  await waitFor(()=>expect(saved?.common.body).toBe('Свободный черновик'));
+  expect(saved.destinations).toEqual([]);
+  expect(mockRequest.mock.calls.some(([path])=>!path.startsWith('/content'))).toBe(false);
+  expect(mockRequest.mock.calls.find(([path,method])=>path==='/content' && method==='POST')?.[2]).toEqual({type:'SOCIAL',format:'post',title:'Без каналов'});
+});
+
+
+test('a single account edits the shared baseline until an individual override exists, so adding another recipient inherits content',()=>{
+  render(<SocialEditor/>);pick('Редакция');
+  fireEvent.change(text(),{target:{value:'Первый текст'}});
+  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
+  pick('Новости');version('Новости');
+  expect(text().value).toBe('Первый текст');
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+});
+
+
+test('cold opening waits for hydration before mounting native initial-content editor',async()=>{
+  const view=render(<SocialEditor contentId="loaded-social"/>);
+  expect(screen.queryByLabelText('Текст публикации')).toBeNull();
+  mockLoaded={id:'loaded-social',type:'SOCIAL',title:'Сохранённый материал',version:1,formatKey:'post',common:{content:{body:'Текст с сервера',format:'text',media:[]}},publications:[]};
+  view.rerender(<SocialEditor contentId="loaded-social"/>);
+  await waitFor(()=>expect(text().value).toBe('Текст с сервера'));
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+
+
+test('native sortable mount echoes do not dirty a saved item; media reorder and metadata edits remain significant',async()=>{
+  mockLoaded={id:'loaded-social',type:'SOCIAL',title:'Сохранённый',version:1,formatKey:'post',common:{content:{body:'Текст',format:'text',media:[{assetVersionId:'frozen-one'}]}},publications:[]};
+  render(<SocialEditor contentId="loaded-social"/>);
+  await waitFor(()=>expect(text().value).toBe('Текст'));
+  expect(screen.queryByText('Не сохранено')).toBeNull();
+  const photos=[{id:'one',path:'/old.image',frozen:true},{id:'two',path:'/two.image',frozen:true}];
+  expect(sameSocialMedia(photos,photos.map(p=>({...p,chosen:false,selected:false})))).toBe(true);
+  expect(sameSocialMedia(photos,[...photos].reverse())).toBe(false);
+  expect(sameSocialMedia(photos,[{...photos[0],alt:'Новое описание'},photos[1]])).toBe(false);
+});
+
+
+test('retained native media callback survives a new destination object created by text editing',()=>{
+  render(<SocialEditor/>);pick('Редакция');pick('Новости');version('Редакция');
+  fireEvent.change(text(),{target:{value:'Правка до выбора фото'}});
+  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
+  version('Новости');expect(screen.getByTestId('media-count').textContent).toBe('0');
+  version('Редакция');expect(text().value).toBe('Правка до выбора фото');
+  expect(screen.getByTestId('media-count').textContent).toBe('1');
+});

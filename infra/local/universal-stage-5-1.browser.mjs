@@ -6,11 +6,18 @@ export async function catalogSocialRegression(tab, title = 'Регрессия 5
   await tab.playwright.getByLabel('Название материала').fill(title);
   await tab.playwright.locator('[contenteditable="true"]').fill('Самостоятельный черновик без WordPress и выбранных аккаунтов.');
   if (await tab.playwright.locator('.b-social-accounts [aria-pressed="true"]').count()) throw new Error('Destinations must be empty');
-  await tab.playwright.getByRole('button', { name: 'Сохранить черновик', exact: true }).click();
+  const formatButtons = tab.playwright.getByRole('group', {name:'Тип публикации',exact:true});
+  const originalBody = await tab.playwright.locator('[contenteditable="true"]').innerText();
+  for (const name of ['История','Reels','Пост']) {
+    await formatButtons.getByRole('button', {name,exact:true}).click();
+    if (await tab.playwright.locator('[contenteditable="true"]').innerText() !== originalBody) throw new Error('Format switch lost draft content');
+  }
+
+  await tab.playwright.locator('.b-social-savebar').getByRole('button', { name: 'Сохранить черновик', exact: true }).click();
   await tab.playwright.getByText('Черновик сохранён', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
   const editorUrl = await tab.url();
   if (editorUrl.endsWith('/new?format=post')) throw new Error('Draft was not persisted');
-  await tab.playwright.getByRole('link', { name: 'Весь контент', exact: true }).click();
+  await tab.playwright.getByRole('link', { name: 'Закрыть редактор', exact: true }).click();
   await tab.playwright.getByRole('heading', { name: 'Контент', exact: true }).waitFor({ state: 'visible' });
   await tab.playwright.getByRole('searchbox').fill(title);
   const card = tab.playwright.getByRole('article').filter({ hasText: title });
@@ -21,7 +28,7 @@ export async function catalogSocialRegression(tab, title = 'Регрессия 5
   await tab.playwright.getByRole('heading', { name: 'Контент', exact: true }).waitFor({ state: 'visible' });
   await tab.playwright.getByRole('searchbox').fill(title);
   await card.waitFor({ state: 'visible', timeout: 30000 });
-  await card.getByRole('link', { name: title, exact: true }).click();
+  await card.getByRole('link', { name: title, exact: true }).press('Enter');
   await tab.playwright.getByLabel('Название материала').waitFor({ state: 'visible', timeout: 30000 });
   await tab.playwright.locator('[contenteditable="true"]').filter({hasText:'Самостоятельный черновик без WordPress и выбранных аккаунтов.'}).waitFor({state:'visible', timeout:30000});
   if (await tab.playwright.locator('[contenteditable="true"]').innerText() !== 'Самостоятельный черновик без WordPress и выбранных аккаунтов.') throw new Error('Persisted content lost');

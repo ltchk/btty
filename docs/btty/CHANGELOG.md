@@ -1,5 +1,9 @@
 ## 2026-12-23 — универсальный контент, этап6
 
+## 23.12.2026 — SOCIAL workspace, только предпросмотр
+
+Отдельный редактор без глобальных панелей, вертикальные вкладки выбранных аккаунтов и независимый выбор получателей, формат Пост/История/Reels, динамический preview и компактный mobile. Главная/ARTICLE и рабочая версия14007 сохранены. Детали и результаты: [SOCIAL_WORKSPACE_PREVIEW.md](SOCIAL_WORKSPACE_PREVIEW.md). Статус — ожидает визуального согласования.
+
 Локальное working deployment14007 после full frontend/backend/orchestrator build, normal auth, fresh backup/restore и rehearsal.73 unit/10 suites,13 production HTTP-групп, rollback12 SOCIAL tables, source1048 и theme/width/browser proofs прошли. Рабочая миграция сохранила957 прежних строк/17 файлов. Исправлен обнаруженный при браузерной приёмке5s read timeout: только workspace RepeatableRead projections получили15s;8s lock regression HTTP200/unchanged107 tables. Backend-only update сохранил все980 текущих строк. UI/палитра/права/writers/real deny-all прежние. Ждать итоговой приёмки, без merge/ИИ/интеграций. [Отчёт](STAGE_UNIVERSAL_6.md).
 
 ## 2026-12-21 — универсальные публикации, этап4

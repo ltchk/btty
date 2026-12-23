@@ -147,6 +147,22 @@ function ShellBody({ children }: { children: React.ReactNode }) {
     setDrawer(null);
     setCreating(true);
   };
+  // A SOCIAL composer keeps the same project/session/provider boundary, but
+  // never mounts either global navigation panel or changes saved preferences.
+  if (hasProject && pathname.startsWith('/btty/content/')) {
+    return <main className="b-social-workspace" id="btty-content">
+      <header className="b-social-workspace-bar">
+        <span className="b-social-project">{orgs.current?.name}</span>
+        <div className="b-social-workspace-tools">
+          <div id="b-social-top-actions" />
+          <ModeComponent />
+          <Link className="b-social-close" href="/btty/cases" aria-label="Закрыть редактор" title="Закрыть редактор"><BttyIcon name="close" /></Link>
+        </div>
+      </header>
+      {orgs.error && <p className="b-alert" role="alert">{orgs.error}</p>}
+      {children}
+    </main>;
+  }
   return (
     <div
       className={'b-shell' + (hasProject ? '' : ' no-project')}

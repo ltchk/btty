@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Manage only retained stage-5 acceptance containers. Never recreate 14007."""
-import argparse,json,os,secrets,subprocess,time
+import argparse,fcntl,json,os,secrets,subprocess,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2];REPORT=ROOT/'.local/reports/universal-stage-5';STATE=REPORT/'state.json'
 def run(args):return subprocess.run(args,check=True,timeout=2400)
@@ -47,7 +47,22 @@ def ready():
   time.sleep(1)
  raise RuntimeError('Acceptance preview did not become ready on localhost:14037')
 def start():
- s=load();assert s.get('frontendBuilt');run(['docker','update','--memory','2g','--cpus','1.5',s['preview']]);run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1']);run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf']);ready();print('Acceptance entry: http://localhost:14037/preview')
+ s=load();assert s.get('frontendBuilt')
+ build_id=subprocess.check_output(['docker','exec',s['preview'],'cat','/app/apps/frontend/.next/BUILD_ID'],text=True,timeout=10).strip()
+ probe=['docker','exec',s['preview'],'node','-e',"fetch('http://127.0.0.1:4200/no-picture.jpg',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+ # A readiness retry must not spawn a second frontend/nginx or kill the first
+ # API through the old supervisor's trap. Reuse only the identical live build.
+ if s.get('runtimeBuildId')==build_id and subprocess.run(probe,capture_output=True,timeout=6).returncode==0:
+  ready();print('Acceptance preview already runs this build; no duplicate processes');return
+ run(['docker','update','--memory','2g','--cpus','1.5',s['preview']])
+ run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1'])
+ run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf']);ready()
+ for _ in range(45):
+  if subprocess.run(probe,capture_output=True,timeout=6).returncode==0:break
+  time.sleep(1)
+ else:raise RuntimeError('Preview frontend did not become ready')
+ s['runtimeBuildId']=build_id;STATE.write_text(json.dumps(s,indent=2))
+ print('Acceptance entry: http://localhost:14037/preview')
 def restore_working():
  rows=json.loads((REPORT/'working-containers.json').read_text());info={c['Name'].lstrip('/'):c for c in rows}
  for name in ['btty-dev-postgres-1','btty-dev-temporal-db-1','btty-dev-redis-1','btty-dev-elasticsearch-1','btty-dev-temporal-1','btty-dev-app-1','btty-dev-gateway-1']:
@@ -60,4 +75,8 @@ def restore_working():
   else:raise RuntimeError('Previous service startup timed out: '+name)
  print('Previous seven working containers/images started unchanged; no migration/recreation')
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('action',choices=['create','types','build','start','ready','restore_working']);a=p.parse_args();globals()[a.action]()
+ p=argparse.ArgumentParser();p.add_argument('action',choices=['create','types','build','start','ready','restore_working']);a=p.parse_args()
+ if a.action=='start':
+  with (REPORT/'runtime-start.lock').open('a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX);start()
+ else:globals()[a.action]()

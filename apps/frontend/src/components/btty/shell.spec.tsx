@@ -167,3 +167,16 @@ test('workspace selector is disabled while an editorial mutation is busy', () =>
       .disabled
   ).toBe(true);
 });
+
+test('SOCIAL editor has a project topbar and close action, without either global panel; normal shell returns on exit', () => {
+  mockPath = '/btty/content/new';
+  const view = render(<BttyShell><input aria-label="Публикация" defaultValue="Черновик" /></BttyShell>);
+  expect(screen.queryByRole('navigation', {name:'Выбор проекта'})).toBeNull();
+  expect(screen.queryByLabelText('Меню Бэтти')).toBeNull();
+  expect(screen.getByRole('link', {name:'Закрыть редактор'}).getAttribute('href')).toBe('/btty/cases');
+  expect(screen.getByText('Первое пространство')).toBeTruthy();
+  expect((screen.getByLabelText('Публикация') as HTMLInputElement).value).toBe('Черновик');
+  mockPath = '/btty/cases/object';
+  view.rerender(<BttyShell><input aria-label="Публикация" defaultValue="Черновик" /></BttyShell>);
+  expect(screen.getByRole('navigation', {name:'Выбор проекта'})).toBeTruthy();
+});

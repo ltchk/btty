@@ -1,6 +1,7 @@
 'use client';
 import 'reflect-metadata';
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useForm } from 'react-hook-form';
@@ -20,6 +21,7 @@ import {
   WriteOnly,
   dateText,
   reviewLabels,
+  platforms,
 } from './ui';
 import { Dialog } from './dialog';
 import { defaultZone, localInput, timeZones, zonedISO } from './time';
@@ -30,6 +32,7 @@ import './content-editor.css';
 import { AccountAvatar } from './account-avatar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
+import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia } from './social-workspace';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -56,6 +59,35 @@ const labels: Record<string, string> = {
   carousel: 'Карусель',
 };
 const id = () => crypto.randomUUID();
+function PreviewForm({settings, children}: {settings: any; children: React.ReactNode}) {
+  const form = useForm({values: settings || {}});
+  return <FormProvider {...form}>{children}</FormProvider>;
+}
+
+// Native Tiptap/uploader/media handlers can retain their initial callbacks.
+// Resolve them against the latest props of this keyed editor instance, rather
+// than a destination object or recipient count captured before a later edit.
+// An unmounted account editor cannot update a different active account.
+function SocialNativeEditor(props: React.ComponentProps<typeof Editor>) {
+  const latest = useRef(props), mounted = useRef(true);
+  latest.current = props;
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const [handlers] = useState(() => ({
+    onChange: (body: string) => {
+      if (mounted.current && !latest.current.readOnly) latest.current.onChange?.(body);
+    },
+    setImages: (media: any[]) => {
+      if (mounted.current && !latest.current.readOnly) latest.current.setImages?.(media);
+    },
+    appendImages: (media: any[]) => {
+      if (mounted.current && !latest.current.readOnly) latest.current.appendImages?.(media);
+    },
+  }));
+  return <Editor {...props} {...handlers} />;
+}
 const empty: Content = { body: '', format: 'html', settings: {} };
 
 // Only the settings/preview leaf components are reused. The native modal's
@@ -76,7 +108,7 @@ function ProviderFields({
   const meta = getProviderSettingsMeta(
     Providers.find((p) => p.identifier === platform)?.component
   );
-  const form = useForm({ defaultValues: settings || {} }),
+  const form = useForm({ values: settings || {} }),
     change = useRef(onChange);
   change.current = onChange;
   useEffect(() => {
@@ -126,7 +158,11 @@ export function SocialEditor({
     [preview, setPreview] = useState<any>(),
     [history, setHistory] = useState<any>(),
     [revisions, setRevisions] = useState<any[]>([]),
-    [tab, setTab] = useState('edit');
+    [tab, setTab] = useState('edit'),
+    [previewMode, setPreviewMode] = useState<'mobile' | 'desktop'>('mobile'),
+    [mobilePane, setMobilePane] = useState('editor'),
+    [topActions, setTopActions] = useState<HTMLElement | null>(null);
+  useEffect(() => setTopActions(document.getElementById('b-social-top-actions')), []);
   const assetMime = useRef<Record<string, string>>({});
   const mediaState = useBttyData<any[]>(
     contentId ? '/content/' + contentId + '/assets' : null
@@ -207,6 +243,10 @@ export function SocialEditor({
       }))
     );
   }, [mediaState.data]);
+  useEffect(() => {
+    setCurrent(value => destinations.length === 1 ? destinations[0].clientId
+      : !destinations.length || (value !== 'common' && !destinations.some(d => d.clientId === value)) ? 'common' : value);
+  }, [destinations]);
   const edit = () => {
     setDirty(true);
     setPreview(undefined);
@@ -219,10 +259,10 @@ export function SocialEditor({
     shownPictures = destination?.pictures || pictures;
   const update = (patch: Partial<Content>) => {
     edit();
-    if (destination)
+    if (destination && !(destinations.length === 1 && 'body' in patch && !Object.prototype.hasOwnProperty.call(destination.overrides, 'body')))
       setDestinations((rows) =>
         rows.map((d) =>
-          d === destination
+          d.clientId === destination.clientId
             ? { ...d, overrides: { ...d.overrides, ...patch } }
             : d
         )
@@ -230,10 +270,11 @@ export function SocialEditor({
     else setCommon((c) => ({ ...c, ...patch }));
   };
   const mediaChange = (media: Media[]) => {
+    if (sameSocialMedia(media, shownPictures)) return;
     edit();
-    if (destination)
+    if (destination && !(destinations.length === 1 && !destination.pictures))
       setDestinations((rows) =>
-        rows.map((d) => (d === destination ? { ...d, pictures: media } : d))
+        rows.map((d) => (d.clientId === destination.clientId ? { ...d, pictures: media } : d))
       );
     else setPictures(media);
   };
@@ -456,14 +497,12 @@ export function SocialEditor({
     Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
-    <BttyNativeLocale><section className="b-social-page b-stack">
-      <header className="b-row">
-        <h1>{labels[format] || 'Публикация'}</h1>
-        <div className="b-actions">
-          <Link href="/btty/cases">Весь контент</Link>
+    <BttyNativeLocale><section className="b-social-page b-stack" data-mobile-pane={mobilePane}>
+      <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
+      {topActions && createPortal(<div className="b-actions">
           <WriteOnly>
             <Action
-              disabled={busy}
+              disabled={busy || uploading}
               onClick={() =>
                 void run(async () => {
                   await save();
@@ -473,8 +512,7 @@ export function SocialEditor({
               Сохранить черновик
             </Action>
           </WriteOnly>
-        </div>
-      </header>
+        </div>, topActions)}
       <LoadState {...loaded} />
       <LoadState {...accounts} />
       {item?.type === 'ARTICLE' ? (
@@ -483,7 +521,7 @@ export function SocialEditor({
         </Link>
       ) : (
         <>
-          <div className="b-detail-tabs">
+          <div className="b-detail-tabs b-social-document-tabs">
             <Action
               secondary
               aria-pressed={tab === 'edit'}
@@ -493,7 +531,7 @@ export function SocialEditor({
             </Action>
             <Action
               secondary
-              aria-pressed={tab === 'delivery'}
+              aria-pressed={tab === 'delivery' || tab === 'planning'}
               onClick={() => setTab('delivery')}
             >
               Согласование и расписание
@@ -501,6 +539,7 @@ export function SocialEditor({
             <Action
               secondary
               aria-pressed={tab === 'history'}
+              aria-label="История материала"
               onClick={() =>
                 void run(async () => {
                   if (materialId.current) {
@@ -520,9 +559,35 @@ export function SocialEditor({
               История
             </Action>
           </div>
+          <div className="b-social-mobile-switch" role="group" aria-label="Рабочая область">
+            <button type="button" aria-pressed={mobilePane === 'editor'} onClick={() => setMobilePane('editor')}>Редактор</button>
+            <button type="button" aria-pressed={mobilePane === 'preview'} onClick={() => {setMobilePane('preview'); setTab('edit');}}>Предпросмотр</button>
+          </div>
           {tab === 'edit' && (
+                <IntegrationContext.Provider
+                  value={{
+                    controlledCurrent: destination
+                      ? destination.integrationId
+                      : 'global',
+                    integration,
+                    allIntegrations: [integration],
+                    date: newDayjs(),
+                    value: [{ content: effective.body, image: shownPictures }],
+                  }}
+                >
             <div className="b-social-columns">
-              <div className="b-home-panel b-stack">
+              <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={setCurrent} disabled={busy || uploading} />
+              <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Общий контент'}>
+                <SocialFormatPicker value={destination?.formatKey || format} account={account} disabled={!writable || busy || uploading} onChange={next => {
+                  edit();
+                  if (destination) {
+                    if (destinations.length === 1) setFormat(next);
+                    setDestinations(rows => rows.map(d => d.clientId === destination.clientId ? {...d, formatKey: next} : d));
+                  } else {
+                    setFormat(next);
+                    setDestinations(rows => rows.map(d => d.formatKey === format ? {...d, formatKey: next} : d));
+                  }
+                }} />
                 <Field label="Название материала">
                   <input
                     value={title}
@@ -540,62 +605,39 @@ export function SocialEditor({
                   <div className="b-social-accounts" role="group" aria-label="Аккаунты">
                     {accounts.data?.length ? accounts.data.map(a => {
                       const chosen = destinations.some(d => d.integrationId === a.integrationId);
-                      const supported = a.status !== 'VERIFIED' || a.formats.includes(format) || a.unverifiedFormats?.includes(format);
+                      const supported = supportsSocialFormat(a, format);
                       return <button key={a.integrationId} type="button" className="b-social-account"
                         aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
                         title={!supported ? 'Формат недоступен для этого аккаунта' : a.reason || a.name}
-                        disabled={!writable || busy || !supported}
+                        disabled={!writable || busy || uploading || (!chosen && !supported)}
                         onClick={() => {
                           edit();
                           setDestinations(rows => chosen ? rows.filter(d => d.integrationId !== a.integrationId) : [...rows, {
                             clientId: id(), integrationId: a.integrationId, platformKey: a.platformKey, formatKey: format, overrides: {},
                           }]);
-                          setCurrent('common');
                         }}>
                         <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} />
-                        <span>{a.name || a.platformKey}{a.status !== 'VERIFIED' && <small>Требует проверки</small>}</span>
+                        <span>{a.name || a.platformKey}</span>
                         <span className="b-social-account-mark" aria-hidden="true"><BttyIcon name={chosen ? 'close' : 'plus'} /></span>
                       </button>;
                     }) : <p className="b-muted">Можно сохранить черновик без подключённых каналов.</p>}
+                    <WriteOnly><Link className="b-social-add-account" href="/btty/channels"><BttyIcon name="plus" />Добавить аккаунт</Link></WriteOnly>
                   </div>
-                </div>
-                <div className="b-detail-tabs b-social-version-tabs" role="group" aria-label="Версия контента">
-                  <Action
-                    secondary
-                    aria-pressed={current === 'common'}
-                    onClick={() => setCurrent('common')}
-                  >
-                    Общий контент
-                  </Action>
-                  {destinations.map((d) => (
-                    <Action
-                      key={d.clientId}
-                      secondary
-                      aria-pressed={current === d.clientId}
-                      onClick={() => setCurrent(d.clientId)}
-                    >
-                      {accounts.data?.find(
-                        (a) => a.integrationId === d.integrationId
-                      )?.name || d.platformKey}
-                    </Action>
-                  ))}
                 </div>
                 <div className="b-social-version-context">
                   <div><strong>{destination ? 'Версия для аккаунта' : 'Общий контент'}</strong>
-                    <p className="b-muted">{destination
-                      ? 'Изменения здесь относятся только к этому аккаунту. Остальные версии сохранятся.'
-                      : 'Текст и медиа для выбранных аккаунтов. Индивидуальные правки остаются в их версиях.'}</p>
+                    <p className="b-muted">{destination ? 'Индивидуальные изменения только для этого аккаунта.' : 'Общий текст и медиа для выбранных аккаунтов.'}</p>
                   </div>
                   {destination && <Action secondary disabled={!writable || busy}
                     onClick={() => {
-                      edit(); setDestinations(rows => rows.map(d => d === destination ? { ...d, overrides: {}, pictures: undefined } : d));
+                      edit(); setDestinations(rows => rows.map(d => d.clientId === destination.clientId ? { ...d, overrides: {}, pictures: undefined } : d));
                     }}>Вернуть общий контент</Action>}
                 </div>
                 <fieldset
                   disabled={!writable || busy}
                   className="b-social-editor"
                 >
-                  <Editor
+                  {(!contentId || item) && <SocialNativeEditor
                     compact
                     disableMentions
                   readOnly={!writable || busy}
@@ -613,80 +655,50 @@ export function SocialEditor({
                     allValues={[
                       { content: effective.body, media: shownPictures },
                     ]}
-                    onChange={(body) => update({ body, format: 'html' })}
+                    onChange={(body) => { if (body !== effective.body) update({ body, format: 'html' }); }}
                     setImages={mediaChange}
                     appendImages={(media) =>
                       mediaChange([...shownPictures, ...media])
                     }
-                  />
+                  />}
                 </fieldset>
-                {destination && (
-                  <Field label="Формат аккаунта">
-                    <select
-                      value={destination.formatKey}
-                      disabled={!writable}
-                      onChange={(e) => {
-                        edit();
-                        setDestinations((rows) =>
-                          rows.map((d) =>
-                            d === destination
-                              ? { ...d, formatKey: e.target.value }
-                              : d
-                          )
-                        );
-                      }}
-                    >
-                      {Object.entries(labels)
-                        .filter(
-                          ([f]) =>
-                            account?.status !== 'VERIFIED' ||
-                            account.formats.includes(f) ||
-                            account.unverifiedFormats?.includes(f)
-                        )
-                        .map(([f, t]) => (
-                          <option key={f} value={f}>
-                            {t}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                )}
+                {destination && !supportsSocialFormat(account, destination.formatKey) && <p className="b-alert" role="status">Формат «{labels[destination.formatKey]}» недоступен этому аккаунту. Выберите совместимый формат. Черновик можно сохранить.</p>}
+                {destination && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <p className="b-muted">Возможности аккаунта требуют проверки; отправка неподтверждённого формата запрещена.</p>}
+                {destination && <details className="b-social-settings"><summary>Настройки площадки</summary>
+                  <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
+                    if (JSON.stringify(settings) !== JSON.stringify(effective.settings)) update({settings});
+                  }}>{null}</ProviderFields>
+                </details>}
+                <footer className="b-social-savebar">
+                  <WriteOnly><Action disabled={busy || uploading} onClick={() => void run(async () => {await save();}, 'Черновик сохранён')}>Сохранить черновик</Action></WriteOnly>
+                  <Action secondary onClick={() => setTab('delivery')}>Согласование</Action>
+                  <Action secondary onClick={() => {setTab('planning');}}>Планирование</Action>
+                  <span className="b-muted">{dirty ? 'Не сохранено' : item ? 'Сохранено' : 'Черновик'}</span>
+                </footer>
               </div>
-              <aside className="b-home-panel b-stack">
-                <h2>Предпросмотр</h2>
-                <IntegrationContext.Provider
-                  value={{
-                    controlledCurrent: destination
-                      ? destination.integrationId
-                      : 'global',
-                    integration,
-                    allIntegrations: [integration],
-                    date: newDayjs(),
-                    value: [{ content: effective.body, image: shownPictures }],
-                  }}
-                >
-                  <ProviderFields
-                    key={current}
-                    readOnly={!writable || busy}
-                  platform={destination?.platformKey || ''}
-                    settings={effective.settings}
-                    onChange={(settings) => {
-                      if (
-                        JSON.stringify(settings) !==
-                        JSON.stringify(effective.settings)
-                      )
-                        update({ settings });
-                    }}
-                  >
-                    <Preview />
-                  </ProviderFields>
-                </IntegrationContext.Provider>
+              <aside className="b-social-preview b-stack" aria-label="Предпросмотр публикации" data-preview-mode={previewMode}>
+                <header className="b-social-preview-head"><h2>Предпросмотр</h2>
+                  <div role="group" aria-label="Режим предпросмотра">
+                    <button type="button" aria-pressed={previewMode === 'mobile'} onClick={() => setPreviewMode('mobile')}>Мобильный</button>
+                    <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
+                  </div>
+                </header>
+                <p className="b-social-preview-channel">{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Общий контент'} · {labels[destination?.formatKey || format]}</p>
+
+                    <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
+                      <PreviewForm settings={effective.settings}>
+                        <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
+                          {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
+                        </SocialPreview>
+                      </PreviewForm>
+                    </div>
               </aside>
             </div>
+            </IntegrationContext.Provider>
           )}
-          {tab === 'delivery' && (
+          {(tab === 'delivery' || tab === 'planning') && (
             <div className="b-social-delivery b-stack">
-              <section className="b-home-panel b-stack b-social-review" aria-label="Согласование">
+              <section className="b-home-panel b-stack b-social-review" hidden={tab === 'planning'} aria-label="Согласование">
               <h2>Согласование</h2>
               <p className="b-muted">
                 Реальные отправки заблокированы. Согласование привязано к
@@ -760,7 +772,7 @@ export function SocialEditor({
                 </div>
               </WriteOnly>
               </section>
-              <section className="b-home-panel b-stack b-social-planning" aria-label="Планирование тестовых публикаций">
+              <section className="b-home-panel b-stack b-social-planning" id="b-social-planning" aria-label="Планирование тестовых публикаций">
                 <h2>Планирование</h2>
                 <p className="b-muted">Только тестовая отправка. {selected.length ? 'Выбрано аккаунтов: ' + selected.length : 'Все подходящие аккаунты материала'}. Для отправки требуется действующее согласование.</p>
                 <WriteOnly>

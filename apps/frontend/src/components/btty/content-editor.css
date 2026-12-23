@@ -8,7 +8,7 @@
 .b-social-compose-stack { width:100%; max-width:672px; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
 .b-social-page .b-social-compose { min-width:0; width:100%; padding:14px; margin:0; border:0; border-radius:8.75px; gap:12.25px; }
 .b-social-notebook { position:absolute; top:28px; left:0; z-index:2; width:44px; padding:0; display:flex; flex-direction:column; gap:5px; }
-.b-social-notebook > button { position:relative; display:flex; align-items:center; justify-content:center; padding:8px; height:44px; min-height:44px; width:44px; flex-shrink:0; border:0; border-radius:0 999px 999px 0; color:white; background:var(--b-social-network,var(--b-control)); }
+.b-social-notebook > button { position:relative; display:flex; align-items:center; justify-content:center; padding:4px 8px; height:32.15625px; min-height:32.15625px; width:44px; flex-shrink:0; border:0; border-radius:0 999px 999px 0; color:white; background:var(--b-social-network,var(--b-control)); }
 .b-social-notebook > button:hover { background:var(--b-social-network,var(--b-control)); color:white; filter:brightness(1.05); }
 .b-social-notebook > button[aria-selected="true"] { width:calc(100% + 20px); background:var(--b-social-network,var(--b-control)); color:white; box-shadow:none; }
 .b-social-bookmark-icon { flex-shrink:0; }
@@ -120,7 +120,7 @@
 @media (max-width:520px) {
   .b-social-edit-area { padding:20px 44px 64px; }
   .b-social-notebook { left:0; top:20px; width:40px; }
-  .b-social-notebook > button { width:40px; }
+  .b-social-notebook > button { width:40px; height:36px; min-height:36px; padding:6px 8px; }
   .b-social-compose-stack { gap:20px; }
   .b-social-page .b-social-compose { padding:12px; }
   .b-social-page .b-social-accounts { gap:8px; }
@@ -183,8 +183,8 @@
   -webkit-mask:var(--b-social-device-icon) center / contain no-repeat;
   mask:var(--b-social-device-icon) center / contain no-repeat;
 }
-.btty.b-pmp .b-social-preview-head button:nth-child(1) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9.499%202.996v1.801a.557.557%200%200%200%20.5.6h4.002a.557.557%200%200%200%20.5-.6v-1.8%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M16.002%2021.004H7.998a2%202%200%200%201-2-2.001V4.997a2%202%200%200%201%202-2h8.004a2%202%200%200%201%202%202v14.006a2%202%200%200%201-2%202Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
-.btty.b-pmp .b-social-preview-head button:nth-child(2) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M18.432%2017.002H5.568a2.572%202.572%200%200%201-2.572-2.572V5.568a2.572%202.572%200%200%201%202.572-2.572h12.863a2.572%202.572%200%200%201%202.573%202.572v8.861a2.572%202.572%200%200%201-2.572%202.573Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m14%2017.002.501%204.002M10%2017.002l-.501%204.002M8.141%2021.004h7.718%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+.btty.b-pmp .b-social-preview-head button:nth-child(1) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20stroke-width%3D%221.5%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9.499%202.996v1.801a.557.557%200%200%200%20.5.6h4.002a.557.557%200%200%200%20.5-.6v-1.8%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M16.002%2021.004H7.998a2%202%200%200%201-2-2.001V4.997a2%202%200%200%201%202-2h8.004a2%202%200%200%201%202%202v14.006a2%202%200%200%201-2%202Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+.btty.b-pmp .b-social-preview-head button:nth-child(2) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20stroke-width%3D%221.5%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M18.432%2017.002H5.568a2.572%202.572%200%200%201-2.572-2.572V5.568a2.572%202.572%200%200%201%202.572-2.572h12.863a2.572%202.572%200%200%201%202.573%202.572v8.861a2.572%202.572%200%200%201-2.572%202.573Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m14%2017.002.501%204.002M10%2017.002l-.501%204.002M8.141%2021.004h7.718%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
 
 /* Rounded platform/selection badges with the reference's contrasting surround. */
 .btty.b-pmp .b-social-page .b-social-account .b-social-avatar-platform,
@@ -223,3 +223,11 @@ body:not(.dark) .btty.b-pmp .b-social-preview-head button[aria-pressed="true"] {
   box-shadow:0 0 0 2px var(--b-surface);
 }
 .btty.b-pmp .b-social-page .b-social-avatar-warning > svg { display:block; width:12px; height:12px; min-width:12px; max-width:12px; min-height:12px; max-height:12px; }
+
+/* Press feedback throughout the SOCIAL screen, including its portal dialogs. */
+body:has(.btty.b-pmp .b-social-workspace) :is(button,summary,[role="button"],a.b-button,a.b-social-close):not(:disabled):not([aria-disabled="true"]):not(:has(:is(button,summary,[role="button"],a.b-button,a.b-social-close):active)):active {
+  translate:0 1px;
+}
+body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary,[role="button"],a.b-button,a.b-social-close)):not(:is(button,summary,[role="button"],a.b-button,a.b-social-close) *):not(:disabled):not([aria-disabled="true"]):not(:has(:is(button,summary,[role="button"],a.b-button,a.b-social-close,.cursor-pointer):active)):active {
+  translate:0 1px;
+}

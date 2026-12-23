@@ -7,10 +7,10 @@
 .b-social-edit-area { position:relative; min-width:0; padding:28px 56px 64px; }
 .b-social-compose-stack { width:100%; max-width:672px; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
 .b-social-page .b-social-compose { min-width:0; width:100%; padding:14px; margin:0; border:0; border-radius:8.75px; gap:12.25px; }
-.b-social-notebook { position:absolute; top:28px; left:0; width:44px; padding:0; display:flex; flex-direction:column; gap:5px; }
-.b-social-notebook > button { position:relative; display:flex; align-items:center; justify-content:center; padding:8px; height:44px; min-height:44px; width:44px; flex-shrink:0; border:0; border-radius:0 8px 8px 0; color:white; background:var(--b-social-network,var(--b-control)); }
+.b-social-notebook { position:absolute; top:28px; left:0; z-index:2; width:44px; padding:0; display:flex; flex-direction:column; gap:5px; }
+.b-social-notebook > button { position:relative; display:flex; align-items:center; justify-content:center; padding:8px; height:44px; min-height:44px; width:44px; flex-shrink:0; border:0; border-radius:0 999px 999px 0; color:white; background:var(--b-social-network,var(--b-control)); }
 .b-social-notebook > button:hover { background:var(--b-social-network,var(--b-control)); color:white; filter:brightness(1.05); }
-.b-social-notebook > button[aria-selected="true"] { background:var(--b-social-network,var(--b-control)); color:white; box-shadow:inset -3px 0 rgba(255,255,255,.75); }
+.b-social-notebook > button[aria-selected="true"] { width:calc(100% + 20px); background:var(--b-social-network,var(--b-control)); color:white; box-shadow:none; }
 .b-social-bookmark-icon { flex-shrink:0; }
 .b-social-columns[data-empty="true"] .b-social-notebook { display:none; }
 /* Geometry of the reference's Post / Story / Reels controls. */
@@ -75,8 +75,8 @@
 .b-social-preview-head { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
 .btty.b-pmp .b-social-preview h2 { font-size:14px !important; font-weight:600; }
 .btty.b-pmp .b-social-preview-head > h2, .btty.b-pmp .b-social-discussion > h2 { display:none; }
-.b-social-preview-head [role="group"] { display:flex; margin-left:auto; border:0; border-radius:7.5px; background:var(--b-control); padding:0; gap:0; }
-.btty.b-pmp .b-social-preview-head button { display:inline-flex; align-items:center; justify-content:center; width:31.5px; height:31.5px; min-width:31.5px; min-height:31.5px; padding:6.75px; border:0; border-radius:7.5px; font-size:0; line-height:0; color:var(--b-nav); background:transparent; }
+.b-social-preview-head [role="group"] { display:flex; margin-left:auto; border:0; border-radius:8.75px; background:var(--b-control); padding:0; gap:0; }
+.btty.b-pmp .b-social-preview-head button { display:inline-flex; align-items:center; justify-content:center; width:36.75px; height:36.75px; min-width:36.75px; min-height:36.75px; padding:7.875px; border:0; border-radius:8.75px; font-size:0; line-height:0; color:var(--b-nav); background:transparent; }
 .btty.b-pmp .b-social-preview-head button[aria-pressed="true"] { background:var(--b-soft); color:var(--b-nav); }
 .btty.b-pmp .b-social-preview-channel { font-size:13px; color:var(--b-muted); text-align:center; }
 .b-social-preview-frame { width:100%; max-width:393.75px; align-self:center; min-width:0; border:1px solid var(--b-border); border-radius:8.75px; overflow:hidden; background:var(--b-surface); }
@@ -179,7 +179,7 @@
 .btty.b-pmp .b-social-avatar > .b-social-avatar-platform > img[src$="/icons/platforms/youtube.svg"] { display:none; }
 /* Original button text remains the accessible name; only its visual rendering is replaced. */
 .btty.b-pmp .b-social-preview-head button::before {
-  content:''; display:block; width:18px; height:18px; flex:0 0 18px; background:currentColor;
+  content:''; display:block; width:21px; height:21px; flex:0 0 21px; background:currentColor;
   -webkit-mask:var(--b-social-device-icon) center / contain no-repeat;
   mask:var(--b-social-device-icon) center / contain no-repeat;
 }
@@ -208,3 +208,10 @@
 .b-social-notice-help a { text-decoration:underline; }
 .btty.b-pmp:has(.b-social-workspace) .b-alert { padding:14px; border:0; border-radius:8.75px; background:#e6f2ff; color:#218cff; font-size:14px; font-weight:500; line-height:19.6px; }
 .btty.b-pmp:has(.b-social-workspace) .b-alert.b-danger, .btty.b-pmp:has(.b-social-workspace) .b-alert[role="alert"] { background:#fff0ef; color:#cf3344; }
+
+/* Light SOCIAL controls use primary ink, not the global navigation's muted alias. */
+body:not(.dark) .btty.b-pmp .b-social-workspace { --b-nav:#454545; --b-control-ink:#454545; color:#454545; }
+body:not(.dark) .btty.b-pmp .b-social-workspace .ProseMirror { color:#454545; }
+body:not(.dark) .btty.b-pmp .b-social-workspace .tiptap p.is-editor-empty:first-child::before { color:#808080; opacity:1; }
+body:not(.dark) .btty.b-pmp .b-social-preview-head [role="group"] { background:var(--b-soft); }
+body:not(.dark) .btty.b-pmp .b-social-preview-head button[aria-pressed="true"] { background:var(--b-control); }

@@ -52,13 +52,23 @@ def start():
  probe=['docker','exec',s['preview'],'node','-e',"fetch('http://127.0.0.1:4200/no-picture.jpg',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
  # A readiness retry must not spawn a second frontend/nginx or kill the first
  # API through the old supervisor's trap. Reuse only the identical live build.
- if s.get('runtimeBuildId')==build_id and subprocess.run(probe,capture_output=True,timeout=6).returncode==0:
-  ready();print('Acceptance preview already runs this build; no duplicate processes');return
+ if s.get('runtimeBuildId')==build_id:
+  # Docker exec/node startup can exceed six seconds while the working stack
+  # warms up. Retry readiness without launching duplicate runtime supervisors.
+  for _ in range(6):
+   try:
+    if subprocess.run(probe,capture_output=True,timeout=20).returncode==0:
+     ready();print('Acceptance preview already runs this build; no duplicate processes');return
+   except subprocess.TimeoutExpired:pass
+   time.sleep(2)
+  raise RuntimeError('Same-build runtime is already started; readiness is delayed. Refusing duplicate processes.')
  run(['docker','update','--memory','2g','--cpus','1.5',s['preview']])
  run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1'])
  run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf']);ready()
  for _ in range(45):
-  if subprocess.run(probe,capture_output=True,timeout=6).returncode==0:break
+  try:
+   if subprocess.run(probe,capture_output=True,timeout=20).returncode==0:break
+  except subprocess.TimeoutExpired:pass
   time.sleep(1)
  else:raise RuntimeError('Preview frontend did not become ready')
  s['runtimeBuildId']=build_id;STATE.write_text(json.dumps(s,indent=2))

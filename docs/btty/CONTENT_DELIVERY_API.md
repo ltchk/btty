@@ -1,5 +1,11 @@
 # ARTICLE и SOCIAL: согласование, расписание и fake delivery
 
+## Текущая точка — этап6
+
+Общие review/schedule/dispatch/history endpoints развёрнуты на14007. Реальный транспорт по-прежнему запрещён; полная приёмка выполнялась fake в копии. Exact revision/account/settings/media approval, COMMON/archive/unverified запреты и UNKNOWN без blind retry не менялись. [Протокол рабочего внедрения](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Этап4, исходный код; рабочее приложение14007 и его БД пока прежние. Используется единый существующий механизм review/snapshots/commands/attempts/worker. Создание/сохранение — [CONTENT_API.md](CONTENT_API.md). Реальные провайдеры остаются закрыты, native Postiz writer не получает исключений.
 
 ## Контекст и маршруты

@@ -1,5 +1,11 @@
 # Интеграции и восемь площадок
 
+## Текущая точка — этап6
+
+Этап6 не подключал ни одной внешней интеграции и не открывал real publishing. Доступны native Postiz leaves и локальные account capabilities; VERIFIED не доказывает live account/transport. Приёмка ARTICLE/SOCIAL отправляла только через fake в отдельной БД. Working credentials и существующие данные сохранялись. [Отчёт](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Этап4 переиспользует pure DTO/checkValidity/maxLength native providers для offline fake-gate. Image dimensions читаются только из bound immutable файлов отдельным facade, исходные provider instances не меняются. Instagram story всё ещё unverified; проверки live account, video duration/codec и WordPress custom post types не заявляются. Native publishing/auth/HTTP не вызываются. [Подробности](CONTENT_DELIVERY_API.md).
 
 Этап3: серверный capability resolver использует локальный IntegrationManager Postiz v2.26.4 и явные адаптеры просмотренного provider-кода, сохранённые scopes и состояние подключения. Это не live account probe и не подтверждение эксплуатации площадок. Instagram story отдельно unverified из-за отсутствия account_type; неизвестные adapters/права не получают VERIFIED. Полная семантика — [CONTENT_API.md](CONTENT_API.md). Реальные отправки остаются закрыты.

@@ -1,5 +1,17 @@
 # Backlog Бэтти
 
+## Текущая точка — этап6
+
+- [x] Этап5.1 принят владельцем.
+- [x] Этап6: полная сборка, normal auth, fresh verified backup/restore, migration rehearsal/live migration и deployment14007.
+- [x] Сохранность957 прежних строк/17 файлов, compatibility rollback без потери SOCIAL, обе темы/adaptive и fake acceptance; исправлен bounded read timeout с реальной8s регрессией.
+- [ ] Итоговая визуальная приёмка владельца.
+- [ ] Будущие ИИ/real transport/внешняя эксплуатация требуют отдельного плана, разрешения, off-Mac restore и cold recheck≥60GiB. Автоматически не начинать.
+
+[Факт и ограничения](docs/btty/STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 **5.1 реализован, ждёт визуальной приёмки:** единый контракт карточек без NULL platforms, браузерная SOCIAL-регрессия, компактный локализованный редактор, раздельные review/plan, календарь без штриховки/наложений с корректным command time. Проверки — STAGE_UNIVERSAL_5_1.md. Новый runtime только14037; этап6 не разрешён.
 
 Универсальный автопостинг, этап5: реализованы защищённые адаптеры composer/provider forms/media/preview и Calendar Postiz, ARTICLE+SOCIAL на главной/в каталоге, scoped read models, серверный запрет native writers. Проверки:71 unit/9 suites и24 различные API-группы. Отчёт и визуальная приёмка — docs/btty/STAGE_UNIVERSAL_5.md. Рабочая БД и14007 не обновляются. Этап6/реальные отправки/merge требуют следующего согласования.

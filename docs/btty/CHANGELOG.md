@@ -1,3 +1,7 @@
+## 2026-12-23 — универсальный контент, этап6
+
+Локальное working deployment14007 после full frontend/backend/orchestrator build, normal auth, fresh backup/restore и rehearsal.73 unit/10 suites,13 production HTTP-групп, rollback12 SOCIAL tables, source1048 и theme/width/browser proofs прошли. Рабочая миграция сохранила957 прежних строк/17 файлов. Исправлен обнаруженный при браузерной приёмке5s read timeout: только workspace RepeatableRead projections получили15s;8s lock regression HTTP200/unchanged107 tables. Backend-only update сохранил все980 текущих строк. UI/палитра/права/writers/real deny-all прежние. Ждать итоговой приёмки, без merge/ИИ/интеграций. [Отчёт](STAGE_UNIVERSAL_6.md).
+
 ## 2026-12-21 — универсальные публикации, этап4
 
 Общие ARTICLE/SOCIAL selected/all-in-content review и fake delivery; exact account/format/media/settings, общий и индивидуальный план, UTC/IANA/DST, reschedule/cancel, partial outcomes и UNKNOWN без blind retry. Переиспользованы native pure validators и прежние команды/история/worker, owner locks обобщены. Исправлен replay command-action DTO; добавлены delivery-history и актуальные review/target CAS в Material GET. Схема/рабочая БД/интерфейс и реальный deny-all неизменны. [Отчёт](STAGE_UNIVERSAL_4.md), [API](CONTENT_DELIVERY_API.md). Этап5 не начат.

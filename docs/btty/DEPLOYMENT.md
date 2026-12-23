@@ -1,5 +1,11 @@
 # Локальная разработка и будущее размещение
 
+## Текущая точка — этап6
+
+Рабочее локальное внедрение ARTICLE/SOCIAL завершено на14007 после normal-auth/full-build/verified backup/restore и migration rehearsal. Все7 healthy; источник и данные проверены. Дополнительный read fix не менял схему или UI. Реальные отправки/внешний production/DNS/VPS и merge не разрешены. Откат сохраняет расширенную БД/SOCIAL, использует writer fence и старые binaries с текущим schema/history package. [Отчёт](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Этап4 — исходный код и изолированные fake-тесты; схема/migrations не менялись. На14007 сохранены editorial-home-1/старая рабочая схема и утверждённый UI. Не запускать новый image против working DB автоматически: расширенная schema/history этапов2–3 там ещё не применена. Этап5/UI и этап6 backup/migration/deployment разрешаются отдельно. [Отчёт](STAGE_UNIVERSAL_4.md).
 
 Текущее ограничение этапа3: working14007 остаётся editorial-home-1 на прежней схеме. Новые migrations/API проверены только на изолированной копии. **Не запускать новый source image против рабочей БД**: startup может применить migrations. Рабочие backup/migration/build/start требуют отдельного согласования этапа6; успешный copy-test его не заменяет. [Отчёт](STAGE_UNIVERSAL_3.md). Ниже — историческая исходная концепция размещения.

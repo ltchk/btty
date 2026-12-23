@@ -1,5 +1,11 @@
 # Контракт двух типов материалов — этапы 1–4
 
+## Текущая точка — этап6
+
+Контракт ARTICLE/SOCIAL и совместимость v1/v2 работают в мигрированном локальном14007. IDs/media/revisions/review/commands/history сохранены; нормальная авторизация и fake acceptance пройдены. Совместимый rollback сохраняет SOCIAL и расширенную схему. Новых возможностей отправки не открыто. [Этап6](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Этап3 принят. Этап4 реализует общие review/approval/расписание/fake delivery ARTICLE/SOCIAL поверх тех же revisions/assets/approvals/commands/history — [CONTENT_DELIVERY_API.md](CONTENT_DELIVERY_API.md), [STAGE_UNIVERSAL_4.md](STAGE_UNIVERSAL_4.md). GET материала дополнен текущими review/delivery CAS и target; ALL_CURRENT_CONTENT не включает COMMON/архив/неподтверждённые форматы в исполнимый набор. Worker берёт общий owner, account/media/authority gate сохраняется. Working DB/UI не меняются; source-only и следующий UI/composer этап5 требуют отдельной приёмки. Описания статусов этапов ниже исторические.
 
 Этапы1–2 приняты владельцем. Единый draft API этапа3 реализован в исходниках и проверен на изолированной восстановленной копии — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Точные маршруты/DTO/права — [CONTENT_API.md](CONTENT_API.md). Рабочая БД и runtime остаются прежними; SOCIAL review/fake delivery и адаптер composer относятся к следующим согласуемым этапам4–5.

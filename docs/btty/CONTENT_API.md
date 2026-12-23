@@ -1,5 +1,11 @@
 # Единое API материалов — этап 3
 
+## Текущая точка — этап6
+
+Описанное единое ARTICLE/SOCIAL API теперь развёрнуто в рабочем14007 через обычную пользовательскую сессию. Старые ARTICLE endpoints сохранены, новые standalone drafts не создают фиктивных case/MASTER. Доступ, CAS/idempotency и immutable media прежние. [Рабочая приёмка](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Реализовано в исходниках и проверено на изолированной восстановленной БД. В рабочем приложении `editorial-home-1` эти маршруты ещё не развёрнуты; его БД не мигрирована. Результаты — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Существующие `/btty/cases` API сохраняются.
 
 Дополнение этапа4: GET публикаций также возвращает activeApprovalId/reviewVersion/deliveryVersion/deliveryConfig/plannedAt; unified review/dispatch/history описаны в [CONTENT_DELIVERY_API.md](CONTENT_DELIVERY_API.md). Working runtime по-прежнему прежний.

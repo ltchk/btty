@@ -1,0 +1,13 @@
+# Use only with a distinct btty-stage6-* Compose project and private env file.
+# No working volumes or services are referenced.
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: stage6_acceptance
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U btty -d stage6_acceptance']
+  app:
+    image: ${BTTY_STAGE6_IMAGE:-btty/postiz-local:universal-stage-6}
+    environment:
+      DATABASE_URL: postgresql://btty:${BTTY_POSTGRES_PASSWORD}@postgres:5432/stage6_acceptance
+      BTTY_STAGE6_ISOLATED: '1'

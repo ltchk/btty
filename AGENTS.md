@@ -1,5 +1,17 @@
 # AGENTS.md — постоянные инструкции Бэтти
 
+## Разрешение владельца — универсальный автопостинг, этап6
+
+Этап5.1 принят после независимой визуальной проверки. Разрешены полные frontend/backend/orchestrator builds на существующих зависимостях, штатная авторизация без fixture issuer, свежая копия рабочей БД и обоих media volumes с проверкой восстановления, миграция на изолированной копии, затем рабочая миграция и deployment14007 после успешных проверок. Сохранить все существующие данные/историю и утверждённый UI; ARTICLE/SOCIAL/calendar/review/dispatch приёмка только через fake. Реальные отправки, ИИ/Make/внешние интеграции/DNS/VPS, merge btty/main и дальнейшие этапы не разрешены.
+
+Постоянные40 normal/25 emergency/60 cold и Docker4CPU/6GiB сохраняются. После read-only аудита владелец отдельно разрешил удалить только Chrome Cache/Code Cache и четыре старых image tags editorial-a…d; другие caches/images/volumes/backups не трогать. Очистка выполнена адресно, без prune; после неё43,51GiB. Оценка этапа6≤8GiB (build6 + backup/restore/rehearsal/tests2). Перед каждой тяжёлой фазой повторять normal preflight, при недостатке остановиться. Предыдущие ресурсные исключения закрыты. После docs/tests/commit/push остановиться до итоговой приёмки.
+
+## Handoff — этап6 реализован, ожидает итоговой приёмки
+
+Рабочее14007 — universal-stage-6-readfix;7 healthy, normal AuthMiddleware/SessionGuard без fixture issuer/overlay,1048 runtime source hashes совпадают. Fresh backup/restore105 tables/957 rows/17 media, migrated copy107 и live migration прошли. Current107 tables/980 rows сохранены при backend-only read fix. Все первоначальные IDs/snapshots/media/history/review/commands сохранены; source v1/v2 совместимость и rollback12 SOCIAL tables проверены. Full frontend/backend/orchestrator builds,73 unit/10 suites,13 production HTTP-групп,8s PostgreSQL read regression HTTP200 и browser themes/widths/menu/panels/5 transitions прошли. Только read-only workspace snapshots получили RepeatableRead/15s после наблюдённого P2028; writer/review/dispatch limits и безопасность прежние. Отчёт — docs/btty/STAGE_UNIVERSAL_6.md.
+
+Ресурсные исключения не использовались: все тяжёлые фазы прошли normal entry40, emergency25, cold60 и Docker4CPU/6GiB. Удалены только отдельно разрешённые Chrome cache/editorial-a…d; другие caches/images/volumes/backups не очищались. Real publishing/ИИ/Make/внешние интеграции/DNS/VPS/merge и новые этапы закрыты. Не оставлять resource watchdog после отчёта. Остановиться до решения владельца; ниже исторические разрешения/состояния, superseded текущим этапом.
+
 ## Разрешение — корректирующий этап 5.1
 
 Дополнительное разрешение владельца на завершение5.1: до0,5GiB сверх первоначального бюджета для последней сборки исправления времени календаря и её проверки. При подтверждении свободно29,21GiB, ожидаемый остаток≥28,71GiB; emergency25GiB сохранён. Это разовое исключение обычного entry reserve, без install/pull/очистки/миграций и без изменения Docker4CPU/6GiB. После отчёта закрывается; этап6 не разрешён.

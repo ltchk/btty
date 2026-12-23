@@ -1,5 +1,11 @@
 # Локальная разработка Бэтти на MacBook
 
+## Текущая точка — этап6
+
+Текущий compose app image — btty/postiz-local:universal-stage-6-readfix, canonical source build — Dockerfile.universal-stage-6; frontend/orchestrator уже полностью собраны. Последнее изменение только read-only backend projections собрано отдельным Dockerfile.universal-stage-6-readfix без сети/install/pull. Рабочий запуск — scripts/btty-local up при обычном preflight; startup gate проверяет текущую расширенную schema/history.40/25/60 и Docker4/6 неизменны. [Точные фазы/ограничения](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Актуальная конфигурация на 14.12.2026. Владелец разрешил первый локальный запуск исходного Postiz v2.26.4; подготовительная очистка завершена. Рабочий каталог — `/Users/pavelletucka/Projects/btty`. Результаты приёмки — [FIRST_LOCAL_RUN.md](FIRST_LOCAL_RUN.md), текущий этап — [PROJECT_STATUS.md](../../PROJECT_STATUS.md). Старые запреты install/pull/start в исторических аудитах заменены этим разрешением; остальные ограничения действуют.
 
 ## Компьютер и инструменты

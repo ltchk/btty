@@ -86,6 +86,11 @@ async function workspaceCounts(tx: Prisma.TransactionClient, org: string) {
   return { cases, ...counts };
 }
 
+// Full local runtime can briefly page under load. Keep projection snapshots
+// consistent, with a bounded read budget below the client's 30s deadline.
+// Approval, dispatch and all writers retain their existing transaction limits.
+const workspaceReadOptions = { isolationLevel: 'RepeatableRead', timeout: 15000 } as const;
+
 @Injectable()
 export class BttyWorkspaceService {
   constructor(private readonly db: PrismaService) {}
@@ -98,7 +103,7 @@ export class BttyWorkspaceService {
         );
         return { counts, recent };
       },
-      { isolationLevel: 'RepeatableRead' }
+      workspaceReadOptions
     );
   }
   async home(org: string) {
@@ -129,7 +134,7 @@ export class BttyWorkspaceService {
         counts, channels,
         materials: rows.map(row => materialCard(row, photoIds.get(row.revisionId))),
       };
-    }, { isolationLevel: 'RepeatableRead' });
+    }, workspaceReadOptions);
   }
 
   private async materialRows(tx: Prisma.TransactionClient,org: string,input: any,home=false) {
@@ -172,7 +177,7 @@ export class BttyWorkspaceService {
       const photos=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,revisionId:{in:rows.map(r=>r.revisionId).filter(Boolean)},assetVersion:{organizationId:org,mime:{startsWith:'image/'}}},orderBy:[{cover:'desc'},{position:'asc'}],select:{revisionId:true,assetVersionId:true}});
       const total=rows[0]?.total||(q.offset?(await this.materialRows(tx,org,{...q,offset:0,limit:1}))[0]?.total:0)||0;
       return {rows:rows.map(r=>materialCard(r,photos.filter(p=>p.revisionId===r.revisionId).map(p=>p.assetVersionId))),total};
-    },{isolationLevel:'RepeatableRead'});
+    },workspaceReadOptions);
   }
 
   async createProject(actor: string, id: string, name: string) {
@@ -217,7 +222,7 @@ export class BttyWorkspaceService {
         );
         return { rows, total: count.total, limit: q.limit, offset: q.offset };
       },
-      { isolationLevel: 'RepeatableRead' }
+      workspaceReadOptions
     );
   }
   async publications(org: string, input: unknown) {
@@ -242,7 +247,7 @@ export class BttyWorkspaceService {
         );
         return { rows, total: count.total };
       },
-      { isolationLevel: 'RepeatableRead' }
+      workspaceReadOptions
     );
   }
   async workbench(org: string, id: string) {
@@ -259,7 +264,7 @@ export class BttyWorkspaceService {
         );
         return { card, publications };
       },
-      { isolationLevel: 'RepeatableRead' }
+      workspaceReadOptions
     );
   }
   async revision(org: string, caseId: string, id: string) {
@@ -352,7 +357,7 @@ export class BttyWorkspaceService {
           },
         }),
       }),
-      { isolationLevel: 'RepeatableRead' }
+      workspaceReadOptions
     );
   }
   async assetUsage(org: string, caseId: string) {

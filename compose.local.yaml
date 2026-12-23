@@ -1,10 +1,10 @@
 # Local-only overlay; the application remains on its egress-blocked network.
 services:
   app:
-    image: btty/postiz-local:editorial-home-1
+    image: btty/postiz-local:universal-stage-6-readfix
     build:
       context: .
-      dockerfile: infra/local/Dockerfile.frontend-incremental
+      dockerfile: infra/local/Dockerfile.universal-stage-6
       args:
         BTTY_PUBLIC_ORIGIN: ${BTTY_ORIGIN:?Run scripts/btty-local init}
     volumes:

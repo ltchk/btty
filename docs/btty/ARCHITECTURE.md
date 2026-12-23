@@ -1,5 +1,11 @@
 # Архитектура редакционного ядра Бэтти
 
+## Текущая точка — этап6
+
+Этап6 применил additive schema/history этапов2–3 на рабочей БД после свежего проверенного восстановления и репетиции. Normal AppModule/backend/orchestrator/frontend работают на14007, без source overlay/fixture issuer. Прежние IDs/snapshots/history/media сохранены. Read-only workspace projections используют RepeatableRead/15s; writers/review/dispatch limits и все guards прежние. [Доказательства и rollback](STAGE_UNIVERSAL_6.md).
+
+## История до рабочего внедрения этапа6
+
 Этап4 обобщает прежние snapshots/review/dispatch/worker на contentItem, без новых tables/migrations/publisher. ALL_CURRENT_CONTENT и SELECTED берут owner locks; отдельные команды аккаунтов сохраняют partial outcomes. Общий/индивидуальный план нормализуется в exact preview, UTC/IANA проверяются перед подтверждением/переносом. Final gate повторяет actor/approver/account/scopes/format/settings/bytes, EXECUTING блокирует свой материал, UNKNOWN не получает retry. Pure native DTO/checkValidity переиспользованы через offline local-media facade. [API/семантика](CONTENT_DELIVERY_API.md), [проверки/границы](STAGE_UNIVERSAL_4.md). Working DB/UI прежние; Postiz composer/calendar/UI adapters относятся к этапу5.
 
 Этап3 универсального автопостинга реализует `/btty/v1/content` поверх модели этапа2: ARTICLE через прежние case/master/editorial adapters в одной транзакции; SOCIAL — COMMON и STANDALONE без case/MASTER. Общие revision writer/immutable assets/ActionEvent receipts/owner locks, агрегатный version CAS и tenant account FK сохраняют единое ядро. Common PATCH частичный, индивидуальный override — явный snapshot; soft archive сохраняет историю, duplicate не переносит согласования/команды. Account capabilities получаются из native IntegrationManager и сохранённых прав/состояния, без токенов и real probes; Instagram story отдельно unverified. Точные семантика/границы — [CONTENT_API.md](CONTENT_API.md), результаты — [STAGE_UNIVERSAL_3.md](STAGE_UNIVERSAL_3.md). Всё проверено только на изолированной восстановленной БД, working runtime/UI прежние. SOCIAL review/dispatch и Postiz composer/calendar adapters — следующие этапы, не включены.

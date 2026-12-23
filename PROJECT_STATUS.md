@@ -1,5 +1,11 @@
 # Текущее состояние Бэтти
 
+## Текущая точка — этап6
+
+**Этап6 реализован локально, ждёт итоговой приёмки.** ARTICLE/SOCIAL, защищённый composer/calendar/review/fake delivery работают на [14007](http://127.0.0.1:14007/btty) со штатной авторизацией. Полная сборка frontend/backend/orchestrator,73 unit/10 suites,13 production HTTP-групп и8s contention regression прошли. Fresh backup/restore, миграция копии и working migration сохранили957 исходных строк и17 файлов; последующий backend-only read fix сохранил все107 таблиц/980 текущих строк.1048 runtime hashes совпадают,7 healthy. Утверждённый UI сохранён;8 theme/width сочетаний и5 повторных переходов без ошибки. [Отчёт](docs/btty/STAGE_UNIVERSAL_6.md). Real sends/ИИ/Make/интеграции/DNS/VPS/merge закрыты; дальше только после решения владельца.
+
+## История до рабочего внедрения этапа6
+
 **Этап5.1 завершён в изолированном14037 и ждёт повторной визуальной приёмки.** Исправлены контракт пустого SOCIAL-каталога, календарная сетка/время/меню и компактный редактор; согласование отделено от планирования.11 целевых тестов,4 HTTP-группы, браузерная регрессия,12 сочетаний вида/часового пояса, themes/widths и production frontend build/types пройдены. [Отчёт](docs/btty/STAGE_UNIVERSAL_5_1.md). Предпросмотр http://localhost:14037/preview;14007 остаётся на прежнем image, рабочая БД не мигрируется. Этап6/merge/real sends не разрешены.
 
 Универсальный автопостинг: этап4 принят, **этап5 реализован в отдельном приёмочном контуре**. Управляемый composer/media/provider forms/preview и Calendar Postiz используют защищённое API Бэтти. ARTICLE+SOCIAL объединены в главной и «Контенте»;71 unit/9 suites,24 API-группы, frontend/API types и production frontend build пройдены. Предпросмотр — http://localhost:14037/preview; отчёт — [STAGE_UNIVERSAL_5.md](docs/btty/STAGE_UNIVERSAL_5.md). Работающее14007 использует прежний image, его БД не мигрируется. Новые отправки только FAKE в копии, реальные закрыты. Этап6/merge не разрешены; ждать визуальной приёмки. Исторические записи ниже не меняют этот порядок.

@@ -1,0 +1,5 @@
+# Only the API projection budget changed; accepted frontend/orchestrator stay.
+FROM btty/postiz-local:universal-stage-6
+WORKDIR /app
+COPY libraries/btty/src/workspace/workspace.service.ts /app/libraries/btty/src/workspace/workspace.service.ts
+RUN NODE_OPTIONS=--max-old-space-size=3072 pnpm run build:backend

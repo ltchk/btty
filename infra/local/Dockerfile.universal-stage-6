@@ -1,0 +1,17 @@
+# Reuse the accepted, installed dependencies. No install or external build network.
+FROM btty/postiz-local:editorial-home-1
+ARG BTTY_PUBLIC_ORIGIN=http://127.0.0.1:14007
+ENV FRONTEND_URL=$BTTY_PUBLIC_ORIGIN MAIN_URL=$BTTY_PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$BTTY_PUBLIC_ORIGIN/api
+WORKDIR /app
+COPY libraries /app/libraries
+COPY apps/backend /app/apps/backend
+COPY apps/orchestrator /app/apps/orchestrator
+COPY apps/frontend/src /app/apps/frontend/src
+COPY apps/frontend/public /app/apps/frontend/public
+COPY apps/frontend/next.config.js /app/apps/frontend/next.config.js
+COPY infra/local/migrate.cjs infra/local/entrypoint.sh infra/local/ecosystem.config.cjs infra/local/healthcheck.cjs /app/infra/local/
+COPY infra/local/nginx.conf /etc/nginx/nginx.conf
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build /app/node_modules/.bin/prisma generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
+RUN NODE_OPTIONS=--max-old-space-size=3072 pnpm run build:backend
+RUN NODE_OPTIONS=--max-old-space-size=3072 pnpm run build:orchestrator
+RUN cd apps/frontend && BTTY_LOCAL_BUILD_NO_SOURCEMAPS=1 NODE_OPTIONS=--max-old-space-size=3072 /app/node_modules/.bin/next build

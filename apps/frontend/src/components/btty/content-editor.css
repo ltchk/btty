@@ -34,7 +34,7 @@
 .b-social-avatar .b-social-avatar-platform { position:absolute; inset:auto -2px -2px auto; z-index:2; width:16px; height:16px; border-radius:50%; background:var(--b-surface); }
 .b-social-page .b-social-account-mark { position:absolute; left:-2px; top:-2px; width:16px; height:16px; display:none; place-items:center; border-radius:50%; background:var(--b-accent); color:white; box-shadow:none; }
 .b-social-page .b-social-account[aria-pressed="true"] .b-social-account-mark { display:grid; }
-.b-social-account-mark svg { display:block; width:10px; height:10px; }
+.btty.b-pmp .b-social-page .b-social-account-mark > svg { display:block; width:10px; height:10px; min-width:10px; max-width:10px; min-height:10px; max-height:10px; margin:0; position:static; transform:none; }
 .b-social-add-account { display:none; align-items:center; justify-content:center; width:32.15625px; height:32.15625px; border-radius:50%; color:var(--b-muted); }
 .b-social-add-account:hover { background:var(--b-hover); }
 .b-social-add-account svg { width:18.375px; height:18.375px; }
@@ -72,12 +72,12 @@
 /* The notebook is absolutely positioned: selecting recipients cannot move the sheet. */
 .b-social-preview { min-width:0; padding:24px 14px 40px; border-left:1px solid var(--b-border); background:var(--b-bar); gap:20px; }
 .b-social-preview-content { min-width:0; }
-.b-social-preview-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.b-social-preview-head { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
 .btty.b-pmp .b-social-preview h2 { font-size:14px !important; font-weight:600; }
 .btty.b-pmp .b-social-preview-head > h2, .btty.b-pmp .b-social-discussion > h2 { display:none; }
-.b-social-preview-head [role="group"] { display:flex; border:1px solid var(--b-border); border-radius:7px; padding:3px; gap:3px; }
-.b-social-preview-head button { min-height:32px; padding:4px 8px; border-radius:4px; font-size:12px; color:var(--b-muted); }
-.b-social-preview-head button[aria-pressed="true"] { background:var(--b-control); color:var(--b-ink); }
+.b-social-preview-head [role="group"] { display:flex; margin-left:auto; border:0; border-radius:7.5px; background:var(--b-control); padding:0; gap:0; }
+.btty.b-pmp .b-social-preview-head button { display:inline-flex; align-items:center; justify-content:center; width:31.5px; height:31.5px; min-width:31.5px; min-height:31.5px; padding:6.75px; border:0; border-radius:7.5px; font-size:0; line-height:0; color:var(--b-nav); background:transparent; }
+.btty.b-pmp .b-social-preview-head button[aria-pressed="true"] { background:var(--b-soft); color:var(--b-nav); }
 .btty.b-pmp .b-social-preview-channel { font-size:13px; color:var(--b-muted); text-align:center; }
 .b-social-preview-frame { width:100%; max-width:393.75px; align-self:center; min-width:0; border:1px solid var(--b-border); border-radius:8.75px; overflow:hidden; background:var(--b-surface); }
 [data-preview-mode="desktop"] .b-social-preview-frame { max-width:100%; }
@@ -170,3 +170,18 @@
   .b-social-close { order:2; }
 }
 
+
+/* Compact badges and preview-mode icons; stronger than the global 21px SVG rule. */
+.btty.b-pmp .b-social-avatar > .b-social-avatar-platform:has(> img[src$="/icons/platforms/youtube.svg"]) {
+  width:16px; height:16px; min-width:0; min-height:0; padding:0; border:0; border-radius:50%;
+  background:transparent url('/icons/platforms/youtube.png') center / contain no-repeat;
+}
+.btty.b-pmp .b-social-avatar > .b-social-avatar-platform > img[src$="/icons/platforms/youtube.svg"] { display:none; }
+/* Original button text remains the accessible name; only its visual rendering is replaced. */
+.btty.b-pmp .b-social-preview-head button::before {
+  content:''; display:block; width:18px; height:18px; flex:0 0 18px; background:currentColor;
+  -webkit-mask:var(--b-social-device-icon) center / contain no-repeat;
+  mask:var(--b-social-device-icon) center / contain no-repeat;
+}
+.btty.b-pmp .b-social-preview-head button:nth-child(1) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9.499%202.996v1.801a.557.557%200%200%200%20.5.6h4.002a.557.557%200%200%200%20.5-.6v-1.8%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M16.002%2021.004H7.998a2%202%200%200%201-2-2.001V4.997a2%202%200%200%201%202-2h8.004a2%202%200%200%201%202%202v14.006a2%202%200%200%201-2%202Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+.btty.b-pmp .b-social-preview-head button:nth-child(2) { --b-social-device-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20clip-rule%3D%22evenodd%22%20d%3D%22M18.432%2017.002H5.568a2.572%202.572%200%200%201-2.572-2.572V5.568a2.572%202.572%200%200%201%202.572-2.572h12.863a2.572%202.572%200%200%201%202.573%202.572v8.861a2.572%202.572%200%200%201-2.572%202.573Z%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m14%2017.002.501%204.002M10%2017.002l-.501%204.002M8.141%2021.004h7.718%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }

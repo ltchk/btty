@@ -15,27 +15,27 @@
 .b-social-columns[data-empty="true"] .b-social-notebook { display:none; }
 /* Geometry of the reference's Post / Story / Reels controls. */
 .b-social-format-picker { display:flex; flex-wrap:wrap; gap:4.59375px; }
-.b-social-format-picker button { display:flex; align-items:center; justify-content:center; gap:3.5px; height:26.03125px; min-height:26.03125px; padding:0 6.125px; border:0; border-radius:7.65625px; color:var(--b-muted); background:transparent; font-family:var(--b-font); font-size:12.25px; font-weight:400; line-height:17.15px; white-space:nowrap; }
+.b-social-format-picker button { display:flex; align-items:center; justify-content:center; gap:3.5px; height:26.03125px; min-height:26.03125px; padding:0 6.125px; border:0; border-radius:7.65625px; color:var(--b-muted); background:transparent; font-family:var(--b-font); font-size:12.25px; font-weight:500; line-height:17.15px; white-space:nowrap; opacity:1; }
 .b-social-format-picker svg { width:18.375px; height:18.375px; flex-shrink:0; }
 .b-social-format-picker button:hover { background:var(--b-hover); }
 .b-social-format-picker button[aria-pressed="true"] { background:var(--b-accent); color:white; }
-.b-social-format-picker button:disabled { opacity:.45; cursor:not-allowed; }
-.b-social-unavailable { font-size:12px; }
+.btty.b-pmp .b-social-format-picker button:disabled { opacity:1; cursor:not-allowed; }
+.b-social-unavailable { display:none; }
 /* Recipient pills: avatar and platform badge, with a separate participation mark. */
 .b-social-account-section { margin-bottom:15.75px; }
 .b-social-page .b-social-accounts { display:flex; flex-wrap:wrap; align-items:center; gap:4.59375px; }
 .b-social-page .b-social-account { position:relative; display:inline-flex; align-items:center; gap:6.125px; width:auto; max-width:100%; height:32.15625px; min-height:32.15625px; padding:0 12.25px 0 0; border:0; border-radius:33.6875px; background:var(--b-control); color:var(--b-nav); text-align:left; font-family:var(--b-font); font-size:12.25px; line-height:14.7px; font-weight:400; }
-.b-social-page .b-social-account:hover { box-shadow:inset 0 0 0 1px var(--b-accent); }
+.b-social-page .b-social-account:hover { box-shadow:none; }
 .b-social-page .b-social-account[aria-pressed="true"] { background:var(--b-accent); color:white; box-shadow:none; }
 .b-social-page .b-social-account > span:not(.b-social-avatar):not(.b-social-account-mark) { width:51.140625px; max-width:51.140625px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:normal; }
 .b-social-page .b-social-account:disabled { cursor:not-allowed; opacity:.5; }
 .b-social-avatar { display:inline-grid; place-items:center; width:32.15625px; height:32.15625px; flex-shrink:0; position:relative; border-radius:50%; background:var(--b-muted); color:white; font-size:12.25px; line-height:1; }
 .b-social-avatar > img:not(.b-social-avatar-platform) { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:50%; z-index:1; }
 .b-social-avatar .b-social-avatar-platform { position:absolute; inset:auto -2px -2px auto; z-index:2; width:16px; height:16px; border-radius:50%; background:var(--b-surface); }
-.b-social-page .b-social-account-mark { position:absolute; left:-2px; top:-2px; width:18px; height:18px; display:none; place-items:center; border-radius:50%; background:var(--b-accent); color:white; box-shadow:0 0 0 1px var(--b-surface); }
+.b-social-page .b-social-account-mark { position:absolute; left:-2px; top:-2px; width:16px; height:16px; display:none; place-items:center; border-radius:50%; background:var(--b-accent); color:white; box-shadow:none; }
 .b-social-page .b-social-account[aria-pressed="true"] .b-social-account-mark { display:grid; }
-.b-social-account-mark svg { width:14px; height:14px; }
-.b-social-add-account { display:inline-flex; align-items:center; justify-content:center; width:32.15625px; height:32.15625px; border-radius:50%; color:var(--b-muted); }
+.b-social-account-mark svg { display:block; width:10px; height:10px; }
+.b-social-add-account { display:none; align-items:center; justify-content:center; width:32.15625px; height:32.15625px; border-radius:50%; color:var(--b-muted); }
 .b-social-add-account:hover { background:var(--b-hover); }
 .b-social-add-account svg { width:18.375px; height:18.375px; }
 /* Keep the existing Postiz document/uploader; avoid nested sheet padding. */
@@ -73,7 +73,7 @@
 .b-social-preview { min-width:0; padding:24px 14px 40px; border-left:1px solid var(--b-border); background:var(--b-bar); gap:20px; }
 .b-social-preview-content { min-width:0; }
 .b-social-preview-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
-.btty.b-pmp .b-social-preview h2 { font-size:14px !important; font-weight:600; }
+.btty.b-pmp .b-social-preview h2 { display:none; }
 .b-social-preview-head [role="group"] { display:flex; border:1px solid var(--b-border); border-radius:7px; padding:3px; gap:3px; }
 .b-social-preview-head button { min-height:32px; padding:4px 8px; border-radius:4px; font-size:12px; color:var(--b-muted); }
 .b-social-preview-head button[aria-pressed="true"] { background:var(--b-control); color:var(--b-ink); }
@@ -135,19 +135,19 @@
 .btty.b-pmp .b-social-workspace-bar {
   display:flex; align-items:center; justify-content:space-between; height:64.75px; padding:14px; gap:14px; box-sizing:border-box;
   flex-wrap:nowrap; background:var(--b-bar); border-bottom:1px solid var(--b-border);
-  font-family:var(--b-font); font-size:14px; font-weight:400; line-height:19.6px;
+  font-family:var(--b-font); font-size:14px; font-weight:500; line-height:19.6px;
 }
 .b-social-project-identity { display:flex; align-items:center; gap:7px; min-width:0; }
-.b-social-project-avatar { display:inline-flex; align-items:center; justify-content:center; flex:0 0 36.75px; width:36.75px; height:36.75px; border-radius:50%; font-size:14px; font-weight:400; background:var(--b-muted); color:white; }
+.b-social-project-avatar { display:inline-flex; align-items:center; justify-content:center; flex:0 0 36.75px; width:36.75px; height:36.75px; border-radius:50%; font-size:14px; font-weight:500; background:var(--b-muted); color:white; }
 .b-social-project-info { display:flex; flex-direction:column; gap:1px; min-width:0; }
-.btty.b-pmp .b-social-workspace-bar .b-social-project-name { font-size:12.25px; line-height:14.7px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.b-social-project-time { font-size:12.25px; font-weight:400; line-height:17.15px; color:var(--b-muted); font-variant-numeric:tabular-nums; }
+.btty.b-pmp .b-social-workspace-bar .b-social-project-name { font-size:12.25px; line-height:14.7px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.b-social-project-time { font-size:12.25px; font-weight:500; line-height:17.15px; color:var(--b-muted); font-variant-numeric:tabular-nums; }
 .b-social-header-controls { display:flex; align-items:center; gap:17.5px; margin-left:auto; flex-shrink:0; }
 .b-social-header-panel-controls { display:flex; align-items:center; gap:7px; }
 .b-social-header-switch { display:flex; align-items:center; gap:3.5px; background:var(--b-soft); border-radius:8.75px; }
 .btty.b-pmp .b-social-workspace-bar .b-social-header-switch button {
   height:36.75px; min-height:36.75px; padding:0 14px; border:0; border-radius:8.75px; box-shadow:none;
-  font-family:var(--b-font); font-size:14px; line-height:19.6px; font-weight:400; letter-spacing:normal;
+  font-family:var(--b-font); font-size:14px; line-height:19.6px; font-weight:500; letter-spacing:normal;
   color:var(--b-nav); background:transparent; white-space:nowrap;
 }
 .btty.b-pmp .b-social-workspace-bar .b-social-header-switch button[aria-pressed="true"] { background:var(--b-control); }

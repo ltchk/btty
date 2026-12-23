@@ -231,3 +231,28 @@ body:has(.btty.b-pmp .b-social-workspace) :is(button,summary,[role="button"],a.b
 body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary,[role="button"],a.b-button,a.b-social-close)):not(:is(button,summary,[role="button"],a.b-button,a.b-social-close) *):not(:disabled):not([aria-disabled="true"]):not(:has(:is(button,summary,[role="button"],a.b-button,a.b-social-close,.cursor-pointer):active)):active {
   translate:0 1px;
 }
+
+/* Native YouTube preview assumes a positioned, bounded modal container.
+   In SOCIAL its card must remain in normal flow, never cover the composer. */
+.btty.b-pmp .b-social-preview-frame:has(> .bg-bgYoutube) {
+  position:relative; isolation:isolate; contain:layout paint; overflow:hidden;
+}
+.btty.b-pmp .b-social-preview-frame > .bg-bgYoutube {
+  position:relative; inset:auto; width:100%; max-width:100%; min-width:0;
+  height:auto; min-height:0; overflow-wrap:anywhere;
+}
+.btty.b-pmp .b-social-preview-frame > .bg-bgYoutube > div:first-child {
+  width:100%; max-width:100%; flex:none; aspect-ratio:16 / 9;
+}
+.btty.b-pmp .b-social-preview-frame > .bg-bgYoutube > .flex.items-center {
+  flex-wrap:wrap; row-gap:12px; min-width:0;
+}
+.btty.b-pmp .b-social-preview-frame > .bg-bgYoutube > .flex.items-center > .flex-1 {
+  flex:1 1 100%; min-width:0; gap:10px;
+}
+.btty.b-pmp .b-social-preview-frame > .bg-bgYoutube > .flex.items-center > .flex-1 > div:first-child {
+  flex:0 0 40px;
+}
+.btty.b-pmp .b-social-preview-frame > .bg-bgYoutube > .flex.items-center > .flex-1 > div:nth-child(2) {
+  flex:1; min-width:0; overflow-wrap:anywhere;
+}

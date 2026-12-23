@@ -32,6 +32,7 @@ import { useUnsaved } from './unsaved';
 import './home.css';
 import './content-editor.css';
 import { AccountAvatar } from './account-avatar';
+import { socialSelectionExtensions, renderSocialSelectionToolbar } from './social-selection-toolbar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
 import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu, SocialNotice } from './social-workspace';
@@ -577,6 +578,8 @@ export function SocialEditor({
                 >
                   {(!contentId || item) && <SocialNativeEditor
                     informationOverride={null}
+                    selectionExtensions={socialSelectionExtensions}
+                    selectionToolbar={renderSocialSelectionToolbar}
                     compact
                     disableMentions
                   readOnly={!writable || busy}

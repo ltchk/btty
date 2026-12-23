@@ -256,3 +256,27 @@ body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary
 .btty.b-pmp .b-social-preview-frame > .bg-bgYoutube > .flex.items-center > .flex-1 > div:nth-child(2) {
   flex:1; min-width:0; overflow-wrap:anywhere;
 }
+
+/* Selection toolbar: non-modal, scoped to the current SOCIAL Tiptap instance. */
+.btty.b-pmp.b-social-selection-toolbar { position:fixed; z-index:320; max-width:calc(100vw - 16px); padding:7px; border:0; border-radius:12px; background:var(--b-surface); color:var(--b-ink); box-shadow:0 6px 24px rgba(0,0,0,.15); font-weight:500; }
+.b-social-selection-tools { display:flex; align-items:center; overflow-x:auto; scrollbar-width:thin; }
+.btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button { display:flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; height:32px; min-height:32px; padding:5px; border:0; border-radius:4px; background:transparent; color:inherit; }
+.btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button[data-group] { margin-left:7px; position:relative; }
+.b-social-selection-tools button[data-group]::before { content:''; position:absolute; left:-4px; top:0; bottom:0; width:1px; background:var(--b-border); }
+.btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button svg { width:21px; height:21px; flex:none; }
+.btty.b-pmp.b-social-selection-toolbar button:hover { background:var(--b-hover); }
+.btty.b-pmp.b-social-selection-toolbar button[aria-pressed="true"] { color:var(--b-accent); background:var(--b-soft); }
+.btty.b-pmp.b-social-selection-toolbar :is(button,input):focus-visible { outline:2px solid var(--b-accent); outline-offset:-2px; }
+.b-social-selection-link { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:7px; padding-top:7px; border-top:1px solid var(--b-border); }
+.b-social-selection-link label { flex:1; min-width:110px; }
+.btty.b-pmp .b-social-selection-link input { width:100%; min-width:0; height:32px; padding:4px 7px; color:var(--b-ink); border:1px solid var(--b-border); border-radius:4px; background:var(--b-bg); font-size:13px; }
+.btty.b-pmp .b-social-selection-link button { height:32px; padding:4px 7px; border:0; border-radius:4px; background:var(--b-control); color:var(--b-ink); font-size:13px; font-weight:500; }
+.b-social-selection-link [role="alert"] { flex-basis:100%; font-size:13px; color:var(--b-ink); }
+.b-social-compose .tiptap :is(ul,ol) { padding-inline-start:24px; list-style-position:outside; }
+.b-social-compose .tiptap ul { list-style-type:disc; }
+.b-social-compose .tiptap ol { list-style-type:decimal; }
+.b-social-compose .tiptap blockquote { margin:8px 0; padding:0 12px; border-inline-start:3px solid var(--b-accent); }
+.b-social-compose .tiptap pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px; border-radius:6px; background:var(--b-bg); }
+.b-social-compose .tiptap code { font-family:ui-monospace,monospace; background:var(--b-bg); }
+.b-social-compose .tiptap [data-btty-spoiler] { border-radius:3px; background:var(--b-control); text-decoration:underline dotted; text-underline-offset:3px; }
+.b-social-compose .tiptap a { color:var(--b-accent); text-decoration:underline; }

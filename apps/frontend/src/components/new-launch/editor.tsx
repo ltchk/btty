@@ -12,6 +12,7 @@ import React, {
   useImperativeHandle,
 } from 'react';
 import clsx from 'clsx';
+import type { Editor as TiptapEditor, Extensions } from '@tiptap/core';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import EmojiPicker from 'emoji-picker-react';
 import { Theme } from 'emoji-picker-react';
@@ -605,6 +606,8 @@ export const EditorWrapper: FC<{
 export const Editor: FC<{
   // Optional presentation slot; undefined keeps native information unchanged.
   informationOverride?: React.ReactNode;
+  selectionExtensions?: Extensions;
+  selectionToolbar?: (editor: TiptapEditor) => React.ReactNode;
   compact?: boolean;
   flat?: boolean;
   disableMentions?: boolean;
@@ -959,6 +962,8 @@ export const Editor: FC<{
               )}
             >
               <OnlyEditor
+                selectionExtensions={props.selectionExtensions}
+                selectionToolbar={props.selectionToolbar}
                 placeholder={props.compact ? 'Напишите текст публикации…' : undefined}
                 disableMentions={props.disableMentions}
                 readOnly={props.readOnly}
@@ -1172,6 +1177,8 @@ export const OnlyEditor = forwardRef<
     paste?: (event: ClipboardEvent | File[], slice?: Slice) => boolean;
     autoFocus?: boolean;
     placeholder?: string;
+    selectionExtensions?: Extensions;
+    selectionToolbar?: (editor: TiptapEditor) => React.ReactNode;
   }
 >(
   (
@@ -1185,6 +1192,8 @@ export const OnlyEditor = forwardRef<
       disableMentions,
       readOnly,
       placeholder,
+      selectionExtensions,
+      selectionToolbar,
     },
     ref
   ) => {
@@ -1245,6 +1254,7 @@ export const OnlyEditor = forwardRef<
         InterceptUnderlineShortcut,
         BulletList,
         ListItem,
+        ...(selectionExtensions || []),
         Placeholder.configure({
           placeholder: placeholder || t('write_something', 'Write something …'),
           emptyEditorClass: 'is-editor-empty',
@@ -1445,6 +1455,6 @@ export const OnlyEditor = forwardRef<
       editor,
     }));
 
-    return <EditorContent editor={editor} />;
+    return <><EditorContent editor={editor} />{editor && !readOnly && selectionToolbar?.(editor)}</>;
   }
 );

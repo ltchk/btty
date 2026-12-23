@@ -1,6 +1,26 @@
 // Static UI SVGs from PostMyPost, explicitly requested by the product owner.
 // Source/provenance: docs/btty/POSTMYPOST_VISUAL_MATCH.md. No user markup.
 export const referenceIcons = {
+  strike: {
+    viewBox:'0 0 24 24', fill:'none',
+    body:'<path d="M17 7c-.8-1.6-2.5-2.5-5-2.5-3 0-5 1.5-5 3.5 0 1.2.7 2.2 2 3M5 12h14M8 16c.8 2 2.3 3 4.5 3 2.8 0 4.5-1.4 4.5-3.5 0-.6-.1-1.1-.4-1.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+  quote: {
+    viewBox:'0 0 24 24', fill:'currentColor',
+    body:'<path d="M5 6h5v2C7.8 8.5 7 10 7 12h3v7H3v-6c0-3.5.8-5.3 2-7Zm11 0h5v2c-2.2.5-3 2-3 4h3v7h-7v-6c0-3.5.8-5.3 2-7Z"/>',
+  },
+  spoiler: {
+    viewBox:'0 0 24 24', fill:'currentColor',
+    body:'<circle cx="5" cy="5" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="19" cy="5" r="1"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="5" cy="19" r="1"/><circle cx="12" cy="19" r="1"/><circle cx="19" cy="19" r="1"/>',
+  },
+  codeBlock: {
+    viewBox:'0 0 24 24', fill:'none',
+    body:'<path d="M7 3H6a2 2 0 0 0-2 2v4c0 2-1 3-2 3 1 0 2 1 2 3v4a2 2 0 0 0 2 2h1m10-18h1a2 2 0 0 1 2 2v4c0 2 1 3 2 3-1 0-2 1-2 3v4a2 2 0 0 1-2 2h-1" stroke="currentColor" stroke-linecap="round"/><circle cx="9" cy="12" r=".75" fill="currentColor"/><circle cx="12" cy="12" r=".75" fill="currentColor"/><circle cx="15" cy="12" r=".75" fill="currentColor"/>',
+  },
+  inlineCode: {
+    viewBox:'0 0 24 24', fill:'none',
+    body:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>',
+  },
   socialPost: {
     viewBox: '0 0 24 24', fill: 'none',
     body: '<path clip-rule="evenodd" d="M5.462 21h13.076A2.453 2.453 0 0 0 21 18.553V5.447A2.453 2.453 0 0 0 18.538 3H5.462A2.453 2.453 0 0 0 3 5.447v13.106A2.453 2.453 0 0 0 5.462 21Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path stroke="currentColor" d="M3 8h18"/>',

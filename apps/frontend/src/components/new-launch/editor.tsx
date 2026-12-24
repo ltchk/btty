@@ -607,6 +607,7 @@ export const Editor: FC<{
   // Optional presentation slot; undefined keeps native information unchanged.
   informationOverride?: React.ReactNode;
   thumbnailRatios?: Record<string,number>;
+  uploadProgress?: (uppy:any)=>React.ReactNode;
   mediaActions?: (controls:{upload:()=>void;paste:()=>Promise<void>})=>React.ReactNode;
   selectionExtensions?: Extensions;
   selectionToolbar?: (editor: TiptapEditor) => React.ReactNode;
@@ -993,7 +994,7 @@ export const Editor: FC<{
                 editorRef?.current?.editor?.commands?.focus('end');
               }}
             />
-            <div className="w-full pointer-events-none">
+            {!props.uploadProgress&&<div className="w-full pointer-events-none">
               <div className="w-full h-[46px] overflow-hidden absolute left-0 bg-newBgColorInner uppyChange mobile:isolate">
                 <Dashboard
                   height={46}
@@ -1007,7 +1008,7 @@ export const Editor: FC<{
                   hideProgressAfterFinish={true}
                 />
               </div>
-            </div>
+            </div>}
             <div
               className={clsx(
                 'w-full h-[46px] bg-newBgColorInner cursor-text',
@@ -1028,6 +1029,7 @@ export const Editor: FC<{
                   <MultiMediaComponent
                     compact={props.compact}
                     thumbnailRatios={props.thumbnailRatios}
+                    pendingMedia={props.uploadProgress?.(uppy)}
                     beforeTools={props.mediaActions?.({upload:()=>{if(!props.readOnly&&!loading)mediaUploadInput.current?.click();},paste:async()=>{
                       if(props.readOnly||loading)return;
                       try{

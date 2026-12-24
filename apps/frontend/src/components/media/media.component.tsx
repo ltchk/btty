@@ -736,6 +736,7 @@ export const MultiMediaComponent: FC<{
   compact?: boolean;
   thumbnailRatios?: Record<string,number>;
   beforeTools?: React.ReactNode;
+  pendingMedia?: React.ReactNode;
   label: string;
   description: string;
   mediaNotAvailable?: boolean;
@@ -891,6 +892,11 @@ export const MultiMediaComponent: FC<{
               className={clsx('flex gap-[10px] sortable-container',props.thumbnailRatios&&'b-social-media-sortable')}
               animation={200}
               swap={!props.thumbnailRatios}
+              ghostClass={props.thumbnailRatios?'b-social-drag-placeholder':undefined}
+              dragClass={props.thumbnailRatios?'b-social-drag-preview':undefined}
+              fallbackClass={props.thumbnailRatios?'b-social-drag-preview':undefined}
+              forceFallback={!!props.thumbnailRatios}
+              fallbackOnBody={!!props.thumbnailRatios}
               handle={props.thumbnailRatios?undefined:'.dragging'}
               filter={props.thumbnailRatios?'.b-social-media-control':undefined}
               preventOnFilter={false}
@@ -956,6 +962,7 @@ export const MultiMediaComponent: FC<{
               ))}
             </ReactSortable>
           )}
+          {props.pendingMedia}
         </div>
         {props.beforeTools}
         {/* on phones the info stays with the post, the tools can move to the bottom */}

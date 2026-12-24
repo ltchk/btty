@@ -43,6 +43,7 @@ import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
 import { StoryPreview } from './story-preview';
+import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
 
@@ -601,6 +602,7 @@ export function SocialEditor({
                     selectionToolbar={renderSocialSelectionToolbar}
                     compact
                     thumbnailRatios={thumbnailRatios}
+                    uploadProgress={uppy=><SocialUploadProgress uppy={uppy}/>}
                     mediaActions={activeFormat==='story' ? controls=><StoryUploadBar {...controls} disabled={!writable || busy || uploading}/> : undefined}
                     disableMentions
                   readOnly={!writable || busy}

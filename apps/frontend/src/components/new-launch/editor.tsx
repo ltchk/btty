@@ -606,6 +606,8 @@ export const EditorWrapper: FC<{
 export const Editor: FC<{
   // Optional presentation slot; undefined keeps native information unchanged.
   informationOverride?: React.ReactNode;
+  thumbnailRatios?: Record<string,number>;
+  mediaActions?: (controls:{upload:()=>void;paste:()=>Promise<void>})=>React.ReactNode;
   selectionExtensions?: Extensions;
   selectionToolbar?: (editor: TiptapEditor) => React.ReactNode;
   compact?: boolean;
@@ -657,6 +659,9 @@ export const Editor: FC<{
     comments,
   } = props;
   const [id] = useState(makeId(10));
+  const mediaUploadInput=useRef<HTMLInputElement>(null);
+  const mediaActionsLive=useRef(true);
+  useEffect(()=>{mediaActionsLive.current=true;return()=>{mediaActionsLive.current=false;};},[]);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const t = useT();
   const toaster = useToaster();
@@ -1016,11 +1021,23 @@ export const Editor: FC<{
                 editorRef?.current?.editor?.commands?.focus('end');
               }}
             />
+            {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple accept="image/*,video/mp4" disabled={props.readOnly||loading} aria-label="Загрузить медиа истории" onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
             <div className={clsx('flex flex-col', flat && 'mobile:pt-[16px]')}>
               <div className="flex bg-newBgColorInner rounded-b-[6px] cursor-default">
                 {setImages && (
                   <MultiMediaComponent
                     compact={props.compact}
+                    thumbnailRatios={props.thumbnailRatios}
+                    beforeTools={props.mediaActions?.({upload:()=>{if(!props.readOnly&&!loading)mediaUploadInput.current?.click();},paste:async()=>{
+                      if(props.readOnly||loading)return;
+                      try{
+                        const items=await navigator.clipboard.read();
+                        const files:File[]=[];
+                        for(const item of items)for(const type of item.types.filter(type=>type.startsWith('image/'))){files.push(new File([await item.getType(type)],'clipboard.'+(type.split('/')[1]||'png'),{type}));break;}
+                        if(!mediaActionsLive.current)return;
+                        if(files.length)onDrop(files);else editorRef.current?.editor?.commands?.focus();
+                      }catch{if(mediaActionsLive.current)editorRef.current?.editor?.commands?.focus();}
+                    }})}
                     mediaNotAvailable={num > 0 && comments === 'no-media'}
                     allData={allValues}
                     text={valueWithoutHtml}

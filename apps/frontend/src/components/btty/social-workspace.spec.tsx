@@ -49,6 +49,7 @@ const text=()=>screen.getByLabelText('Текст публикации') as HTMLT
 const pick=(name:string)=>fireEvent.click(screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}));
 const version=(name:string)=>fireEvent.click(screen.getByRole('tab',{name:new RegExp(name)}));
 beforeEach(()=>{
+  globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}} as any;
   Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
   mockLoaded=undefined;
   mockRequest.mockResolvedValue({});
@@ -94,7 +95,7 @@ test('format switches preserve text/media, reflect active account capabilities, 
   expect((unsupported as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(unsupported);
   expect(unsupported.getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('Аккаунт «Новости» не поддерживает формат «История».')).toBeTruthy();
+  expect(screen.queryByText('Аккаунт «Новости» не поддерживает формат «История».')).toBeNull();
   expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
   version('Редакция');
   expect(screen.getByRole('button',{name:'Story',exact:true}).getAttribute('aria-pressed')).toBe('true');
@@ -236,4 +237,15 @@ test('snapshot settings are not shared by reference across independent versions'
   const copy=independentSocialContent(active);
   copy.settings.nested.caption='Изменённый';
   expect(active.settings.nested.caption).toBe('Исходный');
+});
+
+
+test('no recipients keeps the editable draft but leaves right preview empty with reference notice',()=>{
+ render(<SocialEditor/>);
+ fireEvent.change(text(),{target:{value:'Текст без аккаунта'}});
+ expect(document.querySelector('.b-social-preview-frame')).toBeNull();
+ expect(screen.getByText('Пожалуйста, выберите аккаунты для публикации.')).toBeTruthy();
+ pick('Редакция');
+ expect(text().value).toBe('Текст без аккаунта');
+ expect(document.querySelector('.b-social-preview-frame')).toBeTruthy();
 });

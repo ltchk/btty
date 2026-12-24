@@ -35,3 +35,13 @@ test('Telegram caption is separate, keeps safe formatting/spoiler, and video nev
   expect(container.querySelector('video')?.autoplay).toBe(false);
   expect(container.querySelector('.b-story-header')).toBeNull();
 });
+
+
+test('horizontal trackpad gestures change a Story frame; vertical scrolling does not',()=>{
+ const {container}=render(<StoryPreview platform="instagram" name="Редакция" body="Текст" media={media}/>);
+ const card=container.querySelector('.b-story-card')!;
+ fireEvent.wheel(card,{deltaX:70,deltaY:2});
+ expect(container.querySelector('.b-story-media img')?.getAttribute('src')).toBe('/two.jpg');
+ fireEvent.wheel(card,{deltaX:0,deltaY:100});
+ expect(container.querySelector('.b-story-media img')?.getAttribute('src')).toBe('/two.jpg');
+});

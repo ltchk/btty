@@ -43,6 +43,7 @@ import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
 import { StoryPreview } from './story-preview';
+import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -265,9 +266,12 @@ export function SocialEditor({
     effective = destination ? { ...empty, ...destination.overrides } : common,
     shownPictures = destination ? destination.pictures || [] : pictures;
   const activeFormat = destination?.formatKey || format;
+  const mediaSizes=useSocialMediaSizes([...pictures,...destinations.flatMap(d=>d.pictures || [])]);
+  const mediaWarnings=destinations.flatMap(d=>d.platformKey==='telegram'&&d.formatKey==='story'?telegramStoryIssues(d.pictures || [],mediaSizes).map((issue,i)=>({...issue,integrationId:d.integrationId,clientId:d.clientId+'-'+i,noticeId:'b-social-media-warning-'+d.integrationId+'-'+i})):[]);
+  const thumbnailRatios=Object.fromEntries(Object.entries(mediaSizes).map(([path,size])=>[path,size.width/size.height]));
   const formatWarnings = destinations.flatMap(d=>{
+    if(d.formatKey==='story')return [];
     const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
-    if(d.formatKey==='story' && targetAccount && (targetAccount.status!=='VERIFIED' || targetAccount.unverifiedFormats?.includes('story'))) return [{...d,account:targetAccount,message:'Для аккаунта «'+(targetAccount.name || d.platformKey)+'» поддержка Story не подтверждена. Отправка этого формата заблокирована.'}];
     return supportsSocialFormat(targetAccount,d.formatKey) ? [] : [{...d,account:targetAccount,
       message:'Аккаунт «'+(targetAccount?.name || d.platformKey)+'» не поддерживает формат «'+(labels[d.formatKey] || d.formatKey)+'».'}];
   });
@@ -570,11 +574,13 @@ export function SocialEditor({
                   <div className="b-social-accounts" role="group" aria-label="Аккаунты">
                     {accounts.data?.length ? accounts.data.map(a => {
                       const chosen = destinations.some(d => d.integrationId === a.integrationId);
-                      const warning = formatWarnings.find(w=>w.integrationId===a.integrationId);
+                      const formatWarning=formatWarnings.find(w=>w.integrationId===a.integrationId);
+                      const mediaWarning=mediaWarnings.find(w=>w.integrationId===a.integrationId);
+                      const warning=formatWarning || mediaWarning;
                       return <button key={a.integrationId} type="button" className="b-social-account"
                         aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
-                        title={warning?.message || a.reason || a.name}
-                        aria-describedby={warning ? 'b-social-format-warning-'+a.integrationId : undefined}
+                        title={warning?.message || a.name}
+                        aria-describedby={formatWarning ? 'b-social-format-warning-'+a.integrationId : mediaWarning?.noticeId}
                         disabled={!writable || busy || uploading}
                         onClick={() => toggleAccount(a)}>
                         <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} warning={warning?.message} />
@@ -594,6 +600,8 @@ export function SocialEditor({
                     selectionExtensions={socialSelectionExtensions}
                     selectionToolbar={renderSocialSelectionToolbar}
                     compact
+                    thumbnailRatios={thumbnailRatios}
+                    mediaActions={activeFormat==='story' ? controls=><StoryUploadBar {...controls} disabled={!writable || busy || uploading}/> : undefined}
                     disableMentions
                   readOnly={!writable || busy}
                     key={current+':'+(item?.id||'new')}
@@ -617,9 +625,11 @@ export function SocialEditor({
                     }
                   />}
                 </fieldset>
-                <SocialLinkControl body={effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
+                <SocialLinkControl body={activeFormat==='story'?'':effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
                 <div className="b-social-notices">
-                  {destination && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
+                  {!destinations.length&&<SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
+                  {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
+                  {destination && activeFormat!=='story' && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
                     Добавьте текст или медиа перед согласованием.
                   </SocialNotice>}
                   {textLength > 100000 && <SocialNotice help="Сократите текст до лимита редактора. Возможности конкретного аккаунта дополнительно проверяются сервером при согласовании.">
@@ -629,7 +639,7 @@ export function SocialEditor({
                     help="Выберите поддерживаемый тип во вкладке этого аккаунта или снимите аккаунт с публикации. Выбранный тип автоматически не меняется. Сервер не сохраняет материал с неподдерживаемым форматом у привязанного аккаунта; черновик без аккаунтов можно сохранить.">
                     {warning.message}
                   </SocialNotice>)}
-                  {destination && !formatWarnings.some(w=>w.integrationId===destination.integrationId) && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
+                  {destination && activeFormat!=='story' && !formatWarnings.some(w=>w.integrationId===destination.integrationId) && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
                     Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
                   </SocialNotice>}
                 </div>
@@ -679,16 +689,16 @@ export function SocialEditor({
                     <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
                   </div>
                 </header>
-                <p className="b-social-preview-channel" hidden={telegramPreview || maxPreview || vkPreview || instagramPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
+                <p className="b-social-preview-channel" hidden={!destination || telegramPreview || maxPreview || vkPreview || instagramPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
 
-                    <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
+                    {destination && <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
                       {storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
                           {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>
                         {!shownPictures.length && activeFormat==='post' && (!destination || destination.platformKey==='telegram') && <SocialLinkCard body={effective.body || ''} settings={effective.settings}/>}
                       </PreviewForm>}
-                    </div>
+                    </div>}
                 </div>
                 <section className="b-social-discussion" hidden={sideMode!=='discussion'} aria-label="Обсуждение материала">
                   <h2>Обсуждение</h2>

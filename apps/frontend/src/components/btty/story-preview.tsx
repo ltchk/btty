@@ -1,5 +1,5 @@
 'use client';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {RichPreview} from './content';
 import {linkifiedPreviewBody} from './social-preview-body';
@@ -16,6 +16,27 @@ export function StoryPreview({platform,name,picture,body,format='html',media,tim
 }) {
   const provider=platform.startsWith('instagram')?'instagram':platform;
   const [index,setIndex]=useState(0);
+  const card=useRef<HTMLElement>(null);
+  const gesture=useRef({x:0,time:0,last:0});
+  const start=useRef<{x:number;y:number}|null>(null);
+  useEffect(()=>{
+    const node=card.current;if(!node||media.length<2)return;
+    const wheel=(event:WheelEvent)=>{
+      if(event.ctrlKey||Math.abs(event.deltaX)<=Math.abs(event.deltaY)*1.2)return;
+      event.preventDefault();
+      const now=Date.now(),g=gesture.current;
+      if(now-g.time>180){g.x=0;g.last=0;}
+      if(g.x&&Math.sign(event.deltaX)!==Math.sign(g.x))g.x=0;
+      g.time=now;
+      if(g.last)return;
+      g.x+=event.deltaX*(event.deltaMode===1?16:1);
+      if(Math.abs(g.x)<45)return;
+      const step=g.x>0?1:-1;g.x=0;g.last=now;
+      setIndex(i=>Math.max(0,Math.min(media.length-1,i+step)));
+    };
+    node.addEventListener('wheel',wheel,{passive:false});
+    return()=>node.removeEventListener('wheel',wheel);
+  },[media.length]);
   const [opened,setOpened]=useState<Date>();
   const [ready,setReady]=useState(false);
   useEffect(()=>{setOpened(new Date());setReady(true);},[]);
@@ -34,8 +55,11 @@ export function StoryPreview({platform,name,picture,body,format='html',media,tim
   </div>;
   return <section className="b-story-stage" data-provider={provider} aria-label={'Предпросмотр Story '+(provider==='vk'?'ВКонтакте':provider==='instagram'?'Instagram':'Telegram')}>
     <div className="b-story-label">{provider==='vk'?'VKontakte':provider==='instagram'?'Instagram':'Telegram'}</div>
-    <article className="b-story-card" aria-label="История">
-      {!!media.length&&<div className="b-story-media"><VideoOrImage src={media[selected].path} autoplay={false} isContain={provider==='instagram'}/></div>}
+    <article ref={card} className="b-story-card" aria-label="История" style={{touchAction:'pan-y'}}
+      onPointerDown={event=>{if((event.target as Element).closest('button,a')||media.length<2)return;start.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}}
+      onPointerCancel={()=>{start.current=null;}}
+      onPointerUp={event=>{const from=start.current;start.current=null;if(!from)return;const x=event.clientX-from.x,y=event.clientY-from.y;if(Math.abs(x)>40&&Math.abs(x)>Math.abs(y)*1.3)setIndex(i=>Math.max(0,Math.min(media.length-1,i+(x<0?1:-1))));}}>
+      {!!media.length&&<div className="b-story-media"><VideoOrImage src={media[selected].path} autoplay={false} isContain={provider==='instagram'||provider==='telegram'}/></div>}
       {arrows}
       {provider!=='telegram'&&<>
         <header className="b-story-header">

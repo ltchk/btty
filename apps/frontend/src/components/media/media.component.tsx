@@ -734,6 +734,8 @@ export const MediaBox: FC<{
 };
 export const MultiMediaComponent: FC<{
   compact?: boolean;
+  thumbnailRatios?: Record<string,number>;
+  beforeTools?: React.ReactNode;
   label: string;
   description: string;
   mediaNotAvailable?: boolean;
@@ -886,14 +888,19 @@ export const MultiMediaComponent: FC<{
               setList={(value) =>
                 onChange({ target: { name: 'upload', value } })
               }
-              className="flex gap-[10px] sortable-container"
+              className={clsx('flex gap-[10px] sortable-container',props.thumbnailRatios&&'b-social-media-sortable')}
               animation={200}
-              swap={true}
-              handle=".dragging"
+              swap={!props.thumbnailRatios}
+              handle={props.thumbnailRatios?undefined:'.dragging'}
+              filter={props.thumbnailRatios?'.b-social-media-control':undefined}
+              preventOnFilter={false}
+              delay={props.thumbnailRatios?150:0}
+              delayOnTouchOnly={true}
+              touchStartThreshold={4}
             >
               {currentMedia.map((media, index) => (
-                  <div key={media.id} className="cursor-pointer rounded-[5px] w-[40px] h-[40px] mobile:w-[60px] mobile:h-[60px] mobile:rounded-[8px] border-2 mobile:border-0 border-tableBorder relative flex transition-all">
-                    <DragHandleIcon className="z-[20] dragging absolute pe-[1px] pb-[3px] -start-[4px] -top-[4px] cursor-move" />
+                  <div key={media.id} data-media-id={media.id} style={props.thumbnailRatios?{aspectRatio:props.thumbnailRatios[media.path]||1}:undefined} className={clsx(props.thumbnailRatios&&'b-social-media-thumb',"cursor-pointer rounded-[5px] w-[40px] h-[40px] mobile:w-[60px] mobile:h-[60px] mobile:rounded-[8px] border-2 mobile:border-0 border-tableBorder relative flex transition-all")}>
+                    {!props.thumbnailRatios&&<DragHandleIcon className="z-[20] dragging absolute pe-[1px] pb-[3px] -start-[4px] -top-[4px] cursor-move" />}
 
                     <div className="w-full h-full relative group">
                       <div
@@ -925,7 +932,7 @@ export const MultiMediaComponent: FC<{
                             ),
                           });
                         }}
-                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 transition-opacity z-[9]"
+                        className="b-social-media-control absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 transition-opacity z-[9]"
                       >
                         <MediaSettingsIcon className="cursor-pointer relative z-[200]" />
                       </div>
@@ -934,6 +941,8 @@ export const MultiMediaComponent: FC<{
                       ) : (
                         <img
                           className="w-full h-full object-cover rounded-[4px] mobile:rounded-[8px]"
+                          alt={props.thumbnailRatios?'Медиа публикации':undefined}
+                          draggable={props.thumbnailRatios?false:undefined}
                           src={mediaDirectory.set(media?.path)}
                         />
                       )}
@@ -941,13 +950,14 @@ export const MultiMediaComponent: FC<{
 
                     <CloseCircleIcon
                       onClick={clearMedia(index)}
-                      className="absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
+                      className="b-social-media-control absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
                     />
                   </div>
               ))}
             </ReactSortable>
           )}
         </div>
+        {props.beforeTools}
         {/* on phones the info stays with the post, the tools can move to the bottom */}
         {information && (
           <div className="hidden mobile:flex justify-end">{information}</div>

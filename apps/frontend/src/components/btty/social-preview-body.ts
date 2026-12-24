@@ -1,8 +1,12 @@
 // Presentation-only transformation of a detached document. The original body
 // and its snapshot remain unchanged; RichPreview still renders safe React nodes.
-export function linkifiedPreviewBody(body:string,format:string){
+export function linkifiedPreviewBody(body:string,format:string,plainMarks=false){
   const doc=new DOMParser().parseFromString(format==='html'?body:'','text/html');
   if(format!=='html')doc.body.textContent=body;
+  if(plainMarks){
+    for(const element of Array.from(doc.body.querySelectorAll('b,strong,em,i,u,s,del,code,span,tg-spoiler')))element.replaceWith(...Array.from(element.childNodes));
+    for(const element of Array.from(doc.body.querySelectorAll('pre,blockquote'))){const paragraph=doc.createElement('p');paragraph.textContent=element.textContent;element.replaceWith(paragraph);}
+  }
   const walker=doc.createTreeWalker(doc.body,4),nodes:Node[]=[];let node:Node|null;
   while((node=walker.nextNode()))nodes.push(node);
   for(const node of nodes){

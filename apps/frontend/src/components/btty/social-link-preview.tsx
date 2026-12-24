@@ -31,7 +31,7 @@ export function SocialLinkControl({body,settings,disabled,onChange}:{body:string
     <div className="b-social-link-address">{urls.length>1?<select aria-label="Ссылка для предпросмотра" disabled={disabled} value={url} onChange={event=>change(true,event.target.value)}>{urls.map(value=><option key={value} value={value}>{value}</option>)}</select>:<span title={url}>{url}</span>}</div>
   </section>;
 }
-export function SocialLinkCard({body,settings}:{body:string;settings?:Record<string,any>}){
+export function useSocialLinkPreviewData(body:string,settings?:Record<string,any>){
   const {url,enabled}=socialLinkState(body,settings);
   const {request}=useBtty(),{backendUrl}=useVariables();
   const [result,setResult]=useState<any>();
@@ -42,13 +42,17 @@ export function SocialLinkCard({body,settings}:{body:string;settings?:Record<str
     const timer=setTimeout(()=>{request('/link-preview','POST',{url}).then(data=>{if(live)setResult({forUrl:url,...data});}).catch(()=>{if(live)setResult({forUrl:url,status:'unavailable'});});},500);
     return ()=>{live=false;clearTimeout(timer);};
   },[url,enabled,request]);
-  if(!url||!enabled)return null;
   const data=result?.forUrl===url?result:undefined;
+  return {url:enabled?url:undefined,data,imageUrl:data?.imageId&&failedImage!==data.imageId?backendUrl+'/btty/v1/link-preview/images/'+data.imageId:undefined,onImageError:()=>setFailedImage(data?.imageId)};
+}
+export function SocialLinkCard({body,settings}:{body:string;settings?:Record<string,any>}){
+  const {url,data,imageUrl,onImageError}=useSocialLinkPreviewData(body,settings);
+  if(!url)return null;
   return <div className="b-social-link-card" aria-label="Превью ссылки" aria-busy={!data}>
     <strong>{new URL(url).hostname}</strong>
     {data?.title&&<b className="b-social-link-title">{data.title}</b>}
     {data?.description&&<p className="b-social-link-description">{data.description}</p>}
     {!data?.title&&!data?.description&&<span>{url}</span>}
-    {data?.imageId&&failedImage!==data.imageId&&<img className="b-social-link-image" src={backendUrl+'/btty/v1/link-preview/images/'+data.imageId} alt="" referrerPolicy="no-referrer" onError={()=>setFailedImage(data.imageId)}/>}
+    {imageUrl&&<img className="b-social-link-image" src={imageUrl} alt="" referrerPolicy="no-referrer" onError={onImageError}/>}
   </div>;
 }

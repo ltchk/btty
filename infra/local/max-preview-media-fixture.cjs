@@ -6,13 +6,14 @@ const {PrismaClient}=require('/app/node_modules/@prisma/client'),db=new PrismaCl
 (async()=>{
  const fixture=JSON.parse(fs.readFileSync('/stage5-report/fixtures.json'));
  assert(await db.integration.findFirst({where:{organizationId:fixture.org,providerIdentifier:'max',internalId:'stage5-max-preview'}}));
- const name='MAX preview · bundled sample photo';
+ const reference=process.argv.includes('--reference-photo');
+ const name=reference?'Provider preview · reference photo':'MAX preview · bundled sample photo';
  const existing=await db.media.findFirst({where:{organizationId:fixture.org,name,deletedAt:null},select:{id:true}});
  if(!existing){
   const path='/uploads/stage5-fixtures/'+randomUUID()+'.jpg';
-  // Reuse an existing repository image. Do not fetch a site or overwrite media.
-  fs.copyFileSync('/app/apps/frontend/public/auth/avatars/maria.jpg',path,fs.constants.COPYFILE_EXCL);
-  await db.media.create({data:{organizationId:fixture.org,name,originalName:'Локальное тестовое фото.jpg',path}});
+  // Read the explicitly staged private reference or bundled image. Never fetch or overwrite media.
+  fs.copyFileSync(reference?'/stage5-report/reference-photo.jpg':'/app/apps/frontend/public/auth/avatars/maria.jpg',path,fs.constants.COPYFILE_EXCL);
+  await db.media.create({data:{organizationId:fixture.org,name,originalName:reference?'Фото из референса.jpg':'Локальное тестовое фото.jpg',path}});
  }
- console.log(JSON.stringify({fixture:'MAX preview sample',created:!existing,existingMediaUnchanged:true}));
+ console.log(JSON.stringify({fixture:reference?'Provider reference photo':'MAX preview sample',created:!existing,existingMediaUnchanged:true}));
 })().finally(()=>db.$disconnect()).catch(error=>{console.error(error.name);process.exitCode=1;});

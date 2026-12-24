@@ -41,7 +41,7 @@ def main():
     REPORT.mkdir(parents=True, exist_ok=True)
     (REPORT / 'working-build-before.json').write_text(json.dumps([{k:c[k] for k in ['Id','Name','Image']} for c in rows],indent=2))
     # Copy no backend/schema and leave every working container/image/volume intact.
-    for source, target in [('apps/frontend/src/components/btty','/app/apps/frontend/src/components/'),('apps/frontend/public/btty-preview','/app/apps/frontend/public/'),('apps/frontend/src/components/new-launch/editor.tsx','/app/apps/frontend/src/components/new-launch/editor.tsx'),('jest.config.btty-frontend.cjs','/app/jest.config.btty-frontend.cjs'),('infra/local/frontend-dom-test.cjs','/app/infra/local/frontend-dom-test.cjs')]:
+    for source, target in [('apps/frontend/src/components/btty','/app/apps/frontend/src/components/'),('apps/frontend/public/btty-preview','/app/apps/frontend/public/'),('apps/frontend/src/components/ui/platform.icon.component.tsx','/app/apps/frontend/src/components/ui/platform.icon.component.tsx'),('apps/frontend/src/components/new-launch/editor.tsx','/app/apps/frontend/src/components/new-launch/editor.tsx'),('jest.config.btty-frontend.cjs','/app/jest.config.btty-frontend.cjs'),('infra/local/frontend-dom-test.cjs','/app/infra/local/frontend-dom-test.cjs')]:
         run(['docker','cp',str(ROOT/source),s['preview']+':'+target])
     # These mocked DOM suites fit beside the working stack. Fail before any
     # service pause; only the full type check/source build needs its RAM budget.

@@ -52,6 +52,15 @@ let fixtures,sessions=new Map();
   }
   fs.writeFileSync(stateFile,JSON.stringify(fixtures,null,2));
  }
+ // Presentation fixture only: MAX has no verified native adapter. Keep the
+ // production capabilities/review guards authoritative (UNKNOWN, no dispatch).
+ // The assertions above restrict this harness to the restored stage5 database.
+ let maxFixture=await db.integration.findFirst({where:{organizationId:fixtures.org,providerIdentifier:'max',internalId:'stage5-max-preview'},select:{id:true}});
+ if(!maxFixture){
+  if(!fs.existsSync('/stage5-report/fixtures-before-max-preview.json'))fs.copyFileSync(stateFile,'/stage5-report/fixtures-before-max-preview.json',fs.constants.COPYFILE_EXCL);
+  maxFixture=await db.integration.create({data:{organizationId:fixtures.org,internalId:'stage5-max-preview',name:'MAX · предпросмотр',providerIdentifier:'max',type:'social',token:'synthetic-fixture-no-external-use',scopes:'[]'},select:{id:true}});
+ }
+ if(!fixtures.channels.includes(maxFixture.id)){fixtures.channels.push(maxFixture.id);fs.writeFileSync(stateFile,JSON.stringify(fixtures,null,2));}
  const cookieOptions={httpOnly:true,sameSite:'lax',path:'/'};
  app.use(async(req,res,next)=>{
   if(!['localhost:14037','localhost','127.0.0.1:3000'].includes(req.headers.host))return res.status(403).json({code:'PREVIEW_LOCALHOST_ONLY'});

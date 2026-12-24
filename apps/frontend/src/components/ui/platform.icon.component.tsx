@@ -80,7 +80,7 @@ export const PlatformIcon: FC<{
   if (!mark) {
     return (
       <img
-        src={`/icons/platforms/${identifier}.png`}
+        src={identifier==='max' ? '/btty-preview/max/icon.svg' : `/icons/platforms/${identifier}.png`}
         alt={identifier || ''}
         width={size}
         height={size}

@@ -59,3 +59,38 @@ Chrome-приёмка — собственные временные чернов
 На странице остаётся прежнее сообщение CopilotKit runtime_info_fetch_failed404 (ИИ не подключён); Chrome Grammarly также пишет ошибку своего extension stylesheet. Ошибок нового renderer/падения React в проверке не наблюдалось. Эти внешние/прежние сообщения не исправлялись расширением объёма задачи.
 
 Приватные снимки: .local/reports/vk-preview/{mobile,desktop}-{dark,light}.jpg, telegram-{mobile,desktop}-dark.jpg, max-mobile-dark.jpg, viewport-390.jpg. Параметры/результаты — matrix.json/photos.json/interaction-results.json. Исходная фотография, metadata cache, DB fixture data и screenshots не входят в Git. Серверный writer/guards/DB schema и рабочий14007 не обновлялись. Остановиться до визуальной приёмки.
+
+## Уточнение без фотографии — отдельная карточка ссылки
+
+После удаления фотографии владелец поручил сначала сверить открытые вкладки, затем исправить все отличия только в14037 и проверить mobile/desktop × light/dark. Предыдущий fallback no-media и оговорка о ненаблюдавшемся состоянии выше заменены этим уточнением; photo branch остаётся прежней.
+
+В актуальном PMP наблюдается отдельный link block, а не полноразмерный вариант compact widget:
+
+| Параметр | Mobile | Desktop |
+| --- | --- | --- |
+| Outer width / height при card481,25px | 465,25 /387,703px | 479,25 /263,195px |
+| Outer aspect / margin | 1,2:1 /10,5px7px0 | auto /10,5px0 0 |
+| Border / radius | 1px /8,75px | 0 /0 |
+| Cover width / height | 463,25 /320,953px | 479,25 /213,945px |
+| Cover geometry | flex remainder, object-fitcover | aspect2,24:1, object-fitcover |
+| Caption padding / gap | 14px /3,5px | 8,75px17,5px /2px |
+| Title font / line | 14 /17,5px | 12,25 /15,75px |
+| Domain font / line | 12,25 /15,75px | 11,375 /14px |
+| Bookmark | 24,5px, top/right8,75px, white | скрыт |
+| Порядок | body → ссылка | ссылка → body |
+
+Mobile светлый фон#f5f5f5/border#d7d8d9, тёмный#232324/border#363738. Desktop background#f1f2f5 light/#333 dark. Domain#818c99 light/#828282 dark. Заголовок использует inherited card ink; утверждённый BTTY weight500 остаётся. Мобильное IMG имеет нижние radius8,75px, верхние углы клипуются outer card; desktop IMG radius0.
+
+VkPreview использует отдельные cover/caption nodes только при отсутствии media; общий b-vk-content упорядочивает no-media link перед body исключительно в desktop через CSS order. При compact/photo режиме DOM содержимое ссылки и прежние параметры сохранены. Bookmark — уже включённый ранее observed SVG symbol, с его правильным28×28 viewBox. Description/chevron для no-media не выводятся, домен без завершающего слеша. Исходный rich body/settings/media не переписываются.
+
+Metadata берётся из прежнего useSocialLinkPreviewData; RPC/SSRF guard/normalized raster/cache/tenant access без изменений. Если image недоступна, card не резервирует пустой большой cover, остаётся безопасный title/domain fallback. Удаление control по-прежнему меняет только settings preference и не убирает URL из body. Нет новых внешних запросов/credentials/таблиц/миграций/transport calls.
+
+Замеры четырёх состояний референса — .local/reports/vk-no-photo/reference.json. Текст/медиа/получатели референса не редактировались и не сохранялись, исходные mobile/dark возвращены. Пользовательский несохранённый черновик Бэтти не перезагружать; новая сборка проверяется в собственной вкладке.
+
+Приёмка no-photo: одна production frontend-сборка/встроенный TypeScript PASS, stock vk-no-photo-preview exit0. Entry45,49/exit44,43GiB, minimum44,43; normal40/emergency25/cold60, Docker4CPU/6GiB соблюдены, без install/pull/дополнительной очистки. Все7 исходных рабочих container IDs/images возвращены healthy; migrationOrDeployment=false. Монитор завершён.
+
+В собственной вкладке805690712 проверены4/4 mobile/desktop × light/dark. Численная сверка с сохранёнными computed measurements референса:24 свойства на каждое сочетание (outer/cover/caption geometry, фон/цвет/отступы, видимые title/domain fonts, bookmark), включая порядок link/body, PASS. Картинка Editor.js1000px загружена из прежнего normalized local endpoint. Mobile outer465,25×387,703 и cover463,25×320,953; desktop outer479,25×263,195 и cover479,25×213,945. Description/chevron отсутствуют; домен без слеша; mobile bookmark24,5px, desktop hidden. Ширина поста481,25px и утверждённый weight500 сохранены.
+
+Control delete/restore PASS: card скрывается/возвращается, исходный editor HTML совпадает, URL остаётся в body, data-link-only сбрасывается при выключении. Переход к фото из существующей тестовой медиатеки: photo479,25px, compact thumbnail35px, большого cover нет, overflow0; после удаления только из проверочного черновика no-photo layout возвращается. На viewport390 mobile post362/link346px, desktop link360px, overflow0 в обоих режимах; viewport сброшен. Новые материалы/approval/schedule/dispatch не сохранялись, существующие пользовательские несохранённые вкладки не перезагружались. Референс вернулся к исходным mobile/dark. Новая вкладка оставлена для приёмки в mobile/dark без фотографии.
+
+Артефакты только приватно: .local/reports/vk-no-photo/reference.json, btty-matrix.json, verified-comparison.json, interaction-results.json, {mobile,desktop}-{dark,light}.jpg и viewport-390.jpg. Предыдущие частичные screenshots до исправления не являются итоговой приёмкой. Первое открытие новой вкладки попало в короткое startup502; после ready выполнена перезагрузка исключительно этой пустой проверочной вкладки, штатный preview загрузился. Повторять прежние API/unit/Telegram/MAX широкие матрицы не требовалось: network boundary, writer/DB schema и остальные renderers не изменялись. Рабочий14007 и реальные отправки прежние, merge не выполняется.

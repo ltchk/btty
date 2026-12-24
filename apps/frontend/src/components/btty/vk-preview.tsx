@@ -8,7 +8,7 @@ import { useSocialLinkPreviewData } from './social-link-preview';
 import { PreviewPhoto } from './preview-photo';
 
 function VkIcon({name}:{name:string}){
-  return <svg viewBox={name==='next'?'0 0 20 20':'0 0 24 24'} aria-hidden="true"><use href={'/btty-preview/vk/icons.svg#ico-preview-vk-'+name}/></svg>;
+  return <svg viewBox={name==='next'?'0 0 20 20':name==='bookmark'?'0 0 28 28':'0 0 24 24'} aria-hidden="true"><use href={'/btty-preview/vk/icons.svg#ico-preview-vk-'+name}/></svg>;
 }
 
 export function VkPreview({name,picture,body,format='html',media,settings,timestamp}:{
@@ -30,15 +30,25 @@ export function VkPreview({name,picture,body,format='html',media,settings,timest
         <div className="b-vk-author"><span className="b-vk-name">{name}</span><time className="b-vk-header-date" dateTime={now?.toISOString()}>{date}</time></div>
         <span className="b-vk-more"><VkIcon name="more"/></span>
       </header>
+      <div className="b-vk-content" data-link-only={!!url&&!media.length}>
       {!!body&&<div className="b-vk-body"><RichPreview body={html} format={created?'html':format}/></div>}
       {!!media.length&&<div className="b-vk-media" data-count={media.length}>
         {media.map((item,index)=><div className="b-vk-media-item" key={item.id||item.path+index}>{hasExtension(item.path,'mp4')?<VideoOrImage src={item.path} autoplay={false} isContain/>:<PreviewPhoto src={item.path}/>}</div>)}
       </div>}
-      {url&&<a className="b-vk-link" data-with-media={!!media.length} href={url} target="_blank" rel="noopener noreferrer" aria-label="Превью ссылки" aria-busy={!data}>
-        {imageUrl&&<img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={onImageError}/>}
-        <span><strong>{data?.title||domain}</strong><small>{domain}/</small>{!media.length&&data?.description&&<p>{data.description}</p>}</span>
-        <VkIcon name="next"/>
+      {url&&<a className="b-vk-link" data-with-media={!!media.length} data-image={!!imageUrl} href={url} target="_blank" rel="noopener noreferrer" aria-label="Превью ссылки" aria-busy={!data}>
+        {media.length?<>
+          {imageUrl&&<img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={onImageError}/>}
+          <span><strong>{data?.title||domain}</strong><small>{domain}/</small></span>
+          <VkIcon name="next"/>
+        </>:<>
+          {imageUrl&&<span className="b-vk-link-cover">
+            <img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={onImageError}/>
+            <span className="b-vk-link-bookmark"><VkIcon name="bookmark"/></span>
+          </span>}
+          <span className="b-vk-link-caption"><strong>{data?.title||domain}</strong><small>{domain}</small></span>
+        </>}
       </a>}
+      </div>
       <footer className="b-vk-footer">
         <span className="b-vk-reactions" aria-label="Реакции в предпросмотре">
           <span><VkIcon name="like"/></span><span><VkIcon name="comment"/></span><span><VkIcon name="share"/></span>

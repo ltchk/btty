@@ -21,6 +21,8 @@
 
 Последнее поручение: VK feed preview по открытому PMP, mobile/desktop и обе темы; целевая браузерная проверка как Telegram/MAX. Проверить и исправить MAX photo radius и Telegram photo composition по добавленной владельцем фотографии. Только14037; прежний запрет дополнительных проверок для этих задач superseded. Фото референса только в приватной изолированной тестовой медиатеке, не в Git/public. USER unsaved drafts не менять/не сохранять. Сохранять server gates, ARTICLE/главную/14007. Параметры/результаты — docs/btty/VK_PREVIEW.md.
 
+Уточнение VK: после удаления фотографии владелец разрешил привести именно no-media link card к PMP в mobile/desktop и обеих темах. Mobile: отдельная1,2:1 карточка/рамка/закладка/заголовок+домен; desktop: обложка2,24:1 и подпись над body. Убрать лишние description/chevron, сохранить исходный URL и protected metadata/settings flow. Только14037; исходные unsaved drafts не reload/save. Целевая browser matrix и одна инкрементальная frontend build, без повторных широких suites. Photo preview/Telegram/MAX/ARTICLE/главную/14007/server gates не перерабатывать. Результат — VK_PREVIEW.md.
+
 ## Разрешение владельца — универсальный автопостинг, этап6
 
 Этап5.1 принят после независимой визуальной проверки. Разрешены полные frontend/backend/orchestrator builds на существующих зависимостях, штатная авторизация без fixture issuer, свежая копия рабочей БД и обоих media volumes с проверкой восстановления, миграция на изолированной копии, затем рабочая миграция и deployment14007 после успешных проверок. Сохранить все существующие данные/историю и утверждённый UI; ARTICLE/SOCIAL/calendar/review/dispatch приёмка только через fake. Реальные отправки, ИИ/Make/внешние интеграции/DNS/VPS, merge btty/main и дальнейшие этапы не разрешены.

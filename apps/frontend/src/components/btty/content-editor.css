@@ -258,9 +258,9 @@ body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary
 }
 
 /* Selection toolbar: non-modal, scoped to the current SOCIAL Tiptap instance. */
-.btty.b-pmp.b-social-selection-toolbar { position:fixed; z-index:320; max-width:calc(100vw - 16px); padding:7px; border:0; border-radius:12px; background:var(--b-surface); color:var(--b-ink); box-shadow:0 6px 24px rgba(0,0,0,.15); font-weight:500; }
-.b-social-selection-tools { display:flex; align-items:center; overflow-x:auto; scrollbar-width:thin; }
-.btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button { display:flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; height:32px; min-height:32px; padding:5px; border:0; border-radius:4px; background:transparent; color:inherit; }
+.btty.b-pmp.b-social-selection-toolbar { position:fixed; z-index:320; width:max-content; min-width:0; max-width:calc(100vw - 16px); box-sizing:border-box; right:auto; padding:7px; border:0; border-radius:12px; background:var(--b-surface); color:var(--b-ink); box-shadow:0 6px 24px rgba(0,0,0,.15); font-weight:500; }
+.b-social-selection-tools { display:flex; width:max-content; min-width:0; max-width:100%; align-items:center; overflow-x:auto; scrollbar-width:thin; }
+.btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button { display:flex; align-items:center; justify-content:center; flex:0 0 40px; width:40px; height:32px; min-height:32px; padding:5px; border:0; border-radius:4px; background:transparent; color:inherit; }
 .btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button[data-group] { margin-left:7px; position:relative; }
 .b-social-selection-tools button[data-group]::before { content:''; position:absolute; left:-4px; top:0; bottom:0; width:1px; background:var(--b-border); }
 .btty.b-pmp.b-social-selection-toolbar .b-social-selection-tools button svg { width:21px; height:21px; flex:none; }

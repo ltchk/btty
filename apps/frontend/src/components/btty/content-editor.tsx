@@ -39,6 +39,7 @@ import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFor
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl, SocialLinkCard } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
+import { SocialPreviewColumns } from './social-preview-columns';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -543,7 +544,7 @@ export function SocialEditor({
                     value: [{ content: effective.body, image: shownPictures }],
                   }}
                 >
-            <div className="b-social-columns" data-empty={destinations.length === 0}>
+            <SocialPreviewColumns empty={destinations.length === 0} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
               <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={setCurrent} disabled={busy || uploading} />
               <div className="b-social-compose-stack">
@@ -685,7 +686,7 @@ export function SocialEditor({
                   <p className="b-muted">Пока нет сообщений.</p>
                 </section>
               </aside>
-            </div>
+            </SocialPreviewColumns>
             </IntegrationContext.Provider>
           )}
           {(tab === 'delivery' || tab === 'planning') && (

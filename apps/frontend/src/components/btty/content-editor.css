@@ -333,6 +333,9 @@ body.dark .b-telegram-body :is(code,pre) { background:#1f2428; }
 .b-telegram-post-meta { display:flex; align-items:center; justify-content:flex-end; height:14px; gap:3.5px; padding:0 7px; margin:0 2.625px 2.625px 0; color:var(--tg-meta); font-size:var(--tg-time); font-weight:500; line-height:1; white-space:nowrap; }
 [data-preview-mode="desktop"] .b-telegram-post-meta { height:19.25px; margin:0; gap:7px; }
 .b-telegram-views { display:inline-flex; align-items:center; gap:2.625px; }
+/* Compatibility with the retained 14037 bundle until its next source build. */
+.btty.b-pmp .b-telegram-views[title="Просмотры появятся после публикации"] { font-size:0; }
+.btty.b-pmp .b-telegram-views[title="Просмотры появятся после публикации"]::after { content:'1'; font-size:var(--tg-time); }
 .b-telegram-eye { display:inline-flex; width:12.25px; height:7.875px; }
 .b-telegram-eye-desktop,.b-telegram-tail-desktop { display:none; }
 [data-preview-mode="desktop"] .b-telegram-eye-mobile,[data-preview-mode="desktop"] .b-telegram-tail-mobile { display:none; }

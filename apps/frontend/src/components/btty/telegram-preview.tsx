@@ -49,10 +49,10 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
         {!!body&&<div className="b-telegram-body"><RichPreview body={html} format={created?'html':format} telegramSpoilers/></div>}
         {!media.length&&<SocialLinkCard body={body} settings={settings}/>}
         <footer className="b-telegram-post-meta">
-          <span className="b-telegram-views" title={views===undefined?'Просмотры появятся после публикации':'Просмотры'}>
+          <span className="b-telegram-views" title={views===undefined?'Условный счётчик в предпросмотре':'Просмотры'}>
             <span className="b-telegram-eye b-telegram-eye-desktop"><BttyIcon name="telegramView"/></span>
             <span className="b-telegram-eye b-telegram-eye-mobile"><BttyIcon name="telegramViewMobile"/></span>
-            {views===undefined?'—':views}
+            {views??1}
           </span>
           <time dateTime={now?.toISOString()}>{now?.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time>
         </footer>

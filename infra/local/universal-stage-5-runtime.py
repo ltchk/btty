@@ -34,7 +34,7 @@ def build():
  run(['docker','exec','-w','/app/apps/frontend','-e','NODE_OPTIONS=--max-old-space-size=3072','-e','BTTY_LOCAL_BUILD_NO_SOURCEMAPS=1',s['preview'],'/app/node_modules/.bin/next','build'])
  s['frontendBuilt']=True;STATE.write_text(json.dumps(s,indent=2))
 def ready():
- import urllib.request,urllib.error
+ import urllib.request,urllib.error,http.client
  class NoRedirect(urllib.request.HTTPRedirectHandler):
   def redirect_request(self,*args):return None
  client=urllib.request.build_opener(NoRedirect())
@@ -42,7 +42,7 @@ def ready():
   try:
    response=client.open('http://localhost:14037/preview',timeout=2);status=response.status;response.close()
   except urllib.error.HTTPError as error:status=error.code;error.close()
-  except (urllib.error.URLError,TimeoutError):status=0
+  except (urllib.error.URLError,TimeoutError,http.client.RemoteDisconnected,ConnectionError):status=0
   if status==302:return
   time.sleep(1)
  raise RuntimeError('Acceptance preview did not become ready on localhost:14037')
@@ -80,6 +80,9 @@ def start():
   raise RuntimeError('Same-build runtime is already started; readiness is delayed. Refusing duplicate processes.')
  run(['docker','update','--memory','2g','--cpus','1.5',s['preview']])
  run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1'])
+ # Stamp the launched build before probing: a transient disconnect must not
+ # cause another supervisor/frontend to be started on a subsequent attempt.
+ s['runtimeBuildId']=build_id;STATE.write_text(json.dumps(s,indent=2))
  if not s.get('directPreviewPort'):run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf'])
  ready()
  for _ in range(45):

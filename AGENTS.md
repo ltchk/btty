@@ -11,6 +11,8 @@
 
 Уточнение SOCIAL: владелец разрешил загрузку title/description/image сайта для link preview только14037. Переиспользовать mandatory pinned-DNS SSRF guard, bounded requests/redirects, inert HTML, raster normalization и tenant-scoped image cache через session guard; никаких запросов к внутренним адресам/прямых remote img в браузере. Узкие проверки нового network boundary обязательны; новая браузерная приёмка остаётся владельцу. Рабочий14007, DB/migrations/реальные отправки прежние.
 
+Уточнение SOCIAL: владелец попросил сравнить открытые Chrome-вкладки и сделать именно Telegram preview как в PMP: фон, label, fixed bubble, отличия device font/insets/footer. Допускается это точечное браузерное сравнение mobile/desktop; остальные тестовые матрицы не повторять. Исходный unsaved draft не reload/save; новая сборка проверяется в отдельной вкладке14037. Остальные previews/ARTICLE/14007 прежние. Параметры/источники — docs/btty/TELEGRAM_PREVIEW.md.
+
 ## Разрешение владельца — универсальный автопостинг, этап6
 
 Этап5.1 принят после независимой визуальной проверки. Разрешены полные frontend/backend/orchestrator builds на существующих зависимостях, штатная авторизация без fixture issuer, свежая копия рабочей БД и обоих media volumes с проверкой восстановления, миграция на изолированной копии, затем рабочая миграция и deployment14007 после успешных проверок. Сохранить все существующие данные/историю и утверждённый UI; ARTICLE/SOCIAL/calendar/review/dispatch приёмка только через fake. Реальные отправки, ИИ/Make/внешние интеграции/DNS/VPS, merge btty/main и дальнейшие этапы не разрешены.

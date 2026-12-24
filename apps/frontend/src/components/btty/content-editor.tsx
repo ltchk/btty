@@ -38,6 +38,7 @@ import { BttyNativeLocale } from './native-locale';
 import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu, SocialNotice } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl, SocialLinkCard } from './social-link-preview';
+import { TelegramPreview } from './telegram-preview';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -514,6 +515,7 @@ export function SocialEditor({
         ?.component
     ),
     Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
+  const telegramPreview = destination?.platformKey==='telegram' && activeFormat==='post';
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
     <BttyNativeLocale><section className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
@@ -659,7 +661,7 @@ export function SocialEditor({
                 </footer>
               </div>
               </div>
-              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode}>
+              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode} data-telegram={telegramPreview || undefined}>
                 <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>
                 <header className="b-social-preview-head"><h2>Предпросмотр</h2>
                   <div role="group" aria-label="Режим предпросмотра">
@@ -667,15 +669,15 @@ export function SocialEditor({
                     <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
                   </div>
                 </header>
-                <p className="b-social-preview-channel">{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
+                <p className="b-social-preview-channel" hidden={telegramPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
 
                     <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
-                      <PreviewForm settings={effective.settings}>
+                      {telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : <PreviewForm settings={effective.settings}>
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
                           {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>
                         {!shownPictures.length && activeFormat==='post' && (!destination || destination.platformKey==='telegram') && <SocialLinkCard body={effective.body || ''} settings={effective.settings}/>}
-                      </PreviewForm>
+                      </PreviewForm>}
                     </div>
                 </div>
                 <section className="b-social-discussion" hidden={sideMode!=='discussion'} aria-label="Обсуждение материала">

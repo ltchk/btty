@@ -1,6 +1,10 @@
 // Static UI SVGs from PostMyPost, explicitly requested by the product owner.
 // Source/provenance: docs/btty/POSTMYPOST_VISUAL_MATCH.md. No user markup.
 export const referenceIcons = {
+  telegramView: {viewBox:'0 0 16 11',fill:'currentColor',body:'<path fill-rule="evenodd" clip-rule="evenodd" d="M8 0c5.004 0 8 4.43 8 5.5 0 1.07-2.998 5.5-8 5.5S0 6.612 0 5.5 2.997 0 8 0Zm0 1.925c-1.795 0-3.25 1.6-3.25 3.575 0 1.974 1.455 3.575 3.25 3.575s3.25-1.6 3.25-3.575c0-1.974-1.455-3.575-3.25-3.575ZM8 3.3c1.105 0 2 .985 2 2.2 0 1.215-.895 2.2-2 2.2s-2-.985-2-2.2c0-1.215.895-2.2 2-2.2Z"/>'},
+  telegramViewMobile: {viewBox:'0 0 14 9',fill:'currentColor',body:'<path fill-rule="evenodd" clip-rule="evenodd" d="M6.593 0c3.524 0 5.522 3.024 6.372 4.02.076.088.28.24.277.48-.004.24-.21.418-.292.516C12.113 6.008 10.084 9 6.593 9 3.091 9 1.094 6.006.231 5.015.149 4.92.003 4.757 0 4.5c-.002-.257.14-.4.22-.49C1.103 3.01 3.068 0 6.593 0Zm.03 1.45a3.05 3.05 0 1 0 0 6.1 3.05 3.05 0 0 0 0-6.1Zm0 1.75a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z"/>'},
+  telegramTail: {viewBox:'0 0 6 11',fill:'currentColor',body:'<path d="M.857 11H6V0c-.165 1.838-.75 3.732-1.757 5.682C3.468 7.187 2.146 8.585.279 9.875c-.261.18-.349.463-.22.712.127.25.445.413.798.413Z"/>'},
+  telegramTailMobile: {viewBox:'0 0 15 15',fill:'currentColor',body:'<path fill-rule="evenodd" clip-rule="evenodd" d="M5 0c-.002 2.69-.01 6.757-.012 6.769-.278 3.377-1.749 5.99-4.411 7.839-.135.094-.29.392.04.392 4.846 0 11.312.068 14.316-8.285L5 0Z"/>'},
   strike: {
     viewBox:'0 0 24 24', fill:'none',
     body:'<path d="M17 7c-.8-1.6-2.5-2.5-5-2.5-3 0-5 1.5-5 3.5 0 1.2.7 2.2 2 3M5 12h14M8 16c.8 2 2.3 3 4.5 3 2.8 0 4.5-1.4 4.5-3.5 0-.6-.1-1.1-.4-1.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',

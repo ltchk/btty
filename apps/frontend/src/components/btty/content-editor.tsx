@@ -43,6 +43,7 @@ import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
 import { StoryPreview } from './story-preview';
+import {SocialPlatformSettings,hasSocialPlatformSettings} from './social-platform-settings';
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
@@ -161,6 +162,7 @@ export function SocialEditor({
     [pictures, setPictures] = useState<Media[]>([]),
     [destinations, setDestinations] = useState<Destination[]>([]),
     [current, setCurrent] = useState('common'),
+    [editorSession, setEditorSession] = useState(0),
     [dirty, setDirty] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
@@ -254,7 +256,10 @@ export function SocialEditor({
     );
   }, [mediaState.data]);
   useEffect(() => {
-    setCurrent(value => destinations.some(d => d.clientId === value) ? value : destinations[0]?.clientId || 'common');
+    if (!destinations.some(d => d.clientId === current)) {
+      const next = destinations[0]?.clientId || 'common';
+      if (next !== current) {setCurrent(next);setEditorSession(value=>value+1);}
+    }
   }, [destinations]);
   const edit = () => {
     setDirty(true);
@@ -307,6 +312,13 @@ export function SocialEditor({
         setCommon(independentSocialContent(effective));
         setPictures(JSON.parse(JSON.stringify(shownPictures)));
         setFormat(activeFormat);
+      }
+      if (current === existing.clientId) {
+        const next=destinations.find(d=>d.clientId!==existing.clientId)?.clientId || 'common';
+        setCurrent(next);
+        // The last recipient becomes the identical unassigned buffer. Keep
+        // Tiptap mounted instead of blanking its DOM for two successive keys.
+        if(destinations.length>1)setEditorSession(value=>value+1);
       }
       setDestinations(rows => rows.filter(d => d.clientId !== existing.clientId));
       return;
@@ -560,7 +572,7 @@ export function SocialEditor({
                 >
             <SocialPreviewColumns empty={destinations.length === 0} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
-              <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={setCurrent} disabled={busy || uploading} />
+              <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={value=>{setCurrent(value);setEditorSession(session=>session+1);}} disabled={busy || uploading} />
               <div className="b-social-compose-stack">
               <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Публикация'}>
                 <SocialFormatPicker value={destination?.formatKey || format} account={account} disabled={!writable || busy || uploading} onChange={next => {
@@ -606,7 +618,7 @@ export function SocialEditor({
                     mediaActions={activeFormat==='story' ? controls=><StoryUploadBar {...controls} disabled={!writable || busy || uploading}/> : undefined}
                     disableMentions
                   readOnly={!writable || busy}
-                    key={current+':'+(item?.id||'new')}
+                    key={editorSession+':'+(item?.id||'new')}
                     active
                     totalPosts={1}
                     value={effective.body || ''}
@@ -645,7 +657,8 @@ export function SocialEditor({
                     Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
                   </SocialNotice>}
                 </div>
-                {destination && <details className="b-social-settings"><summary>Настройки площадки</summary>
+                {destination && hasSocialPlatformSettings(destination.platformKey) && <SocialPlatformSettings platform={destination.platformKey} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/> }
+                {destination && !hasSocialPlatformSettings(destination.platformKey) && destination.platformKey!=='max' && <details className="b-social-settings"><summary>Настройки площадки</summary>
                   <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
                     const merged={...settings,...(effective.settings?.bttyLinkPreview ? {bttyLinkPreview:effective.settings.bttyLinkPreview} : {})};
                     if (JSON.stringify(merged) !== JSON.stringify(effective.settings)) update({settings:merged});

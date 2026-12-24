@@ -249,3 +249,17 @@ test('no recipients keeps the editable draft but leaves right preview empty with
  expect(text().value).toBe('Текст без аккаунта');
  expect(document.querySelector('.b-social-preview-frame')).toBeTruthy();
 });
+
+
+test('last empty recipient toggles without remounting the text editor; settings belong to its own revision',()=>{
+ render(<SocialEditor/>);
+ const original=text();
+ pick('Редакция');expect(text()).toBe(original);
+ fireEvent.click(screen.getByRole('checkbox',{name:/Отправить без звука/}));
+ expect((screen.getByRole('checkbox',{name:/Отправить без звука/}) as HTMLInputElement).checked).toBe(true);
+ pick('Редакция');expect(text()).toBe(original);
+ expect(screen.queryByRole('checkbox',{name:/Отправить без звука/})).toBeNull();
+ pick('Редакция');expect(text()).toBe(original);
+ expect((screen.getByRole('checkbox',{name:/Отправить без звука/}) as HTMLInputElement).checked).toBe(false);
+ expect(mockRequest).not.toHaveBeenCalled();
+});

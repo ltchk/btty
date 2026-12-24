@@ -292,3 +292,6 @@ body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary
 .b-social-link-card { display:flex; flex-direction:column; gap:4px; padding:10px 12px; margin:0 12px 12px; border-inline-start:3px solid var(--b-accent); border-radius:5px; background:var(--b-soft); overflow-wrap:anywhere; font-size:13px; }
 .b-social-link-card strong { color:var(--b-accent); font-weight:600; }
 .b-social-link-card span { color:var(--b-ink); }
+.b-social-link-card .b-social-link-title { color:var(--b-ink); font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+.btty.b-pmp .b-social-link-card .b-social-link-description { margin:0; color:var(--b-ink); font-size:13px; font-weight:500; line-height:1.4; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.b-social-link-card .b-social-link-image { display:block; width:100%; max-height:320px; object-fit:cover; margin-top:4px; border-radius:4px; }

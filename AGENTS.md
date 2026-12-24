@@ -9,6 +9,8 @@
 
 Уточнение SOCIAL: блок «Ссылка» под инструментами управляет отдельным preview preference активного аккаунта, не удаляет ссылку из body. Сохранять preference в версии через прежний защищённый save/review hash; не затрагивать ARTICLE/14007 и не разблокировать real transport. Уточнение семантики последних трёх formatting buttons отложено владельцем.
 
+Уточнение SOCIAL: владелец разрешил загрузку title/description/image сайта для link preview только14037. Переиспользовать mandatory pinned-DNS SSRF guard, bounded requests/redirects, inert HTML, raster normalization и tenant-scoped image cache через session guard; никаких запросов к внутренним адресам/прямых remote img в браузере. Узкие проверки нового network boundary обязательны; новая браузерная приёмка остаётся владельцу. Рабочий14007, DB/migrations/реальные отправки прежние.
+
 ## Разрешение владельца — универсальный автопостинг, этап6
 
 Этап5.1 принят после независимой визуальной проверки. Разрешены полные frontend/backend/orchestrator builds на существующих зависимостях, штатная авторизация без fixture issuer, свежая копия рабочей БД и обоих media volumes с проверкой восстановления, миграция на изолированной копии, затем рабочая миграция и deployment14007 после успешных проверок. Сохранить все существующие данные/историю и утверждённый UI; ARTICLE/SOCIAL/calendar/review/dispatch приёмка только через fake. Реальные отправки, ИИ/Make/внешние интеграции/DNS/VPS, merge btty/main и дальнейшие этапы не разрешены.

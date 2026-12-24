@@ -1,5 +1,7 @@
 'use client';
-import React from 'react';
+import React, {useEffect,useState} from 'react';
+import {useBtty} from './api';
+import {useVariables} from '@gitroom/react/helpers/variable.context';
 import { BttyIcon } from './icons';
 
 // Parse only the editor's local document. Never request arbitrary remote URLs.
@@ -31,6 +33,22 @@ export function SocialLinkControl({body,settings,disabled,onChange}:{body:string
 }
 export function SocialLinkCard({body,settings}:{body:string;settings?:Record<string,any>}){
   const {url,enabled}=socialLinkState(body,settings);
+  const {request}=useBtty(),{backendUrl}=useVariables();
+  const [result,setResult]=useState<any>();
+  const [failedImage,setFailedImage]=useState('');
+  useEffect(()=>{
+    let live=true;setResult(undefined);setFailedImage('');
+    if(!url||!enabled)return;
+    const timer=setTimeout(()=>{request('/link-preview','POST',{url}).then(data=>{if(live)setResult({forUrl:url,...data});}).catch(()=>{if(live)setResult({forUrl:url,status:'unavailable'});});},500);
+    return ()=>{live=false;clearTimeout(timer);};
+  },[url,enabled,request]);
   if(!url||!enabled)return null;
-  return <div className="b-social-link-card" aria-label="Превью ссылки"><strong>{new URL(url).hostname}</strong><span>{url}</span></div>;
+  const data=result?.forUrl===url?result:undefined;
+  return <div className="b-social-link-card" aria-label="Превью ссылки" aria-busy={!data}>
+    <strong>{new URL(url).hostname}</strong>
+    {data?.title&&<b className="b-social-link-title">{data.title}</b>}
+    {data?.description&&<p className="b-social-link-description">{data.description}</p>}
+    {!data?.title&&!data?.description&&<span>{url}</span>}
+    {data?.imageId&&failedImage!==data.imageId&&<img className="b-social-link-image" src={backendUrl+'/btty/v1/link-preview/images/'+data.imageId} alt="" referrerPolicy="no-referrer" onError={()=>setFailedImage(data.imageId)}/>}
+  </div>;
 }

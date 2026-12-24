@@ -48,6 +48,22 @@ def ready():
  raise RuntimeError('Acceptance preview did not become ready on localhost:14037')
 def start():
  s=load();assert s.get('frontendBuilt')
+ # Owner-authorized public-site metadata reads, only in retained acceptance.
+ # No new published ports and no change to the internal PostgreSQL network.
+ network=s['network']+'-ui'
+ info=json.loads(subprocess.check_output(['docker','inspect',s['preview']]))[0]
+ if network not in info['NetworkSettings']['Networks'] or not info['NetworkSettings']['Networks'][network].get('IPAddress'):
+  ui=json.loads(subprocess.check_output(['docker','network','inspect',network]))[0]
+  assert not ui['Internal'] and s.get('gateway')==s['preview']+'-gateway'
+  # The retained preview already owns a dormant 127.0.0.1:14037 binding;
+  # an external network activates it. Retire only its acceptance gateway so
+  # the same port can be served directly, without recreating either container.
+  assert info['HostConfig']['PortBindings']['5000/tcp']==[{'HostIp':'127.0.0.1','HostPort':'14037'}]
+  gateway_info=json.loads(subprocess.check_output(['docker','inspect',s['gateway']]))[0]
+  if gateway_info['State']['Running']:run(['docker','stop',s['gateway']])
+  if network in info['NetworkSettings']['Networks']:run(['docker','network','disconnect',network,s['preview']])
+  run(['docker','network','connect',network,s['preview']])
+  s['directPreviewPort']=True;STATE.write_text(json.dumps(s,indent=2))
  build_id=subprocess.check_output(['docker','exec',s['preview'],'cat','/app/apps/frontend/.next/BUILD_ID'],text=True,timeout=10).strip()
  probe=['docker','exec',s['preview'],'node','-e',"fetch('http://127.0.0.1:4200/no-picture.jpg',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
  # A readiness retry must not spawn a second frontend/nginx or kill the first
@@ -64,7 +80,8 @@ def start():
   raise RuntimeError('Same-build runtime is already started; readiness is delayed. Refusing duplicate processes.')
  run(['docker','update','--memory','2g','--cpus','1.5',s['preview']])
  run(['docker','exec','-d',s['preview'],'sh','-c','sh /stage5-start.sh > /stage5-report/runtime.log 2>&1'])
- run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf']);ready()
+ if not s.get('directPreviewPort'):run(['docker','exec',s['gateway'],'nginx','-s','reload','-c','/stage5-gateway.conf'])
+ ready()
  for _ in range(45):
   try:
    if subprocess.run(probe,capture_output=True,timeout=20).returncode==0:break

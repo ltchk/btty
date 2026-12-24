@@ -161,3 +161,9 @@ Frontend debounce500ms, ответы старых URL/аккаунтов игн�
 Проверка запущенного14037 через HTTP PASS: анонимный metadata/image запрос401, отсутствие CSRF403, reader POST403, запрещённые URLs400; editorjs.io вернул реальные title/description/imageId, защищённый WebP200 (13408 bytes), чужой showorg403, повторная загрузка вернула тот же cache imageId. Проверки не создавали/редактировали материалы и не вызывали provider transport. Frontend production build/встроенный TypeScript PASS; браузерная визуальная проверка не выполнялась.
 
 Финальный social-link-metadata exit0;7 рабочих ID/images возвращены без deployment/migration. Entry43.63GiB, exit43.57GiB, stock40/25/60 и Docker4CPU/6GiB сохранены; resource watchdog завершён. Предпросмотр остаётся localhost14037/preview, визуальная приёмка владельцем.
+
+## Уточнение трёх последних команд
+
+По новому поручению владельца возобновлена ранее отложенная работа: изучен открытый PMP, исправлены inline code/pre команды и Telegram spoiler presentation. Подробности и совместимость — TELEGRAM_PREVIEW.md. Только отдельный14037; главная/ARTICLE/рабочий14007 и серверный protected writer не меняются. Точечное сравнение и проверка команд разрешены текущим поручением; прежние широкие тестовые матрицы не повторяются.
+
+Frontend build/types и stock monitor social-formatting-reference exit0;7 рабочих контейнеров healthy с прежними ID/images. Три команды и повторные toggles проверены в отдельной Chrome-вкладке без save/approve/dispatch. По уточнению владельца spoiler раскрывается только при наведении и снова скрывается при уходе; сверено с PMP и проверено на14037. Поддержка legacy markup проверена через paste. Скриншоты и точные наблюдения — TELEGRAM_PREVIEW.md; предпросмотр оставлен для владельца.

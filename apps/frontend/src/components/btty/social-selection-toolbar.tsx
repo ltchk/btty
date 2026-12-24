@@ -13,7 +13,7 @@ import { BttyIcon, BttyIconName } from './icons';
 const Italic = Mark.create({name:'italic', parseHTML:()=>[{tag:'em'},{tag:'i'}], renderHTML:()=>['em',0]});
 const Strike = Mark.create({name:'strike', parseHTML:()=>[{tag:'s'},{tag:'del'}], renderHTML:()=>['s',0]});
 const Code = Mark.create({name:'code', code:true, excludes:'_', parseHTML:()=>[{tag:'code'}], renderHTML:()=>['code',0]});
-const Spoiler = Mark.create({name:'spoiler', parseHTML:()=>[{tag:'span[data-btty-spoiler]'}], renderHTML:()=>['span',{'data-btty-spoiler':'true'},0]});
+const Spoiler = Mark.create({name:'spoiler', parseHTML:()=>[{tag:'tg-spoiler'},{tag:'span[data-btty-spoiler]'}], renderHTML:()=>['tg-spoiler',0]});
 const Quote = Node.create({name:'blockquote', group:'block', content:'block+', defining:true, parseHTML:()=>[{tag:'blockquote'}], renderHTML:()=>['blockquote',0]});
 const CodeBlock = Node.create({
   name:'codeBlock', group:'block', content:'text*', marks:'', code:true, defining:true,
@@ -53,8 +53,8 @@ const tools:{name:string;label:string;icon:BttyIconName;group?:boolean}[]=[
   {name:'link',label:'Ссылка',icon:'link',group:true},
   {name:'blockquote',label:'Цитата',icon:'quote',group:true},
   {name:'spoiler',label:'Спойлер',icon:'spoiler',group:true},
-  {name:'codeBlock',label:'Блок кода',icon:'codeBlock'},
-  {name:'code',label:'Код',icon:'inlineCode'},
+  {name:'code',label:'Моноширинный текст',icon:'codeBlock'},
+  {name:'codeBlock',label:'Предформатированный блок',icon:'inlineCode'},
 ];
 
 export function renderSocialSelectionToolbar(editor:Editor) {return <SocialSelectionToolbar editor={editor}/>;}

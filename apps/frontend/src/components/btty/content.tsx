@@ -58,10 +58,12 @@ export function RichPreview({
   body,
   format,
   assetUrl,
+  telegramSpoilers = false,
 }: {
   body: string;
   format: string;
   assetUrl?: (id: string) => string;
+  telegramSpoilers?: boolean;
 }) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -76,6 +78,12 @@ export function RichPreview({
         children = Array.from(e.childNodes).map((n, i) => render(n, i));
       if (['script', 'style', 'iframe', 'object', 'embed', 'svg'].includes(tag))
         return null;
+      // Opt-in Telegram presentation only. Never forward user-supplied classes,
+      // styles or handlers; the original markup stays in the material snapshot.
+      if (telegramSpoilers && (tag === 'tg-spoiler' ||
+        (tag === 'span' && e.hasAttribute('data-btty-spoiler')))) {
+        return <span key={key} className="b-telegram-spoiler" title="Спойлер">{children}</span>;
+      }
       if (tag === 'a') {
         const href = e.getAttribute('href') || '';
         return /^(https?:|mailto:|#)/i.test(href) ? (
@@ -127,7 +135,7 @@ export function RichPreview({
       );
     };
     return Array.from(doc.body.childNodes).map((n, i) => render(n, i));
-  }, [body, format, ready, assetUrl]);
+  }, [body, format, ready, assetUrl, telegramSpoilers]);
   return <div className="b-preview">{content}</div>;
 }
 export function RevisionDiff({ before, after }: { before: any; after: any }) {

@@ -46,7 +46,7 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
         {!!media.length&&<div className="b-telegram-media" data-count={media.length}>
           {media.map((item,index)=><div className="b-telegram-media-item" key={item.id||item.path+index}><VideoOrImage src={item.path} autoplay={false}/></div>)}
         </div>}
-        {!!body&&<div className="b-telegram-body"><RichPreview body={html} format={created?'html':format}/></div>}
+        {!!body&&<div className="b-telegram-body"><RichPreview body={html} format={created?'html':format} telegramSpoilers/></div>}
         {!media.length&&<SocialLinkCard body={body} settings={settings}/>}
         <footer className="b-telegram-post-meta">
           <span className="b-telegram-views" title={views===undefined?'Просмотры появятся после публикации':'Просмотры'}>

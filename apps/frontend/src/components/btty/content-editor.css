@@ -278,7 +278,7 @@ body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary
 .b-social-compose .tiptap blockquote { margin:8px 0; padding:0 12px; border-inline-start:3px solid var(--b-accent); }
 .b-social-compose .tiptap pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px; border-radius:6px; background:var(--b-bg); }
 .b-social-compose .tiptap code { font-family:ui-monospace,monospace; background:var(--b-bg); }
-.b-social-compose .tiptap [data-btty-spoiler] { border-radius:3px; background:var(--b-control); text-decoration:underline dotted; text-underline-offset:3px; }
+.b-social-compose .tiptap :is(tg-spoiler,[data-btty-spoiler]) { border-radius:3px; background:var(--b-control); text-decoration:underline dotted; text-underline-offset:3px; }
 .b-social-compose .tiptap a { color:var(--b-accent); text-decoration:underline; }
 
 .b-social-link-control { display:flex; flex-direction:column; gap:14px; margin-top:14px; min-width:0; }
@@ -323,8 +323,13 @@ body.dark .b-telegram-stage::before { background-image:url('/btty-preview/telegr
 .b-telegram-body ul { list-style:disc; }
 .b-telegram-body ol { list-style:decimal; }
 .b-telegram-body blockquote { margin:4px 0; padding:2px 6px; border-inline-start:2px solid #3f9ed9; background:rgb(63 158 217 / .12); }
-.b-telegram-body pre { margin:4px 0; padding:4px; background:rgb(0 0 0 / .15); overflow-x:auto; }
-.b-telegram-body code { font-family:ui-monospace,monospace; }
+.b-telegram-body :is(code,pre) { font-family:SFMono-Medium,'SF Mono','Segoe UI Mono','Roboto Mono','Ubuntu Mono',Menlo,Consolas,Courier,monospace; font-size:inherit; line-height:inherit; background:#f4f4f4; }
+.b-telegram-body code { border-radius:calc(var(--tg-font) * .3125); }
+body.dark .b-telegram-body :is(code,pre) { background:#1f2428; }
+.b-telegram-body pre { margin:0; padding:calc(var(--tg-font) * .375); white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:auto; }
+.btty.b-pmp .b-telegram-body .b-telegram-spoiler { color:inherit; background:transparent; padding:0 calc(var(--tg-font) * .15); border-radius:calc(var(--tg-font) * .3125); box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.btty.b-pmp .b-telegram-body .b-telegram-spoiler:not(:hover) { color:transparent; background:#828d94; }
+.btty.b-pmp .b-telegram-body .b-telegram-spoiler:not(:hover) * { color:transparent; background:transparent; text-decoration-color:transparent; }
 .b-telegram-post-meta { display:flex; align-items:center; justify-content:flex-end; height:14px; gap:3.5px; padding:0 7px; margin:0 2.625px 2.625px 0; color:var(--tg-meta); font-size:var(--tg-time); font-weight:500; line-height:1; white-space:nowrap; }
 [data-preview-mode="desktop"] .b-telegram-post-meta { height:19.25px; margin:0; gap:7px; }
 .b-telegram-views { display:inline-flex; align-items:center; gap:2.625px; }

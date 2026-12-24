@@ -1,0 +1,36 @@
+'use client';
+import React from 'react';
+import { BttyIcon } from './icons';
+
+// Parse only the editor's local document. Never request arbitrary remote URLs.
+export function socialLinks(body:string):string[] {
+  if(typeof DOMParser==='undefined')return [];
+  const doc=new DOMParser().parseFromString(body,'text/html'), links:string[]=[];
+  const add=(raw:string)=>{try {const url=new URL(raw);if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!links.includes(url.href))links.push(url.href);}catch{}};
+  const walk=(node:Node)=>{
+    if(node.nodeType===1){const element=node as Element;if(element.tagName==='A'){add(element.getAttribute('href')||'');return;}}
+    if(node.nodeType===3){for(const match of (node.textContent||'').matchAll(/https?:\/\/[^\s<>"']+/gi))add(match[0].replace(/[.,;!]+$/,''));}
+    for(const child of Array.from(node.childNodes))walk(child);
+  };
+  walk(doc.body);return links;
+}
+export function socialLinkState(body:string,settings:Record<string,any>|undefined){
+  const urls=socialLinks(body), preference=settings?.bttyLinkPreview;
+  const url=urls.includes(preference?.url)?preference.url:urls[0];
+  return {urls,url,enabled:preference?.enabled!==false};
+}
+export function SocialLinkControl({body,settings,disabled,onChange}:{body:string;settings?:Record<string,any>;disabled:boolean;onChange:(settings:Record<string,any>)=>void}){
+  const {urls,url,enabled}=socialLinkState(body,settings);
+  if(!url)return null;
+  const change=(enabled:boolean,nextUrl=url)=>onChange({...settings,bttyLinkPreview:{enabled,url:nextUrl}});
+  if(!enabled)return <button className="b-social-link-restore" type="button" disabled={disabled} onClick={()=>change(true)}><BttyIcon name="link"/>Показать превью ссылки</button>;
+  return <section className="b-social-link-control" aria-label="Превью ссылки">
+    <header><strong>Ссылка</strong><button type="button" disabled={disabled} title="Убрать превью ссылки, сохранив ссылку в тексте" aria-label="Убрать превью ссылки" onClick={()=>change(false)}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></button></header>
+    <div className="b-social-link-address">{urls.length>1?<select aria-label="Ссылка для предпросмотра" disabled={disabled} value={url} onChange={event=>change(true,event.target.value)}>{urls.map(value=><option key={value} value={value}>{value}</option>)}</select>:<span title={url}>{url}</span>}</div>
+  </section>;
+}
+export function SocialLinkCard({body,settings}:{body:string;settings?:Record<string,any>}){
+  const {url,enabled}=socialLinkState(body,settings);
+  if(!url||!enabled)return null;
+  return <div className="b-social-link-card" aria-label="Превью ссылки"><strong>{new URL(url).hostname}</strong><span>{url}</span></div>;
+}

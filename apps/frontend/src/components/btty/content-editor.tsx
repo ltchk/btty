@@ -37,6 +37,7 @@ import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
 import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu, SocialNotice } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
+import { SocialLinkControl, SocialLinkCard } from './social-link-preview';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -604,6 +605,7 @@ export function SocialEditor({
                     }
                   />}
                 </fieldset>
+                <SocialLinkControl body={effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
                 <div className="b-social-notices">
                   {destination && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
                     Добавьте текст или медиа перед согласованием.
@@ -621,7 +623,8 @@ export function SocialEditor({
                 </div>
                 {destination && <details className="b-social-settings"><summary>Настройки площадки</summary>
                   <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
-                    if (JSON.stringify(settings) !== JSON.stringify(effective.settings)) update({settings});
+                    const merged={...settings,...(effective.settings?.bttyLinkPreview ? {bttyLinkPreview:effective.settings.bttyLinkPreview} : {})};
+                    if (JSON.stringify(merged) !== JSON.stringify(effective.settings)) update({settings:merged});
                   }}>{null}</ProviderFields>
                 </details>}
               </div>
@@ -671,6 +674,7 @@ export function SocialEditor({
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
                           {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>
+                        {!shownPictures.length && activeFormat==='post' && (!destination || destination.platformKey==='telegram') && <SocialLinkCard body={effective.body || ''} settings={effective.settings}/>}
                       </PreviewForm>
                     </div>
                 </div>

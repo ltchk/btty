@@ -280,3 +280,15 @@ body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary
 .b-social-compose .tiptap code { font-family:ui-monospace,monospace; background:var(--b-bg); }
 .b-social-compose .tiptap [data-btty-spoiler] { border-radius:3px; background:var(--b-control); text-decoration:underline dotted; text-underline-offset:3px; }
 .b-social-compose .tiptap a { color:var(--b-accent); text-decoration:underline; }
+
+.b-social-link-control { display:flex; flex-direction:column; gap:14px; margin-top:14px; min-width:0; }
+.b-social-link-control header { display:flex; justify-content:space-between; align-items:center; }
+.b-social-link-control strong { font-size:16px; font-weight:600; }
+.btty.b-pmp .b-social-link-control header button { display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:0; padding:5px; background:transparent; color:var(--b-muted); border-radius:6px; }
+.b-social-link-control header button:hover { background:var(--b-hover); }
+.b-social-link-address { min-width:0; padding:14px; border:1px solid var(--b-border); border-radius:7px; }
+.btty.b-pmp .b-social-link-address :is(span,select) { display:block; width:100%; min-width:0; padding:10px 14px; border:0; border-radius:7px; background:var(--b-control); color:var(--b-ink); font-size:14px; line-height:19.6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.btty.b-pmp .b-social-link-restore { display:inline-flex; align-items:center; gap:7px; align-self:flex-start; margin-top:14px; padding:5px 0; border:0; color:var(--b-muted); background:transparent; font-size:13px; font-weight:500; }
+.b-social-link-card { display:flex; flex-direction:column; gap:4px; padding:10px 12px; margin:0 12px 12px; border-inline-start:3px solid var(--b-accent); border-radius:5px; background:var(--b-soft); overflow-wrap:anywhere; font-size:13px; }
+.b-social-link-card strong { color:var(--b-accent); font-weight:600; }
+.b-social-link-card span { color:var(--b-ink); }

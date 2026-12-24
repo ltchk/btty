@@ -193,3 +193,9 @@ MAX frontend build/встроенный TypeScript и stock monitor exit0, вс�
 Уточнение VK no-photo: по новому поручению отдельная рамочная mobile link card с bookmark/title/domain и иная desktop cover/caption перед текстом. Source body, protected metadata/settings flow и photo branch сохранены. Mobile/desktop × light/dark параметры и приёмка — VK_PREVIEW.md, раздел «Уточнение без фотографии». Только14037; прежний рабочий deployment/БД и реальные отправки без изменений.
 
 VK no-photo принят технически:4/4 browser mode/theme совпали с измеренной геометрией/цветами; caption/cover/order/bookmark, control delete/restore с сохранением URL, photo→no-photo и390px проверены. Одна frontend build/встроенный TypeScript PASS; stock monitor exit0,45,49→44,43GiB, все7 рабочих IDs/images healthy, без deployment/migration. Итоговая вкладка805690712 оставлена для визуальной приёмки. Подробности/приватные снимки — VK_PREVIEW.md.
+
+## Instagram feed preview
+
+По поручению владельца: отдельный Instagram feed для mobile/desktop, photo/no-media и обеих тем, только14037. Native media/slider/plain-text helper переиспользованы; реальное account name/picture/date, без demo analytics и placeholder изображения. Server validation/review/delivery, другие previews/ARTICLE/главная/14007 остаются прежними. Измерения исходного photo reference и отдельного пустого редактора, источники SVG и результаты — INSTAGRAM_PREVIEW.md.
+
+Instagram: production build/встроенный TypeScript PASS;8/8 photo/no-photo × mobile/desktop × light/dark проверены в отдельной805690767. Fixed411,25px card, media borders/contain, отсутствие placeholder без фото, plain caption с сохранением source formatting/URL, date/comment differences и390px без overflow подтверждены. Исходная светлая тема возвращена; вкладка mobile/light с фото оставлена владельцу. Детали/приватные снимки — INSTAGRAM_PREVIEW.md. Новые материалы/approval/расписание/отправки не сохранялись.

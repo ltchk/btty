@@ -42,6 +42,7 @@ import { TelegramPreview } from './telegram-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
+import { StoryPreview } from './story-preview';
 import { SocialPreviewColumns } from './social-preview-columns';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -266,6 +267,7 @@ export function SocialEditor({
   const activeFormat = destination?.formatKey || format;
   const formatWarnings = destinations.flatMap(d=>{
     const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
+    if(d.formatKey==='story' && targetAccount && (targetAccount.status!=='VERIFIED' || targetAccount.unverifiedFormats?.includes('story'))) return [{...d,account:targetAccount,message:'Для аккаунта «'+(targetAccount.name || d.platformKey)+'» поддержка Story не подтверждена. Отправка этого формата заблокирована.'}];
     return supportsSocialFormat(targetAccount,d.formatKey) ? [] : [{...d,account:targetAccount,
       message:'Аккаунт «'+(targetAccount?.name || d.platformKey)+'» не поддерживает формат «'+(labels[d.formatKey] || d.formatKey)+'».'}];
   });
@@ -523,6 +525,7 @@ export function SocialEditor({
   const maxPreview = destination?.platformKey==='max' && activeFormat==='post';
   const vkPreview = destination?.platformKey==='vk' && activeFormat==='post';
   const instagramPreview = ['instagram','instagram-standalone'].includes(destination?.platformKey || '') && activeFormat==='post';
+  const storyPreview = activeFormat==='story' && ['instagram','instagram-standalone','vk','telegram'].includes(destination?.platformKey || '');
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
     <BttyNativeLocale><section className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
@@ -626,7 +629,7 @@ export function SocialEditor({
                     help="Выберите поддерживаемый тип во вкладке этого аккаунта или снимите аккаунт с публикации. Выбранный тип автоматически не меняется. Сервер не сохраняет материал с неподдерживаемым форматом у привязанного аккаунта; черновик без аккаунтов можно сохранить.">
                     {warning.message}
                   </SocialNotice>)}
-                  {destination && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
+                  {destination && !formatWarnings.some(w=>w.integrationId===destination.integrationId) && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
                     Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
                   </SocialNotice>}
                 </div>
@@ -668,7 +671,7 @@ export function SocialEditor({
                 </footer>
               </div>
               </div>
-              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode} data-telegram={telegramPreview || undefined} data-max={maxPreview || undefined} data-vk={vkPreview || undefined} data-instagram={instagramPreview || undefined}>
+              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode} data-telegram={telegramPreview || undefined} data-max={maxPreview || undefined} data-vk={vkPreview || undefined} data-instagram={instagramPreview || undefined} data-story={storyPreview ? destination?.platformKey : undefined}>
                 <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>
                 <header className="b-social-preview-head"><h2>Предпросмотр</h2>
                   <div role="group" aria-label="Режим предпросмотра">
@@ -676,10 +679,10 @@ export function SocialEditor({
                     <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
                   </div>
                 </header>
-                <p className="b-social-preview-channel" hidden={telegramPreview || maxPreview || vkPreview || instagramPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
+                <p className="b-social-preview-channel" hidden={telegramPreview || maxPreview || vkPreview || instagramPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
 
                     <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
-                      {instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
+                      {storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
                           {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>

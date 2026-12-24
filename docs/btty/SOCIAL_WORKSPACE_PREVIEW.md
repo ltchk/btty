@@ -199,3 +199,7 @@ VK no-photo принят технически:4/4 browser mode/theme совпа�
 По поручению владельца: отдельный Instagram feed для mobile/desktop, photo/no-media и обеих тем, только14037. Native media/slider/plain-text helper переиспользованы; реальное account name/picture/date, без demo analytics и placeholder изображения. Server validation/review/delivery, другие previews/ARTICLE/главная/14007 остаются прежними. Измерения исходного photo reference и отдельного пустого редактора, источники SVG и результаты — INSTAGRAM_PREVIEW.md.
 
 Instagram: production build/встроенный TypeScript PASS;8/8 photo/no-photo × mobile/desktop × light/dark проверены в отдельной805690767. Fixed411,25px card, media borders/contain, отсутствие placeholder без фото, plain caption с сохранением source formatting/URL, date/comment differences и390px без overflow подтверждены. Исходная светлая тема возвращена; вкладка mobile/light с фото оставлена владельцу. Детали/приватные снимки — INSTAGRAM_PREVIEW.md. Новые материалы/approval/расписание/отправки не сохранялись.
+
+## Story Instagram / VK / Telegram
+
+Новые отдельные Story renderers включены только в SOCIAL/story этих провайдеров на14037; feed/ARTICLE прежние. Геометрия/темы/предупреждения о неподдерживаемом и неподтверждённом формате/результаты целевой приёмки — [STORY_PREVIEW.md](STORY_PREVIEW.md). Нет автоматического fallback в feed; server capabilities/review/dispatch и запрет real publishing сохраняются.

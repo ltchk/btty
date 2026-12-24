@@ -163,6 +163,7 @@ export function SocialEditor({
     [destinations, setDestinations] = useState<Destination[]>([]),
     [current, setCurrent] = useState('common'),
     [editorSession, setEditorSession] = useState(0),
+    [settingsOpen, setSettingsOpen] = useState(true),
     [dirty, setDirty] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
@@ -610,6 +611,7 @@ export function SocialEditor({
                 >
                   {(!contentId || item) && <SocialNativeEditor
                     informationOverride={null}
+                    extraTools={destinations.some(d=>hasSocialPlatformSettings(d.platformKey))?<button type="button" className="b-social-settings-toggle" aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
                     selectionExtensions={socialSelectionExtensions}
                     selectionToolbar={renderSocialSelectionToolbar}
                     compact
@@ -657,7 +659,11 @@ export function SocialEditor({
                     Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
                   </SocialNotice>}
                 </div>
-                {destination && hasSocialPlatformSettings(destination.platformKey) && <SocialPlatformSettings platform={destination.platformKey} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/> }
+                {settingsOpen && <SocialPlatformSettings targets={destinations.map(d=>({platformKey:d.platformKey,settings:d.overrides?.settings}))} disabled={!writable || busy || uploading} onClose={()=>setSettingsOpen(false)} onChange={(key,platforms,value)=>{
+                  if(!writable || busy || uploading)return;
+                  edit();
+                  setDestinations(rows=>rows.map(d=>platforms.includes(d.platformKey)?{...d,overrides:{...d.overrides,settings:{...d.overrides?.settings,[key]:value}}}:d));
+                }}/>}
                 {destination && !hasSocialPlatformSettings(destination.platformKey) && destination.platformKey!=='max' && <details className="b-social-settings"><summary>Настройки площадки</summary>
                   <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
                     const merged={...settings,...(effective.settings?.bttyLinkPreview ? {bttyLinkPreview:effective.settings.bttyLinkPreview} : {})};

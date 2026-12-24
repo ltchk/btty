@@ -606,6 +606,7 @@ export const EditorWrapper: FC<{
 export const Editor: FC<{
   // Optional presentation slot; undefined keeps native information unchanged.
   informationOverride?: React.ReactNode;
+  extraTools?: React.ReactNode;
   thumbnailRatios?: Record<string,number>;
   uploadProgress?: (uppy:any)=>React.ReactNode;
   mediaActions?: (controls:{upload:()=>void;paste:()=>Promise<void>})=>React.ReactNode;
@@ -1108,6 +1109,7 @@ export const Editor: FC<{
                         >
                           <EmojiIcon className="mobile:w-[20px] mobile:h-[20px]" />
                         </div>
+                        {props.extraTools}
                         <div className="relative">
                           {emojiPickerOpen && (
                             <div

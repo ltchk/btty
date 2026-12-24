@@ -263,3 +263,18 @@ test('last empty recipient toggles without remounting the text editor; settings 
  expect((screen.getByRole('checkbox',{name:/Отправить без звука/}) as HTMLInputElement).checked).toBe(false);
  expect(mockRequest).not.toHaveBeenCalled();
 });
+
+
+test('shared Telegram preferences persist across active tabs and update only selected compatible versions',()=>{
+ render(<SocialEditor/>);pick('Редакция');
+ fireEvent.click(screen.getByRole('checkbox',{name:/Закрепить/}));
+ pick('Новости');
+ expect(screen.getByRole('checkbox',{name:/Закрепить/}).getAttribute('aria-checked')).toBe('mixed');
+ fireEvent.click(screen.getByRole('checkbox',{name:/Закрепить/}));
+ version('Редакция');expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
+ version('Новости');expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
+ pick('Новости');expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Закрыть настройки'}));
+ expect(screen.queryByRole('region',{name:'Настройки публикации'})).toBeNull();
+ expect(mockRequest).not.toHaveBeenCalled();
+});

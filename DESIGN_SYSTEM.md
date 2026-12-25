@@ -109,3 +109,5 @@ SOCIAL text surface заменяется Editor.js только в14037. Бло�
 Editor.js inline toolbar:37,5px buttons/21px icons,47px height/radius10,5px,5,25px group insets/1px separators; exact PMP light/dark dropdown palette and shadow, active accent without fill. CSS-only14037, native commands unchanged; EDITORJS_SOCIAL.md.
 
 Editor.js toolbar расширен до11 controls: bullet/numbered, bold/italic/underline/strike, link, quote, spoiler/inline code/code block. Сохраняет размеры/палитру PMP; floating panel gap10px над Range, clamp8px; plus/settings в28px полосе слева перед текстом. Placeholder «Напишите текст». Только SOCIAL14037; EDITORJS_SOCIAL.md.
+
+Уточнение границ Editor.js: inline panel располагается над выделением внутри ширины текстового контейнера, CSS anchor фиксирует её левый край и ограничивает max-width; при недостатке места инструменты прокручиваются внутри. Постоянный внутренний32px gutter оставляет plus/settings перед текстом, actions left0 без отрицательного выхода. Проверенные ширины644/400px, обе темы; только14037 CSS overlay без сборки/остановки сервисов.

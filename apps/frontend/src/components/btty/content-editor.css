@@ -748,3 +748,12 @@ body.dark .btty.b-pmp .b-social-block-editor .ce-popover--inline {
   .btty.b-pmp .b-social-block-editor .ce-popover--inline > .ce-popover__container { anchor-name:--b-social-inline; }
   .btty.b-pmp .b-social-block-editor .ce-popover--inline .ce-popover--nested-level-1 > .ce-popover__container { position:fixed; position-anchor:--b-social-inline; left:anchor(left); top:calc(anchor(bottom) + 3px); }
 }
+
+/* Keep SOCIAL controls inside its text editor, including narrow layouts. */
+.btty.b-pmp .b-social-block-editor .codex-editor__redactor { box-sizing:border-box; padding-inline-start:32px; }
+.btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:0; right:auto; }
+@supports (left: anchor(--b-social-text left)) and (max-width: anchor-size(--b-social-text width)) {
+  .btty.b-pmp .b-social-block-editor { anchor-name:--b-social-text; anchor-scope:--b-social-text, --b-social-inline; }
+  .btty.b-pmp .b-social-block-editor .ce-popover--inline > .ce-popover__container { left:anchor(--b-social-text left); max-width:min(calc(100vw - 16px), anchor-size(--b-social-text width)); }
+  .btty.b-pmp .b-social-block-editor .ce-popover--inline .ce-popover--nested-level-1 > .ce-popover__container { max-width:min(calc(100vw - 16px), anchor-size(--b-social-text width)); }
+}

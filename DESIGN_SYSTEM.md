@@ -107,3 +107,5 @@ SOCIAL preferences: Telegram/VK/Instagram показывают открытый 
 SOCIAL text surface заменяется Editor.js только в14037. Блоки/inline toolbar сохраняют BTTY font500/14px/19,6px и palette vars; заголовки18px, quote/code/list styling scoped .b-social-block-editor. Native media/progress/avatars/preferences/preview/header остаются прежними. ARTICLE/Tiptap default без изменений. Подробности — EDITORJS_SOCIAL.md.
 
 Editor.js inline toolbar:37,5px buttons/21px icons,47px height/radius10,5px,5,25px group insets/1px separators; exact PMP light/dark dropdown palette and shadow, active accent without fill. CSS-only14037, native commands unchanged; EDITORJS_SOCIAL.md.
+
+Editor.js toolbar расширен до11 controls: bullet/numbered, bold/italic/underline/strike, link, quote, spoiler/inline code/code block. Сохраняет размеры/палитру PMP; floating panel gap10px над Range, clamp8px; plus/settings в28px полосе слева перед текстом. Placeholder «Напишите текст». Только SOCIAL14037; EDITORJS_SOCIAL.md.

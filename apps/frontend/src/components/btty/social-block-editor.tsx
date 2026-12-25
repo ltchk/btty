@@ -1,7 +1,7 @@
 'use client';
 import React,{useEffect,useRef,useState} from 'react';
 import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,SocialBlock} from './editorjs-content';
-import {blockTool,markTool,decorateEditorJsUi} from './editorjs-tools';
+import {blockTool,blockFormatTool,markTool,decorateEditorJsUi,positionSocialInlineToolbar} from './editorjs-tools';
 
 export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands}:{value:string;onChange:(html:string)=>void;readOnly?:boolean;onFiles:(files:File[])=>void;flushRef:React.MutableRefObject<(()=>void)|undefined>;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void}){
  const holder=useRef<HTMLDivElement>(null),instance=useRef<any>(undefined);
@@ -17,8 +17,11 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   };
   flushRef.current=publish;
   let savedRange:Range|undefined;
-  const selection=()=>{const current=window.getSelection();if(current?.rangeCount&&target.contains(current.getRangeAt(0).commonAncestorContainer))savedRange=current.getRangeAt(0).cloneRange();};
+  let positionFrame=0;
+  const queuePosition=()=>{cancelAnimationFrame(positionFrame);positionFrame=requestAnimationFrame(()=>{if(!disposed)positionSocialInlineToolbar(target,savedRange);});};
+  const selection=()=>{const current=window.getSelection();if(current?.rangeCount){const range=current.getRangeAt(0),start=range.startContainer instanceof Element?range.startContainer:range.startContainer.parentElement;if(target.contains(range.commonAncestorContainer)&&start?.closest('.b-editorjs-block'))savedRange=range.cloneRange();}queuePosition();};
   document.addEventListener('selectionchange',selection);
+  window.addEventListener('resize',queuePosition);window.addEventListener('scroll',queuePosition,true);
   registerCommands({focus:()=>{if(ready)editor.caret.setToLastBlock('end');},insertText:text=>{
    if(!ready||disposed||latest.current.readOnly)return;
    if(!savedRange?.startContainer.isConnected){editor.caret.setToLastBlock('end');selection();}
@@ -27,7 +30,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    const node=document.createTextNode(text);savedRange.deleteContents();savedRange.insertNode(node);savedRange.setStartAfter(node);savedRange.collapse(true);
    const current=window.getSelection();current?.removeAllRanges();current?.addRange(savedRange);publish();
   }});
-  const uiObserver=new MutationObserver(()=>decorateEditorJsUi(target));uiObserver.observe(target,{childList:true,subtree:true});
+  const uiObserver=new MutationObserver(()=>{decorateEditorJsUi(target);queuePosition();});uiObserver.observe(target,{childList:true,subtree:true});
   const onInput=()=>publish();target.addEventListener('input',onInput,true);
   const onPaste=(event:ClipboardEvent)=>{
    if(latest.current.readOnly){event.preventDefault();return;}
@@ -39,27 +42,32 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   target.addEventListener('paste',onPaste,true);
   void import('@editorjs/editorjs').then(async({default:EditorJS})=>{
    if(disposed)return;
+   const blockControls={roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
    const tools:any={
     paragraph:{class:blockTool('p','Текст'),inlineToolbar:true},
     heading:{class:blockTool('h3','Заголовок'),inlineToolbar:true},
     bulletList:{class:blockTool('ul','Маркированный список','<li></li>'),inlineToolbar:true},
     numberList:{class:blockTool('ol','Нумерованный список','<li></li>'),inlineToolbar:true},
     quote:{class:blockTool('blockquote','Цитата'),inlineToolbar:true},
-    codeBlock:{class:blockTool('pre','Блок кода'),inlineToolbar:false},
+    codeBlock:{class:blockTool('pre','Блок кода'),inlineToolbar:['listBullet','listNumber','quoteBlock','preBlock']},
+    listBullet:blockFormatTool('ul','Маркированный список','bullet',blockControls),
+    listNumber:blockFormatTool('ol','Нумерованный список','ordered',blockControls),
+    quoteBlock:blockFormatTool('blockquote','Цитата','quote',blockControls),
+    preBlock:blockFormatTool('pre','Блок кода','inlineCode',blockControls),
     underline:markTool('u','Подчёркнутый','underline'),strike:markTool('s','Зачёркнутый','strike'),
-    spoiler:markTool('tg-spoiler','Спойлер','spoiler'),inlineCode:markTool('code','Моноширинный','inlineCode'),
+    spoiler:markTool('tg-spoiler','Спойлер','spoiler'),inlineCode:markTool('code','Моноширинный','codeBlock'),
    };
    editor=new EditorJS({holder:target,tools,defaultBlock:'paragraph',minHeight:180,autofocus:false,readOnly:!!latest.current.readOnly,
-    inlineToolbar:['bold','italic','underline','strike','link','spoiler','inlineCode'],
+    inlineToolbar:['listBullet','listNumber','bold','italic','underline','strike','link','quoteBlock','spoiler','inlineCode','preBlock'],
     data:{blocks:htmlToSocialBlocks(value)},onChange:publish,
     i18n:{messages:{ui:{blockTunes:{toggler:{'Click to tune':'Настройки блока','or drag to move':'или перетащите'}},inlineToolbar:{converter:{'Convert to':'Преобразовать'}},toolbar:{toolbox:{Add:'Добавить блок'}}},toolNames:{Text:'Текст',Heading:'Заголовок',List:'Список',Quote:'Цитата',Code:'Код',Link:'Ссылка',Bold:'Жирный',Italic:'Курсив'},tools:{link:{'Add a link':'Вставьте ссылку'}},blockTunes:{delete:{Delete:'Удалить','Click to delete':'Нажмите для удаления'},moveUp:{'Move up':'Выше'},moveDown:{'Move down':'Ниже'}}}},
    } as any);
    instance.current=editor;await editor.isReady;
    if(disposed){editor.destroy?.();return;}
    last=socialBlocksToHtml(Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})));
-   decorateEditorJsUi(target);ready=true;
+   decorateEditorJsUi(target);ready=true;queuePosition();
   }).catch(()=>{if(!disposed)setError(true);});
-  return()=>{disposed=true;ready=false;uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
+  return()=>{disposed=true;ready=false;cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
  },[]);
  useEffect(()=>{let active=true;const editor=instance.current;if(editor)void editor.isReady.then(()=>{if(active&&editor.readOnly.isEnabled!==!!readOnly)return editor.readOnly.toggle(!!readOnly);}).catch(()=>{});return()=>{active=false;};},[readOnly]);
  return <div className="b-social-block-editor">{error&&<p role="alert">Не удалось загрузить Editor.js. Исходный текст остаётся в материале; обновите страницу перед редактированием.</p>}<div ref={holder} aria-label="Текст публикации"/>{error&&<div className="b-editorjs-fallback" dangerouslySetInnerHTML={{__html:cleanBlockHtml(value)}}/>}</div>;

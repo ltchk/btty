@@ -9,3 +9,24 @@ test('real Editor.js saver keeps the existing BTTY HTML semantics rather than st
  const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},tools:{paragraph:{class:blockTool('p','Текст'),inlineToolbar:true},numberList:{class:blockTool('ol','Список'),inlineToolbar:true},quote:{class:blockTool('blockquote','Цитата'),inlineToolbar:true},codeBlock:{class:blockTool('pre','Код'),inlineToolbar:false},underline:markTool('u','Подчёркнутый','underline'),spoiler:markTool('tg-spoiler','Спойлер','spoiler'),inlineCode:markTool('code','Код','inlineCode')}} as any);
  try{await editor.isReady;const saved=await editor.save();expect(socialBlocksToHtml(saved.blocks as any)).toBe(html);await editor.readOnly.toggle(true);await expect(editor.save()).rejects.toThrow('read-only');expect(socialBlocksToHtml(Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})))).toBe(html);await editor.readOnly.toggle(false);expect(socialBlocksToHtml((await editor.save()).blocks as any)).toBe(html);editor.blocks.insert('quote',{text:'Новая цитата'});expect(holder.querySelectorAll('blockquote.b-editorjs-block')).toHaveLength(2);}finally{editor.destroy();holder.remove();}
 },15000);
+
+test('inline block formats replace only selected real Core blocks synchronously, retain IDs and toggle off',async()=>{
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const {blockFormatTool}=await import('./editorjs-tools');
+ const holder=document.createElement('div');document.body.append(holder);
+ const html='<p><b>Первый</b> <a href="https://example.com/">ссылка</a> <tg-spoiler>спойлер</tg-spoiler></p><p>Второй</p><p>Не затрагивать</p>';
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},tools:{paragraph:{class:blockTool('p','Текст'),inlineToolbar:true},bulletList:{class:blockTool('ul','Список'),inlineToolbar:true},numberList:{class:blockTool('ol','Список'),inlineToolbar:true},quote:{class:blockTool('blockquote','Цитата'),inlineToolbar:true},codeBlock:{class:blockTool('pre','Код'),inlineToolbar:true}}} as any);
+ let editable=true;const changed=jest.fn(),roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const select=(from:number,to=from)=>{const r=document.createRange(),rows=roots();r.setStart(rows[from],0);r.setEnd(rows[to],rows[to].childNodes.length);const s=window.getSelection()!;s.removeAllRanges();s.addRange(r);return r;};
+ const tool=(tag:'ul'|'ol'|'blockquote'|'pre')=>{const Tool=blockFormatTool(tag,tag,tag==='ul'?'bullet':tag==='ol'?'ordered':tag==='pre'?'inlineCode':'quote',{roots,canEdit:()=>editable,changed});const t=new Tool({api:{blocks:editor.blocks} as any});t.render();return t;};
+ try{
+  await editor.isReady;const ids=[0,1,2].map(i=>editor.blocks.getBlockByIndex(i)!.id);
+  const bullet=tool('ul');bullet.surround(select(0,1));expect(changed).toHaveBeenCalledTimes(1);expect(roots().map(r=>r.dataset.bttyTag)).toEqual(['ul','ul','p']);expect(roots()[0].innerHTML).toContain('<li><b>Первый</b>');expect(bullet.checkState()).toBe(true);
+  const numbered=tool('ol');numbered.surround(select(0,1));expect(roots().map(r=>r.dataset.bttyTag)).toEqual(['ol','ol','p']);numbered.surround(select(0,1));expect(roots().map(r=>r.dataset.bttyTag)).toEqual(['p','p','p']);
+  const quote=tool('blockquote');quote.surround(select(0));expect(roots()[0].dataset.bttyTag).toBe('blockquote');expect(quote.checkState()).toBe(true);expect(roots()[0].querySelector('tg-spoiler')).not.toBeNull();
+  const code=tool('pre');code.surround(select(0));expect(roots()[0].dataset.bttyTag).toBe('pre');expect(roots()[0].textContent).toBe('Первый ссылка спойлер');expect(roots()[0].querySelector('b,a,tg-spoiler')).toBeNull();code.surround(select(0));expect(roots()[0].dataset.bttyTag).toBe('p');
+  expect([0,1,2].map(i=>editor.blocks.getBlockByIndex(i)!.id)).toEqual(ids);expect(roots()[2].textContent).toBe('Не затрагивать');
+  editable=false;const before=socialBlocksToHtml((await editor.save()).blocks as any),count=changed.mock.calls.length;bullet.surround(select(0));expect(changed).toHaveBeenCalledTimes(count);expect(socialBlocksToHtml((await editor.save()).blocks as any)).toBe(before);
+ }finally{editor.destroy();holder.remove();}
+},15000);

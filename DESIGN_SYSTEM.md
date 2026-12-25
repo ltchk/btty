@@ -105,3 +105,5 @@ SOCIAL preferences: Telegram/VK/Instagram показывают открытый 
 Уточнение SOCIAL preferences: один union блок выбранных площадок, h5 15,75px/700, справа close36,75px/icon21px; header margin-bottom7px, frame2px var(--b-border)/radius7,29167/padding14, labels7px10,5px/description12,25px. Точечные свойства только settings; остальные typography прежние. Общие controls без дублирования, mixed при несовпадении значений; закрытие/toolbar gear не меняет revision data.
 
 SOCIAL text surface заменяется Editor.js только в14037. Блоки/inline toolbar сохраняют BTTY font500/14px/19,6px и palette vars; заголовки18px, quote/code/list styling scoped .b-social-block-editor. Native media/progress/avatars/preferences/preview/header остаются прежними. ARTICLE/Tiptap default без изменений. Подробности — EDITORJS_SOCIAL.md.
+
+Editor.js inline toolbar:37,5px buttons/21px icons,47px height/radius10,5px,5,25px group insets/1px separators; exact PMP light/dark dropdown palette and shadow, active accent without fill. CSS-only14037, native commands unchanged; EDITORJS_SOCIAL.md.

@@ -754,6 +754,14 @@ body.dark .btty.b-pmp .b-social-block-editor .ce-popover--inline {
 .btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:0; right:auto; }
 @supports (left: anchor(--b-social-text left)) and (max-width: anchor-size(--b-social-text width)) {
   .btty.b-pmp .b-social-block-editor { anchor-name:--b-social-text; anchor-scope:--b-social-text, --b-social-inline; }
-  .btty.b-pmp .b-social-block-editor .ce-popover--inline > .ce-popover__container { left:anchor(--b-social-text left); max-width:min(calc(100vw - 16px), anchor-size(--b-social-text width)); }
+  /* The two native tool sets have fixed button/group geometry. Use the same
+     width for sizing and clamping so the Range centre wins until an edge. */
+  .btty.b-pmp .b-social-block-editor .ce-popover--inline > .ce-popover__container {
+    --b-inline-panel-width:calc(11 * 37.5px + 10.5px + 4 * 11.5px);
+    width:var(--b-inline-panel-width);
+    max-width:min(calc(100vw - 16px), anchor-size(--b-social-text width));
+    left:clamp(anchor(--b-social-text left), var(--b-inline-left,8px), calc(anchor(--b-social-text right) - min(var(--b-inline-panel-width), calc(100vw - 16px), anchor-size(--b-social-text width))));
+  }
+  .btty.b-pmp .b-social-block-editor .ce-popover--inline > .ce-popover__container:not(:has(> .ce-popover__items > [data-item-name="bold"])) { --b-inline-panel-width:calc(4 * 37.5px + 10.5px + 11.5px); }
   .btty.b-pmp .b-social-block-editor .ce-popover--inline .ce-popover--nested-level-1 > .ce-popover__container { max-width:min(calc(100vw - 16px), anchor-size(--b-social-text width)); }
 }

@@ -2,13 +2,14 @@ import { parseFragment, serialize } from 'parse5';
 import DOMPurify from 'isomorphic-dompurify';
 // Canonical articles need ordered lists/emphasis/headings that the social editor
 // deliberately omits. Keep the upstream sanitizer and its consumers unchanged.
-export function sanitizeCanonicalHtml(value: string): string {
+export function sanitizeCanonicalHtml(value: string, options: { social?: boolean } = {}): string {
   const paragraphs = value.replace(
     /<(\/?)(div|section|article)\b[^<>]*>/gi,
     '<$1p>'
   );
   const sanitized = DOMPurify.sanitize(paragraphs, {
     ALLOWED_TAGS: [
+      ...(options.social ? ['tg-spoiler'] : []),
       'p',
       'br',
       'strong',
@@ -45,6 +46,7 @@ export function sanitizeCanonicalHtml(value: string): string {
       'col',
     ],
     ALLOWED_ATTR: [
+      ...(options.social ? ['data-btty-spoiler'] : []),
       'dir',
       'href',
       'target',
@@ -61,6 +63,7 @@ export function sanitizeCanonicalHtml(value: string): string {
     ],
     ALLOW_DATA_ATTR: false,
     ADD_URI_SAFE_ATTR: [
+      ...(options.social ? ['data-btty-spoiler'] : []),
       'data-mention-id',
       'data-mention-label',
       'data-btty-asset-version',

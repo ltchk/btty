@@ -72,6 +72,9 @@ importers:
       '@dub/analytics':
         specifier: ^0.0.32
         version: 0.0.32
+      '@editorjs/editorjs':
+        specifier: 2.31.7
+        version: 2.31.7
       '@hookform/resolvers':
         specifier: ^3.3.4
         version: 3.10.0(react-hook-form@7.71.2(react@19.2.4))
@@ -739,6 +742,24 @@ importers:
         version: 3.3.2
 
 packages:
+
+  codex-tooltip@1.1.0:
+    resolution: {integrity: sha512-4AHzIapwZ979nzOPR9YYd8GU+xRAxrc5i5vV6+A6OZRRarLW2ToJZv63E/sYONeJSxUQ1Dyn+PtnVGA3OuoKhA==}
+
+  codex-notifier@1.1.2:
+    resolution: {integrity: sha512-DCp6xe/LGueJ1N5sXEwcBc3r3PyVkEEDNWCVigfvywAkeXcZMk9K41a31tkEFBW0Ptlwji6/JlAb49E3Yrxbtg==}
+
+  '@editorjs/helpers@1.2.3':
+    resolution: {integrity: sha512-8NnWyZhVqfkaDSRTOpayd8oaGkppw00XvOvUIxPB6SZFd9LKgQo31o9v6eDK4XFsbTed8LQt2xmvZFFK9wNTSg==}
+
+  '@editorjs/editorjs@2.31.7':
+    resolution: {integrity: sha512-te4wI1heK3B8s0pz1asyRPEmOglfkb9ex5nvvCN5OUVDLSnohTszI+yyLI73qOIuUWxenIvJYkOuGHzh/a47Hw==}
+
+  '@editorjs/dom@1.2.2':
+    resolution: {integrity: sha512-9PYtANbFKqevHpO/en+8AFIow/lmcTHsVrF5xWUcFcvjSRJqANb+zw9yFMiSu5ISxlWFCNQGWSGEJ5YG/q0l3g==}
+
+  '@editorjs/caret@1.1.0':
+    resolution: {integrity: sha512-dzUjrPV7mtqM0HR/7IwT1/1PfyMxUfe5MRXo9joFmBRDIcrQ5ikbqVxSL9+Hy5tQ+BUWBwqLUgX1UKTJylWW9Q==}
 
   '@0no-co/graphql.web@1.2.0':
     resolution: {integrity: sha512-/1iHy9TTr63gE1YcR5idjx8UREz1s0kFhydf3bBLCXyqjhkIc6igAzTOx3zPifCwFR87tsh/4Pa9cNts6d2otw==}
@@ -15787,6 +15808,28 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  codex-notifier@1.1.2: {}
+
+  codex-tooltip@1.1.0: {}
+
+  '@editorjs/helpers@1.2.3':
+    dependencies:
+      codex-tooltip: 1.1.0
+
+  '@editorjs/editorjs@2.31.7':
+    dependencies:
+      '@editorjs/caret': 1.1.0
+      codex-notifier: 1.1.2
+      codex-tooltip: 1.1.0
+
+  '@editorjs/dom@1.2.2':
+    dependencies:
+      '@editorjs/helpers': 1.2.3
+
+  '@editorjs/caret@1.1.0':
+    dependencies:
+      '@editorjs/dom': 1.2.2
 
   '@0no-co/graphql.web@1.2.0(graphql@16.13.1)':
     optionalDependencies:

@@ -4,7 +4,7 @@ import { ConflictException, Injectable, NotFoundException, UnprocessableEntityEx
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { BttyCasesService } from '../cases/cases.service';
-import { canonicalArticle } from '../cases/article-content';
+import { canonicalSocial } from './social-content';
 import { fingerprint, parse } from '../cases/contracts';
 import { contentSchema } from '../editorial/contracts';
 import { BttyAssetsService } from '../editorial/assets.service';
@@ -44,7 +44,7 @@ export class BttyContentService {
  private async canonical(tx:Tx,org:string,id:string,input:any){
   const c=parse(contentSchema,input),ids=c.media.map(x=>x.assetVersionId);
   if(ids.length&&await tx.bttyAssetVersion.count({where:{organizationId:org,contentItemId:id,id:{in:ids}}})!==ids.length)throw new UnprocessableEntityException({code:'BTTY_ASSET_UNAVAILABLE'});
-  return {...c,...canonicalArticle(c)};
+  return {...c,...canonicalSocial(c)};
  }
  private async account(tx:Tx,org:string,d:any){
   if(!d.integrationId)return;

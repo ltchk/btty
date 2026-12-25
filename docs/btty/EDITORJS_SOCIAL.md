@@ -1,0 +1,41 @@
+# Editor.js в SOCIAL — предпросмотр14037
+
+Поручение владельца: заменить штатный текстовый редактор на https://editorjs.io/ только в отдельном SOCIAL preview. ARTICLE, главная, рабочий14007, рабочая БД/схема и real dispatch не обновляются.
+
+## Интеграция
+
+Root dependency @editorjs/editorjs2.31.7/Apache-2.0 закреплена exact в package.json/pnpm-lock.yaml вместе с integrity-записями его6 новых package entries. Добавление выполнено в существующем retained preview pnpm10.6.1/Node22.23.4, ignore-scripts, без новых образов/clean install/очистки. Менеджер пакетов перепривязал часть существующего окружения (+99/-281); generated lock также переписал unrelated peer hashes/deprecation metadata. В Git оставлены только manifest+Editor.js graph, все прежние versions/peer snapshots/metadata восстановлены. Проверка pnpm install --lockfile-only --offline --frozen-lockfile --ignore-scripts PASS. Node/pnpm глобально не менялись.
+
+SOCIAL Native Editor получил opt-in textEditor/commands slot: Tiptap не монтируется в SOCIAL, но остаётся default для ARTICLE/native consumers. Native media library/Uppy/limits/progress/reordering/emoji/preferences сохранены; inline formatting и блоки принадлежат Editor.js. Dynamic import только в client effect, read-only API, cleanup instance/listeners/selection и stale-callback guards. При ошибке загрузки исходный текст не затирается.
+
+Editor.js JSON не добавляется в DB/schema/snapshot. HTML↔blocks adapter поддерживает абзацы, заголовки, списки/start, цитату, код, ссылку, bold/italic/underline/strike/inline-code и tg-spoiler/legacy span. В UI добавление/перестановка/конверсия блоков выполняется Editor.js; перед сохранением блоки возвращаются в прежний body/format=html и проходят прежний protected Content API. Общие/индивидуальные account versions, настройки, media hashes, review и история прежние. Работа без аккаунтов и clone при добавлении аккаунта прежние.
+
+DOMPurify allowlist применяется до вставки paste/import и при export, разрешены только текстовые теги/атрибуты; img/iframe/script/events/опасные URI не вставляются и не загружаются. Несетевые attrs start/data-btty-spoiler/target/rel выделены в ADD_URI_SAFE_ATTR; href остаётся под URL policy. Медиа не вставляется в HTML, clipboard file идёт только в native onDrop/Uppy и связывается после server result. Link metadata по-прежнему только через прежний защищённый SSRF/cache API.
+
+Input публикуется синхронно, before-action flush снимает последнее DOM-состояние до account/tab/action events. save дополнительно использует immediate body snapshot активного clientId, чтобы быстрая keyboard/screen-reader активация не сохранила старую React closure. Новая версия/аккаунт не может получить запоздалый результат старого экземпляра. Native emoji command сохраняет/возвращает selection и вставляет только text node.
+
+## Проверки и ресурсы
+
+Dependency monitor editorjs-dependency exit0: entry44,77/end41,12GiB. Первоначальная оценка установки0,3GiB/задачи2GiB была превышена перепривязкой monorepo dependencies; это сообщено владельцу. Последующие normal preflight перед build обязательны, без разового исключения ниже40. Никаких очисток/install повторно или новых downloads после успешного install не выполнять.
+
+DOM checks: 26 различных проверок PASS в четырёх целевых suites: 16 прежних SOCIAL; 6 HTML↔blocks (старое форматирование, пустые абзацы, XSS, inline grouping, signed list start, link target/rel); 3 lifecycle/readonly/native file-paste/emoji; 1 с реальным Editor.js Core — saver, readonly roundtrip и вставка блока. Последний провал Core был ошибкой теста: save() в readonly штатно запрещён; тест исправлен на отказ save и сохранность DOM, затем повторный save после выхода из readonly. Adapter-тест обнаружил потерю start/spoiler/target/rel в DOMPurify из-за строгой URI policy для несетевых attrs; исправлено точечным ADD_URI_SAFE_ATTR без ослабления href. Широкие API/server suites не повторялись; схема, права, транзакции review/schedule и transport не менялись.
+
+Первая production frontend compile/TypeScript/prerender/export PASS; monitor editorjs-social-preview exit0. Рабочие семь контейнеров восстановлены с прежними ID/images, migrationOrDeployment=false. В собственной вкладке14037 создан isolated draft fbff971a-d0d0-466f-846c-0ad1330af48f через protected UI: Telegram spoiler+bold+link, quote, numbered list, одна существующая тестовая фотография; VK независимый текст/без фото; shared pin. Первое сохранение PASS. Пользовательские unsaved drafts/reference не reload/save.
+
+## Итоговая проверка сохранения
+
+Финальная production frontend compile/TypeScript/prerender/export PASS. Две сборки в рамках задачи: первый прототип выявил ошибки whitelist/readonly, повторная incremental build включила исправления и доступные русские названия инструментов. Frozen lock offline check после добавления всех6 snapshots PASS; новых установок и скачиваний при завершении нет.
+
+Браузерная проверка выявила ещё одну причину потери спойлера: общий canonicalArticle server sanitizer удалял tg-spoiler/data-btty-spoiler из SOCIAL revision. Сохранение raw overrides не было использовано как обход. Добавлен canonicalSocial: тот же безопасный HTML boundary с двумя точечными SOCIAL-only разрешениями, чтобы spoiler был частью immutable revision и approval hash. Default ARTICLE allowlist/вызывающий canonicalArticle не изменены. 2 новых теста проверяют обе spoiler forms, idempotent roundtrip, отличие hash и удаление active markup; ARTICLE по-прежнему удаляет эти social-only теги. Native Node/server sanitizer отдельно PASS. Проверка типов libraries/btty/tsconfig.stage3.json PASS. Обычный Jest node-env сначала не смог загрузить ESM-зависимость jsdom; тот же test suite выполнен через существующий DOM harness с env=jsdom, а реальный Node/server путь проверен отдельно без mock sanitizer.
+
+Итого28 различных целевых unit/DOM tests в5 suites PASS, две production frontend build/types PASS и targeted backend types PASS. Исправление canonicalSocial подхвачено только retained source overlay API14037 с перезапуском того же preview container; нового backend image/рабочего deployment/миграции нет. Это обязательное исправление сохранения форматирования, а не новый provider/обход approval.
+
+На финальном UI выполнены два полных цикла «правка → В черновик → reload → переключение версии» на том же собственном материале. Telegram сохранил bold/link/spoiler, quote с новой фразой, ol/2li и1 photo; VK сохранил отдельный исходный текст/quote/list и0 media. Shared pin сохранился. Семь inline tools и link input имеют русские accessible names. Light/dark проверены; при390px и1675px horizontal overflow0. Тёмная тема и исходный viewport возвращены, preview оставлен открытым. Скриншоты и DOM proofs приватно: .local/reports/editorjs-social/{editorjs-dark.jpg,editorjs-light.jpg,editorjs-mobile.jpg,acceptance.json}.
+
+Ограничения проверки: новая передача файла через браузер/физическая мобильная клавиатура/cross-browser в этой задаче не проверялись. Native Uppy/media reorder/limits/ошибки сохранены; file paste callback покрыт узким тестом. Реальные отправки, согласование и планирование новых тестовых публикаций не выполнялись. Прежняя CopilotKit runtime_info404 не исправлялась и не считается работой подключённого ИИ.
+
+## Завершение ресурсов
+
+Владелец отдельно разрешил ещё1,5GiB на завершение ниже40GiB, emergency25GiB. Приватный wrapper менял entry floor только в памяти и ограничивал абсолютный дополнительный расход от начала финальной фазы; stock monitor и постоянные40/25/60 не менялись. Финальная сборка: start39,83/min39,72/end40,71GiB, pressure1–2. Перезапуск только preview API: start/min/end41,71GiB, pressure1. Последний замер40,70GiB. Разрешённый бюджет не превышен; новых images/install/downloads/очистки нет; Docker4CPU/6GiB прежний. Оба monitor exit0, фоновых resource watchdog не оставлено.
+
+Во время frontend build штатный preview helper временно останавливал рабочие сервисы ради общего лимита RAM, затем вернул те же7 ID/images/volumes. Финально все7 healthy; working-unchanged.json: sameIdsAndImages=true, migrationOrDeployment=false. Приложение/БД14007 не обновлялись. Предпросмотр http://localhost:14037/preview доступен; отдельный test draft fbff971a-d0d0-466f-846c-0ad1330af48f. Разовое исключение закрыто. Merge и последующий этап не начинать без решения владельца.

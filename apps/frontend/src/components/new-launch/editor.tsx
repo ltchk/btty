@@ -607,6 +607,7 @@ export const Editor: FC<{
   // Optional presentation slot; undefined keeps native information unchanged.
   informationOverride?: React.ReactNode;
   extraTools?: React.ReactNode;
+  textEditor?: (controls:{onFiles:(files:File[])=>void;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void})=>React.ReactNode;
   thumbnailRatios?: Record<string,number>;
   uploadProgress?: (uppy:any)=>React.ReactNode;
   mediaActions?: (controls:{upload:()=>void;paste:()=>Promise<void>})=>React.ReactNode;
@@ -668,6 +669,8 @@ export const Editor: FC<{
   const t = useT();
   const toaster = useToaster();
   const editorRef = useRef<undefined | { editor: any }>(undefined);
+  const customTextCommands=useRef<{focus:()=>void;insertText:(text:string)=>void}>(undefined);
+  const focusText=()=>{if(customTextCommands.current)customTextCommands.current.focus();else editorRef.current?.editor?.commands?.focus('end');};
   const [loading, setLoading] = useState(false);
   // the uploader is created once, so it reads the latest value from here
   const inlineImagesRef = useRef(inlineImages);
@@ -861,6 +864,7 @@ export const Editor: FC<{
 
   const addText = useCallback(
     (emoji: string) => {
+      if(customTextCommands.current){customTextCommands.current.insertText(emoji);return;}
       editorRef?.current?.editor?.commands?.insertContent(emoji);
       editorRef?.current?.editor?.commands?.focus();
     },
@@ -900,7 +904,7 @@ export const Editor: FC<{
     ) {
       return;
     }
-    editorRef?.current?.editor?.commands?.focus('end');
+    focusText();
   }, []);
 
   // phones: the toolbar of the edited post sits right above the on-screen keyboard
@@ -968,7 +972,7 @@ export const Editor: FC<{
                 flat && !!num && 'mobile:pe-[68px]'
               )}
             >
-              <OnlyEditor
+              {props.textEditor?props.textEditor({onFiles:onDrop,registerCommands:commands=>{customTextCommands.current=commands;}}):<OnlyEditor
                 selectionExtensions={props.selectionExtensions}
                 selectionToolbar={props.selectionToolbar}
                 placeholder={props.compact ? 'Напишите текст публикации…' : undefined}
@@ -981,7 +985,7 @@ export const Editor: FC<{
                 paste={paste}
                 autoFocus={autoFocus}
                 ref={editorRef}
-              />
+              />}
             </div>
             <div
               className={clsx(
@@ -992,7 +996,7 @@ export const Editor: FC<{
                 if (editorRef?.current?.editor?.isFocused) {
                   return;
                 }
-                editorRef?.current?.editor?.commands?.focus('end');
+                focusText();
               }}
             />
             {!props.uploadProgress&&<div className="w-full pointer-events-none">
@@ -1020,7 +1024,7 @@ export const Editor: FC<{
                 if (editorRef?.current?.editor?.isFocused) {
                   return;
                 }
-                editorRef?.current?.editor?.commands?.focus('end');
+                focusText();
               }}
             />
             {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple accept="image/*,video/mp4" disabled={props.readOnly||loading} aria-label="Загрузить медиа истории" onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
@@ -1067,7 +1071,7 @@ export const Editor: FC<{
                     toolBar={
                       <div className="flex gap-[5px] mobile:gap-[4px]">
                         {!props.compact && <SignatureBox editor={editorRef?.current?.editor} />}
-                        {editorType !== 'none' && (
+                        {!props.textEditor && editorType !== 'none' && (
                           <>
                             <UText
                               label={props.compact ? 'Подчёркнутый текст' : undefined}
@@ -1098,7 +1102,7 @@ export const Editor: FC<{
                               />
                             </>
                           )}
-                        <div
+                        {<div
                           data-tooltip-id="tooltip"
                           data-tooltip-content={t(
                             'insert_emoji',
@@ -1108,7 +1112,7 @@ export const Editor: FC<{
                           onClick={() => setEmojiPickerOpen(!emojiPickerOpen)}
                         >
                           <EmojiIcon className="mobile:w-[20px] mobile:h-[20px]" />
-                        </div>
+                        </div>}
                         {props.extraTools}
                         <div className="relative">
                           {emojiPickerOpen && (

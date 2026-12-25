@@ -43,6 +43,7 @@ import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
 import { StoryPreview } from './story-preview';
+import {SocialBlockEditor} from './social-block-editor';
 import {SocialPlatformSettings,hasSocialPlatformSettings} from './social-platform-settings';
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
@@ -183,6 +184,8 @@ export function SocialEditor({
     setTopActions(document.getElementById('b-social-top-actions'));
     if (window.matchMedia?.('(max-width:820px)').matches) setSideCollapsed(true);
   }, []);
+  const blockFlushRef=useRef<(()=>void)|undefined>(undefined);
+  const blockSnapshot=useRef<{clientId:string;body:string}>(undefined);
   const assetMime = useRef<Record<string, string>>({});
   const mediaState = useBttyData<any[]>(
     contentId ? '/content/' + contentId + '/assets' : null
@@ -205,6 +208,7 @@ export function SocialEditor({
   useEffect(() => {
     if (!loaded.data || hydrated.current) return;
     hydrated.current = true;
+    blockSnapshot.current=undefined;
     const value = loaded.data;
     setItem(value);
     materialId.current = value.id;
@@ -306,11 +310,13 @@ export function SocialEditor({
     else setPictures(media);
   };
   const toggleAccount = (a: any) => {
+    blockFlushRef.current?.();
+    const activeContent=blockSnapshot.current?.clientId===current?{...effective,body:blockSnapshot.current.body,format:'html'}:effective;
     const existing = destinations.find(d => d.integrationId === a.integrationId);
     edit();
     if (existing) {
       if (destinations.length === 1) {
-        setCommon(independentSocialContent(effective));
+        setCommon(independentSocialContent(activeContent));
         setPictures(JSON.parse(JSON.stringify(shownPictures)));
         setFormat(activeFormat);
       }
@@ -326,7 +332,7 @@ export function SocialEditor({
     }
     const clientId = id();
     const ownFormat = activeFormat;
-    const content = independentSocialContent({...effective,settings:{}});
+    const content = independentSocialContent({...activeContent,settings:{}});
     const media = JSON.parse(JSON.stringify(shownPictures));
     setDestinations(rows => [...rows,{clientId,integrationId:a.integrationId,platformKey:a.platformKey,formatKey:ownFormat,overrides:content,pictures:media}]);
     setCurrent(clientId);
@@ -366,9 +372,14 @@ export function SocialEditor({
     return result;
   }
   async function save() {
+    blockFlushRef.current?.();
+    const snapshot=blockSnapshot.current;
+    const currentBody=snapshot?.clientId===current?snapshot.body:effective.body;
+    const saveCommon=!destination&&snapshot?.clientId==='common'?{...common,body:snapshot.body,format:'html'}:common;
+    const saveDestinations=destinations.map(d=>snapshot?.clientId===d.clientId?{...d,overrides:{...d.overrides,body:snapshot.body,format:'html'}}:d);
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
     if(formatWarnings.length) throw new Error(formatWarnings.map(w=>w.message).join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
-    const materialTitle = title.trim() || stripHtmlValidation('normal', effective.body, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
+    const materialTitle = title.trim() || stripHtmlValidation('normal', currentBody, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
     let owner = materialId.current;
     const original = owner ? await request('/content/' + owner) : null;
     if (original && item && original.version !== item.version)
@@ -387,7 +398,7 @@ export function SocialEditor({
     }
     const media = await freeze(owner!, pictures);
     const bound: {clientId:string;platformKey:string;formatKey:string;integrationId:string|null;overrides:any}[] = [];
-    for (const d of destinations) {
+    for (const d of saveDestinations) {
       const overrides: any = { ...d.overrides };
       if (d.pictures) overrides.media = await freeze(owner!, d.pictures);
       bound.push({
@@ -415,7 +426,7 @@ export function SocialEditor({
       expectedVersion: latest.version,
       title: materialTitle,
       format,
-      common: { ...common, media },
+      common: { ...saveCommon, media },
       destinations: bound,
     });
     const fresh = await request('/content/' + owner);
@@ -546,7 +557,7 @@ export function SocialEditor({
   const storyPreview = activeFormat==='story' && ['instagram','instagram-standalone','vk','telegram'].includes(destination?.platformKey || '');
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
-    <BttyNativeLocale><section className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
+    <BttyNativeLocale><section onClickCapture={()=>blockFlushRef.current?.()} onPointerDownCapture={()=>blockFlushRef.current?.()} onKeyDownCapture={()=>blockFlushRef.current?.()} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
       {topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
@@ -573,7 +584,7 @@ export function SocialEditor({
                 >
             <SocialPreviewColumns empty={destinations.length === 0} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
-              <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={value=>{setCurrent(value);setEditorSession(session=>session+1);}} disabled={busy || uploading} />
+              <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={value=>{blockFlushRef.current?.();setCurrent(value);setEditorSession(session=>session+1);}} disabled={busy || uploading} />
               <div className="b-social-compose-stack">
               <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Публикация'}>
                 <SocialFormatPicker value={destination?.formatKey || format} account={account} disabled={!writable || busy || uploading} onChange={next => {
@@ -611,6 +622,7 @@ export function SocialEditor({
                 >
                   {(!contentId || item) && <SocialNativeEditor
                     informationOverride={null}
+                    textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/>}
                     extraTools={destinations.some(d=>hasSocialPlatformSettings(d.platformKey))?<button type="button" className="b-social-settings-toggle" aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
                     selectionExtensions={socialSelectionExtensions}
                     selectionToolbar={renderSocialSelectionToolbar}

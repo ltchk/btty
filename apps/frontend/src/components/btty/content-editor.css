@@ -749,6 +749,31 @@ body.dark .btty.b-pmp .b-social-block-editor .ce-popover--inline {
   .btty.b-pmp .b-social-block-editor .ce-popover--inline .ce-popover--nested-level-1 > .ce-popover__container { position:fixed; position-anchor:--b-social-inline; left:anchor(left); top:calc(anchor(bottom) + 3px); }
 }
 
+/* Threads reference uses the same compact card in both device modes. */
+.btty.b-pmp .b-social-preview[data-threads="true"] { padding:0; --th-stage:#fff; --th-paper:#fff; --th-ink:#454545; --th-muted:#808080; --th-avatar:#bfbfbf; --th-avatar-ink:#fff; background:var(--th-stage); }
+body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262b; --th-paper:#282e34; --th-ink:#d1d6dc; --th-muted:#8c99a6; --th-avatar:#5f6872; --th-avatar-ink:#d0d5dc; }
+.btty.b-pmp .b-social-preview[data-threads="true"] .b-social-preview-content { position:relative; gap:0; min-height:calc(100dvh - 64.75px); }
+.btty.b-pmp .b-social-preview[data-threads="true"] .b-social-preview-head { position:absolute; top:14px; right:14px; z-index:3; }
+.btty.b-pmp .b-social-preview[data-threads="true"] .b-social-preview-frame { width:100%; max-width:none; align-self:stretch; border:0; border-radius:0; background:transparent; }
+.b-threads-stage { min-height:calc(100dvh - 64.75px); padding:73.5px 14px; background:var(--th-stage); color:var(--th-ink); }
+.b-threads-label { display:table; margin:0 auto 14px; padding:3.5px 10.5px; border-radius:13.125px; background:#000; color:#fff; font-size:14px; font-weight:500; line-height:19.6px; }
+.b-threads-post { box-sizing:border-box; width:393.75px; max-width:100%; margin:0 auto; padding:14px; border-radius:8.75px; background:var(--th-paper); color:var(--th-ink); box-shadow:0 0 7px rgba(0,0,0,.1); font-size:14px; font-weight:500; line-height:19.6px; }
+.b-threads-header { display:flex; align-items:center; min-width:0; margin-bottom:14px; }
+.b-threads-header:last-child { margin-bottom:0; }
+.btty.b-pmp .b-threads-avatar { display:block; flex:0 0 36.75px; width:36.75px; height:36.75px; min-width:36.75px; border-radius:50%; object-fit:cover; background:var(--th-avatar); color:var(--th-avatar-ink); }
+.btty.b-pmp .b-threads-avatar-fallback { text-align:center; font:500 14px/36.75px var(--b-font); text-transform:uppercase; }
+.b-threads-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; flex:1; min-width:0; margin:0 14px 0 7px; overflow-wrap:anywhere; font-size:12.25px; line-height:14.7px; }
+.b-threads-more { display:flex; align-items:center; justify-content:center; flex:0 0 36.75px; height:36.75px; color:var(--th-muted); }
+.b-threads-more svg { width:21px; height:21px; }
+.b-threads-body { white-space:pre-wrap; overflow-wrap:anywhere; }
+.b-threads-overflow { color:#fb5050; }
+.b-threads-media { position:relative; display:flex; flex-direction:column; gap:5.25px; margin-top:14px; }
+.b-threads-header + .b-threads-media { margin-top:0; }
+.b-threads-media::after { content:'Сетка и размер изображений после публикации будет выглядеть иначе.'; display:none; position:absolute; bottom:0; width:100%; padding:9.1875px; background:#fb5050; color:#fff; font-size:12.25px; line-height:17.15px; text-align:center; pointer-events:none; }
+.b-threads-media:hover::after { display:block; }
+@media (hover:none) { .b-threads-media::after { display:block; } }
+.b-threads-media-item { min-width:0; width:100%; overflow:hidden; border-radius:5.83333px; }
+.btty.b-pmp .b-threads-media-item :is(img,video) { display:block; width:100%; height:auto; object-fit:cover; border-radius:0; }
 /* Keep SOCIAL controls inside its text editor, including narrow layouts. */
 .btty.b-pmp .b-social-block-editor .codex-editor__redactor { box-sizing:border-box; padding-inline-start:32px; }
 .btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:0; right:auto; }

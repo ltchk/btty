@@ -316,8 +316,8 @@ export function SocialEditor({
     return [{clientId:d.clientId,integrationId:d.integrationId,platform:d.platformKey,label,accountName:accounts.data?.find(a=>a.integrationId===d.integrationId)?.name||label,count:info.count,limit:info.limit,excess:info.excess,noticeId:'b-social-text-warning-'+d.integrationId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+info.excess+'.'}];
   });
   const textWarnings=textWarningsFor(d=>d.overrides);
-  // The inline guide measures the open text against all selected destinations.
-  // Editing this version never changes another account's body or footer notice.
+  // The inline guide and visible footer measure the open text. Account badges
+  // retain their own version's errors without changing another account's body.
   const annotationWarnings=textWarningsFor(()=>effective);
   const update = (patch: Partial<Content>) => {
     edit();
@@ -651,6 +651,7 @@ export function SocialEditor({
                     }) : null}
                     <WriteOnly><Link className="b-social-add-account" href="/btty/channels" aria-label="Добавить аккаунт" title="Добавить аккаунт"><BttyIcon name="plus" /></Link></WriteOnly>
                   </div>
+                  {textWarnings.map(w=><span key={w.integrationId} className="sr-only" id={w.noticeId}>{w.message}</span>)}
                 </div>
                 {destination?.platformKey==='youtube'&&activeFormat!=='story'&&<label className="b-youtube-editor-title"><span>Заголовок</span><input aria-label="Заголовок видео YouTube" placeholder=" " maxLength={100} value={typeof effective.settings?.title==='string'?effective.settings.title:''} disabled={!writable||busy||uploading} onChange={event=>update({settings:{...effective.settings,type:effective.settings?.type||'public',title:event.target.value}})}/></label>}
                 <fieldset
@@ -704,7 +705,7 @@ export function SocialEditor({
                 <SocialLinkControl body={activeFormat==='story'?'':effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
                 <div className="b-social-notices">
                   {!destinations.length&&<SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
-                  <SocialTextLimitMessages warnings={textWarnings}/>
+                  <SocialTextLimitMessages warnings={annotationWarnings.map(w=>({...w,noticeId:'b-social-editor-text-warning-'+w.integrationId}))}/>
                   {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
                   {destination && activeFormat!=='story' && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
                     Добавьте текст или медиа перед согласованием.

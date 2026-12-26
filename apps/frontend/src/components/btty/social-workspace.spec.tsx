@@ -49,6 +49,8 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
 const text=()=>screen.getByLabelText('Текст публикации') as HTMLTextAreaElement;
 const pick=(name:string)=>fireEvent.click(screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}));
 const version=(name:string)=>fireEvent.click(screen.getByRole('tab',{name:new RegExp(name)}));
+const visibleLimitMessages=()=>Array.from(document.querySelectorAll('.b-social-text-limit-messages > p')).map(e=>e.textContent);
+const accountDescription=(name:string)=>(screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent).filter(Boolean);
 beforeEach(()=>{
   globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}} as any;
   Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
@@ -57,19 +59,22 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();mockRole='ADMIN';mockRequest.mockReset();});
 
-test('text limit notices follow each independent account version and disappear without changing recipients',()=>{
+test('visible text limit notices follow the open text; independent account errors remain accessible',()=>{
  render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'а'.repeat(5000)}});pick('Редакция');pick('Новости');
  const message='Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.';
- expect(screen.getAllByText(message)).toHaveLength(1);
+ expect(visibleLimitMessages()).toEqual([message]);
  for(const name of ['Редакция','Новости']){
   const ids=screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')?.split(' ')||[];
   expect(ids.some(id=>document.getElementById(id)?.textContent===message)).toBe(true);
  }
- version('Редакция');fireEvent.change(text(),{target:{value:'Короткая версия'}});
- expect(screen.getAllByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toHaveLength(1);
+ version('Редакция');fireEvent.change(text(),{target:{value:'а'.repeat(490)}});
+ expect(visibleLimitMessages()).toEqual([]);
+ expect(accountDescription('Новости')).toContain(message);
+ expect(accountDescription('Редакция')).not.toContain(message);
  version('Новости');expect(text().value).toHaveLength(5000);
- pick('Новости');expect(screen.queryByText(/Вы превысили максимальную длину текста/)).toBeNull();
- expect(text().value).toBe('Короткая версия');expect(mockRequest).not.toHaveBeenCalled();
+ expect(visibleLimitMessages()).toEqual([message]);
+ pick('Новости');expect(visibleLimitMessages()).toEqual([]);
+ expect(text().value).toHaveLength(490);expect(mockRequest).not.toHaveBeenCalled();
 });
 
 test('inline markers recalculate the open text after shortening it while account notices and versions stay independent',()=>{
@@ -78,9 +83,9 @@ test('inline markers recalculate the open text after shortening it while account
  expect(annotations().map((w:any)=>w.count)).toEqual([5000,5000]);
  fireEvent.change(text(),{target:{value:'а'.repeat(4500)}});
  expect(annotations().map((w:any)=>[w.count,w.excess])).toEqual([[4500,404],[4500,404]]);
- expect(screen.getByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toBeTruthy();
- expect(screen.getByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 404.')).toBeTruthy();
- fireEvent.change(text(),{target:{value:'а'.repeat(4000)}});expect(annotations()).toEqual([]);
+ expect(accountDescription('Новости')).toContain('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.');
+ expect(visibleLimitMessages()).toEqual(['Вы превысили максимальную длину текста для Telegram. Лишних символов — 404.']);
+ fireEvent.change(text(),{target:{value:'а'.repeat(4000)}});expect(annotations()).toEqual([]);expect(visibleLimitMessages()).toEqual([]);
  version('Новости');expect(text().value).toHaveLength(5000);expect(annotations()).toHaveLength(2);
  version('Редакция');expect(text().value).toHaveLength(4000);expect(mockRequest).not.toHaveBeenCalled();
 });

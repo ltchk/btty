@@ -1,7 +1,8 @@
 import React from 'react';
-import {render, screen, fireEvent, cleanup, waitFor} from '@testing-library/react';
+import {render, screen, fireEvent, cleanup, waitFor, within} from '@testing-library/react';
 import {SocialEditor} from './content-editor';
-import {sameSocialMedia, independentSocialContent} from './social-workspace';
+import {sameSocialMedia} from './social-workspace';
+import {readSocialVersions} from './social-versions';
 
 const mockAccounts = [
   {integrationId:'tg-one', platformKey:'telegram',name:'Редакция',status:'VERIFIED',formats:['post','story','short_video']},
@@ -36,21 +37,23 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
   // not replace its document. This catches hydration hidden by controlled mocks.
   const [document, setDocument] = require('react').useState(value);
   // Native media callbacks may retain the closure from before a text/settings
-  // update. They must still address the same destination by stable clientId.
+  // update. They must still address the same version by its stable key.
   const retainedMediaChange = require('react').useRef(setImages).current;
   require('react').useEffect(()=>setImages(pictures.map((m:any)=>({...m,chosen:false,selected:false}))),[]);
   return <div>
     <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>
     <span data-testid="media-count">{pictures.length}</span>
     <output data-testid="annotation-warnings">{JSON.stringify(textEditor?.({onFiles:()=>{},registerCommands:()=>{}})?.props.limitWarnings||[])}</output>
-    <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([{id:'native-media',path:'/sample.jpg'}])}>Добавить тестовое фото</button>
+    <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([...pictures,{id:'native-media-'+pictures.length,path:'/sample.jpg'}])}>Добавить тестовое фото</button>
   </div>;
 }}));
-const text=()=>screen.getByLabelText('Текст публикации') as HTMLTextAreaElement;
-const pick=(name:string)=>fireEvent.click(screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}));
-const version=(name:string)=>fireEvent.click(screen.getByRole('tab',{name:new RegExp(name)}));
+const version=(index=1)=>within(screen.getByRole('region',{name:'Версия поста '+index}));
+const text=(index=1)=>version(index).getByLabelText('Текст публикации') as HTMLTextAreaElement;
+const pick=(name:string,index=1)=>fireEvent.click(version(index).getByRole('button',{name:'Аккаунт: '+name,exact:true}));
+const add=()=>fireEvent.click(screen.getByRole('button',{name:'Версия поста',exact:true}));
+const body=(value:string,index=1)=>fireEvent.change(text(index),{target:{value}});
 const visibleLimitMessages=()=>Array.from(document.querySelectorAll('.b-social-text-limit-messages > p')).map(e=>e.textContent);
-const accountDescription=(name:string)=>(screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent).filter(Boolean);
+const accountDescription=(name:string)=>(version().getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent).filter(Boolean);
 beforeEach(()=>{
   globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}} as any;
   Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
@@ -59,102 +62,81 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();mockRole='ADMIN';mockRequest.mockReset();});
 
-test('visible text limit notices follow the open text; independent account errors remain accessible',()=>{
- render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'а'.repeat(5000)}});pick('Редакция');pick('Новости');
+test('the footer and annotations follow only the channels in their editor',()=>{
+ render(<SocialEditor/>);body('а'.repeat(5000));pick('Редакция');pick('Новости');
  const message='Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.';
  expect(visibleLimitMessages()).toEqual([message]);
- for(const name of ['Редакция','Новости']){
-  const ids=screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')?.split(' ')||[];
-  expect(ids.some(id=>document.getElementById(id)?.textContent===message)).toBe(true);
- }
- version('Редакция');fireEvent.change(text(),{target:{value:'а'.repeat(490)}});
- expect(visibleLimitMessages()).toEqual([]);
+ expect(accountDescription('Редакция')).toContain(message);
  expect(accountDescription('Новости')).toContain(message);
- expect(accountDescription('Редакция')).not.toContain(message);
- version('Новости');expect(text().value).toHaveLength(5000);
+ expect(JSON.parse(version().getByTestId('annotation-warnings').textContent!)).toHaveLength(2);
+ pick('Новости');add();pick('Новости',2);
+ body('а'.repeat(490));
  expect(visibleLimitMessages()).toEqual([message]);
- pick('Новости');expect(visibleLimitMessages()).toEqual([]);
- expect(text().value).toHaveLength(490);expect(mockRequest).not.toHaveBeenCalled();
-});
-
-test('inline markers recalculate the open text after shortening it while account notices and versions stay independent',()=>{
- render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'а'.repeat(5000)}});pick('Редакция');pick('Новости');version('Редакция');
- const annotations=()=>JSON.parse(screen.getByTestId('annotation-warnings').textContent!);
- expect(annotations().map((w:any)=>w.count)).toEqual([5000,5000]);
- fireEvent.change(text(),{target:{value:'а'.repeat(4500)}});
- expect(annotations().map((w:any)=>[w.count,w.excess])).toEqual([[4500,404],[4500,404]]);
- expect(accountDescription('Новости')).toContain('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.');
- expect(visibleLimitMessages()).toEqual(['Вы превысили максимальную длину текста для Telegram. Лишних символов — 404.']);
- fireEvent.change(text(),{target:{value:'а'.repeat(4000)}});expect(annotations()).toEqual([]);expect(visibleLimitMessages()).toEqual([]);
- version('Новости');expect(text().value).toHaveLength(5000);expect(annotations()).toHaveLength(2);
- version('Редакция');expect(text().value).toHaveLength(4000);expect(mockRequest).not.toHaveBeenCalled();
-});
-
-test('inline guidance includes a selected account whose own saved text is below its limit',()=>{
- render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'Короткая версия'}});pick('Новости');pick('Редакция');
- fireEvent.change(text(),{target:{value:'а'.repeat(4500)}});
- const warnings=JSON.parse(screen.getByTestId('annotation-warnings').textContent!);
- expect(warnings.map((w:any)=>[w.accountName,w.excess])).toEqual([['Новости',404],['Редакция',404]]);
- version('Новости');expect(text().value).toBe('Короткая версия');
- expect(JSON.parse(screen.getByTestId('annotation-warnings').textContent!)).toEqual([]);
+ expect(accountDescription('Редакция')).not.toContain(message);
+ expect(text(2).value).toHaveLength(5000);
+ expect(JSON.parse(version().getByTestId('annotation-warnings').textContent!)).toEqual([]);
+ expect(JSON.parse(version(2).getByTestId('annotation-warnings').textContent!)).toHaveLength(1);
+ body('а'.repeat(4000),2);
+ expect(visibleLimitMessages()).toEqual([]);
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
-test('recipient buttons and version tabs are independent; two accounts of one network keep individual text/media',()=>{
-  render(<SocialEditor/>);
-  fireEvent.change(text(),{target:{value:'Общий текст'}});
-  pick('Редакция');
-  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
-  pick('Новости');
-  version('Редакция');
-  fireEvent.change(text(),{target:{value:'Только редакция'}});
-  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
-  version('Новости');
-  expect(text().value).toBe('Общий текст');
-  expect(screen.getByTestId('media-count').textContent).toBe('0');
-  fireEvent.change(text(),{target:{value:'Только новости'}});
-  version('Редакция');
-  expect(text().value).toBe('Только редакция');
-  expect(screen.getByTestId('media-count').textContent).toBe('1');
-  version('Новости');
-  expect(text().value).toBe('Только новости');
-  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
-  expect(screen.queryByRole('tab',{name:'Все',exact:true})).toBeNull();
-  expect(screen.getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
-  expect(mockRequest).not.toHaveBeenCalled();
+test('one editor serves several accounts and the right column follows selection order',()=>{
+ render(<SocialEditor/>);
+ const input=text();body('Общий текст');pick('Новости');pick('Редакция');
+ expect(text()).toBe(input);
+ expect(screen.queryAllByRole('tab')).toHaveLength(0);
+ expect(screen.queryByRole('tablist')).toBeNull();
+ const cards=()=>[...document.querySelectorAll('.b-telegram-post')].map(e=>[e.querySelector('header')?.textContent,e.querySelector('.b-preview')?.textContent]);
+ expect(cards()).toEqual([['Новости','Общий текст'],['Редакция','Общий текст']]);
+ body('Изменённый текст');
+ expect(cards()).toEqual([['Новости','Изменённый текст'],['Редакция','Изменённый текст']]);
+ pick('Новости');
+ expect(cards()).toEqual([['Редакция','Изменённый текст']]);
+ expect(text()).toBe(input);
 });
 
-test('format switches preserve text/media, reflect active account capabilities, and do not alter another version',()=>{
-  render(<SocialEditor/>);
-  pick('Редакция');pick('Новости');version('Редакция');
-  fireEvent.change(text(),{target:{value:'Содержание'}});
-  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
-  fireEvent.click(screen.getByRole('button',{name:'Story',exact:true}));
-  expect(text().value).toBe('Содержание');
-  expect(screen.getByTestId('media-count').textContent).toBe('1');
-  expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
-  version('Новости');
-  const unsupported=screen.getByRole('button',{name:'Story — не поддерживается аккаунтом'});
-  expect((unsupported as HTMLButtonElement).disabled).toBe(false);
-  fireEvent.click(unsupported);
-  expect(unsupported.getAttribute('aria-pressed')).toBe('true');
-  expect(screen.queryByText('Аккаунт «Новости» не поддерживает формат «История».')).toBeNull();
-  expect(document.querySelector('.b-social-preview-frame')?.getAttribute('data-format')).toBe('story');
-  version('Редакция');
-  expect(screen.getByRole('button',{name:'Story',exact:true}).getAttribute('aria-pressed')).toBe('true');
-  expect(text().value).toBe('Содержание');
+test('a new version copies text and media, starts without recipients and edits independently',()=>{
+ render(<SocialEditor/>);pick('Редакция');body('Первый текст');
+ fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ add();
+ expect(text(2).value).toBe('Первый текст');
+ expect(version(2).getByTestId('media-count').textContent).toBe('1');
+ expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'})).toHaveProperty('disabled',true);
+ expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(1);
+ pick('Новости',2);body('Другая версия',2);
+ fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
+ expect(text().value).toBe('Первый текст');
+ expect(version().getByTestId('media-count').textContent).toBe('1');
+ expect(version(2).getByTestId('media-count').textContent).toBe('2');
+ expect([...document.querySelectorAll('.b-telegram-body')].map(e=>e.textContent)).toEqual(['Первый текст','Другая версия']);
+ expect(mockRequest).not.toHaveBeenCalled();
 });
 
-test('keyboard navigation only activates selected account versions and never exposes COMMON',()=>{
-  render(<SocialEditor/>);pick('Редакция');pick('Новости');
-  version('Редакция');
-  fireEvent.keyDown(screen.getByRole('tab',{name:/Редакция/}),{key:'ArrowDown'});
-  expect(screen.getByRole('tab',{name:/Новости/}).getAttribute('aria-selected')).toBe('true');
-  expect(screen.getAllByRole('button',{name:/Аккаунт:/}).every(b=>b.getAttribute('aria-pressed')==='true')).toBe(true);
-  pick('Новости');
-  expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
-  expect(screen.getByRole('tab',{name:/Редакция/}).getAttribute('aria-selected')).toBe('true');
+test('format and settings are scoped to a version',()=>{
+ render(<SocialEditor/>);pick('Редакция');body('Содержание');
+ fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ add();pick('Новости',2);
+ fireEvent.click(version().getByRole('button',{name:'Story',exact:true}));
+ expect(text().value).toBe('Содержание');
+ expect(version().getByTestId('media-count').textContent).toBe('1');
+ expect(version(2).getByRole('button',{name:'Story — не поддерживается аккаунтом'})).toHaveProperty('disabled',false);
+ expect(version(2).getByRole('button',{name:'Post'}).getAttribute('aria-pressed')).toBe('true');
+ expect([...document.querySelectorAll('.b-social-preview-frame')].map(e=>e.getAttribute('data-format'))).toEqual(['story','post']);
+});
+
+test('removing a version requires confirmation and leaves the other editor mounted',()=>{
+ render(<SocialEditor/>);pick('Редакция');body('Первый');add();pick('Новости',2);body('Второй',2);
+ const second=text(2);
+ fireEvent.click(version().getByRole('button',{name:'Удалить версию 1'}));
+ fireEvent.click(screen.getByRole('button',{name:'Отмена'}));
+ expect(text().value).toBe('Первый');
+ fireEvent.click(version().getByRole('button',{name:'Удалить версию 1'}));
+ fireEvent.click(screen.getByRole('button',{name:'Удалить версию',exact:true}));
+ expect(text()).toBe(second);
+ expect(text().value).toBe('Второй');
+ expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(1);
+ expect(version().getByRole('button',{name:'Аккаунт: Редакция'})).toHaveProperty('disabled',false);
 });
 
 test('read-only role can inspect versions but cannot alter recipients/content/formats',()=>{
@@ -184,20 +166,30 @@ test('draft with no accounts uses only BTTY content API, without fabricated Word
 });
 
 
-test('adding an account snapshots the active text/media, then both accounts remain independent',()=>{
-  render(<SocialEditor/>);pick('Редакция');
-  fireEvent.change(text(),{target:{value:'Первый текст'}});
-  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
-  pick('Новости');version('Новости');
-  expect(text().value).toBe('Первый текст');
-  expect(screen.getByTestId('media-count').textContent).toBe('1');
-  fireEvent.change(text(),{target:{value:'Отдельная копия'}});
-  version('Редакция');
-  expect(text().value).toBe('Первый текст');
-  version('Новости');
-  expect(text().value).toBe('Отдельная копия');
+test('save and reopen keep group order, even when both editors have identical text',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='POST' && path==='/content')return {id:'new-social'};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:'post',title:'Текст',
+     common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides})).reverse()};
+ });
+ render(<SocialEditor/>);body('Текст');pick('Новости');add();pick('Редакция',2);
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(saved?.destinations).toHaveLength(2));
+ const rows=saved.destinations;
+ expect(rows.map((d:any)=>d.overrides.body)).toEqual(['Текст','Текст']);
+ expect(saved.common.settings.bttyPostVersions).toEqual([['["tg-two","post"]'],['["tg-one","post"]']]);
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ cleanup();
+ mockLoaded=await mockRequest('/content/new-social');
+ mockLoaded.publications.forEach((p:any,i:number)=>{p.clientId='copy-'+i;});
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text(2).value).toBe('Текст'));
+ expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
+ body('Только второй',2);expect(text().value).toBe('Текст');
 });
-
 
 test('cold opening waits for hydration before mounting native initial-content editor',async()=>{
   const view=render(<SocialEditor contentId="loaded-social"/>);
@@ -221,18 +213,18 @@ test('native sortable mount echoes do not dirty a saved item; media reorder and 
 });
 
 
-test('retained native media callback survives a new destination object created by text editing',()=>{
-  render(<SocialEditor/>);pick('Редакция');pick('Новости');version('Редакция');
-  fireEvent.change(text(),{target:{value:'Правка до выбора фото'}});
-  fireEvent.click(screen.getByRole('button',{name:'Добавить тестовое фото'}));
-  version('Новости');expect(screen.getByTestId('media-count').textContent).toBe('0');
-  version('Редакция');expect(text().value).toBe('Правка до выбора фото');
-  expect(screen.getByTestId('media-count').textContent).toBe('1');
+test('a retained media callback only updates its own editor after a text change',()=>{
+ render(<SocialEditor/>);pick('Редакция');add();pick('Новости',2);
+ body('Правка до выбора фото');
+ fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ expect(version(2).getByTestId('media-count').textContent).toBe('0');
+ expect(text().value).toBe('Правка до выбора фото');
+ expect(version().getByTestId('media-count').textContent).toBe('1');
 });
 
 test('header mode/collapse actions preserve the editor document and recipients without writing',()=>{
   render(<><div id="b-social-top-actions"/><SocialEditor/></>);
-  pick('Редакция');pick('Новости');version('Редакция');
+  pick('Редакция');pick('Новости');
   fireEvent.change(text(),{target:{value:'Текст перед переключением панели'}});
   fireEvent.click(screen.getByRole('button',{name:'Свернуть правую панель'}));
   expect(document.querySelector('.b-social-page')?.getAttribute('data-side-collapsed')).toBe('true');
@@ -269,20 +261,20 @@ test('cold opening a legacy inherited version materializes its resolved content 
   render(<SocialEditor contentId="loaded-social"/>);
   await waitFor(()=>expect(text().value).toBe('Сохранённая версия'));
   expect(screen.getByTestId('media-count').textContent).toBe('1');
-  pick('Новости');
+  add();pick('Новости',2);
+  expect(text(2).value).toBe('Сохранённая версия');
+  body('Новая копия',2);
   expect(text().value).toBe('Сохранённая версия');
-  fireEvent.change(text(),{target:{value:'Новая копия'}});
-  version('Редакция');expect(text().value).toBe('Сохранённая версия');
   expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
 });
 
-test('snapshot settings are not shared by reference across independent versions',()=>{
-  const active={body:'Текст',format:'html',settings:{nested:{caption:'Исходный'}}};
-  const copy=independentSocialContent(active);
-  copy.settings.nested.caption='Изменённый';
-  expect(active.settings.nested.caption).toBe('Исходный');
+test('saved groups preserve account settings and split a channel with divergent content',()=>{
+ const publications=['Первый','Первый','Второй'].map((body,i)=>({kind:'STANDALONE',clientId:'c'+i,formatKey:'post',platformKey:'telegram',content:{body,format:'html',settings:{pin:i===0}}}));
+ const versions=readSocialVersions({publications,common:{content:{settings:{bttyPostVersions:[['c0','c1','c2']]}}}},id=>id);
+ expect(versions.map(v=>v.content.body)).toEqual(['Первый','Второй']);
+ expect(versions[0].targets.map(t=>t.settings.pin)).toEqual([true,false]);
+ expect(readSocialVersions({publications},id=>id)).toHaveLength(3);
 });
-
 
 test('no recipients keeps the editable draft but leaves right preview empty with reference notice',()=>{
  render(<SocialEditor/>);
@@ -309,14 +301,13 @@ test('last empty recipient toggles without remounting the text editor; settings 
 });
 
 
-test('shared Telegram preferences persist across active tabs and update only selected compatible versions',()=>{
+test('shared Telegram preferences apply to the selected channels of one version',()=>{
  render(<SocialEditor/>);pick('Редакция');
  fireEvent.click(screen.getByRole('checkbox',{name:/Закрепить/}));
  pick('Новости');
  expect(screen.getByRole('checkbox',{name:/Закрепить/}).getAttribute('aria-checked')).toBe('mixed');
  fireEvent.click(screen.getByRole('checkbox',{name:/Закрепить/}));
- version('Редакция');expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
- version('Новости');expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
+ expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
  pick('Новости');expect((screen.getByRole('checkbox',{name:/Закрепить/}) as HTMLInputElement).checked).toBe(true);
  fireEvent.click(screen.getByRole('button',{name:'Закрыть настройки'}));
  expect(screen.queryByRole('region',{name:'Настройки публикации'})).toBeNull();

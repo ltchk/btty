@@ -13,7 +13,6 @@ import { getProviderSettingsMeta } from '@gitroom/frontend/components/new-launch
 import { GeneralPreviewComponent } from '@gitroom/frontend/components/launches/general.preview.component';
 import { IntegrationContext } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
-import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useBtty, useBttyData } from './api';
 import {
@@ -35,9 +34,9 @@ import { AccountAvatar } from './account-avatar';
 import { socialSelectionExtensions, renderSocialSelectionToolbar } from './social-selection-toolbar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
-import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, independentSocialContent, SocialActionMenu, SocialNotice } from './social-workspace';
+import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialActionMenu, SocialNotice } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
-import { SocialLinkControl, SocialLinkCard } from './social-link-preview';
+import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
 import { RichPreview } from './content';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
@@ -55,26 +54,11 @@ import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSett
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
-import {socialTextLimit,socialTextInfo,socialTextCounterRange} from './social-text-limits';
+import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
-type Media = { id: string; path: string; frozen?: boolean };
-type Content = {
-  title?: string;
-  body: string;
-  format: string;
-  media?: any[];
-  settings?: Record<string, any>;
-};
-type Destination = {
-  clientId: string;
-  id?: string;
-  integrationId: string;
-  platformKey: string;
-  formatKey: string;
-  overrides: Partial<Content>;
-  pictures?: Media[];
-};
+import {newSocialVersion,readSocialVersions,versionTargetKey,type Content,type Destination,type Media,type SocialVersion} from './social-versions';
+
 const labels: Record<string, string> = {
   post: 'Пост',
   story: 'История',
@@ -90,8 +74,8 @@ function PreviewForm({settings, children}: {settings: any; children: React.React
 
 // Native Tiptap/uploader/media handlers can retain their initial callbacks.
 // Resolve them against the latest props of this keyed editor instance, rather
-// than a destination object or recipient count captured before a later edit.
-// An unmounted account editor cannot update a different active account.
+// than a version captured before a later edit. Unmounted editors cannot
+// write to another version when a media callback finishes.
 function SocialNativeEditor(props: React.ComponentProps<typeof Editor>) {
   const latest = useRef(props), mounted = useRef(true);
   latest.current = props;
@@ -151,6 +135,250 @@ function ProviderFields({
     </FormProvider>
   );
 }
+function formatWarning(target: Destination, format: string, account: any) {
+  const name = account?.name || target.platformKey;
+  if (format === 'story') {
+    return ['tiktok','tiktok-business'].includes(target.platformKey) ? 'Аккаунт '+name+' не поддерживает Story.' : '';
+  }
+  if (['ok','odnoklassniki'].includes(target.platformKey) && format === 'short_video') {
+    return 'Аккаунт «'+name+'» не поддерживает Reels/Shorts/Clips.';
+  }
+  return supportsSocialFormat(account, format) ? '' : 'Аккаунт «'+name+'» не поддерживает формат «'+labels[format]+'».';
+}
+
+function limitFor(target: Destination, version: SocialVersion) {
+  const meta = getProviderSettingsMeta(Providers.find(p=>p.identifier===target.platformKey)?.component);
+  return socialTextLimit(target.platformKey, version.formatKey, version.pictures.length, meta?.maximumCharacters);
+}
+
+function SocialVersionEditor({version, number, accounts, owners, sizes, disabled, readOnly, update, remove, flushers, snapshots}: {
+  version: SocialVersion;
+  number: number;
+  accounts: any[];
+  owners: Map<string, number>;
+  sizes: ReturnType<typeof useSocialMediaSizes>;
+  disabled: boolean;
+  readOnly: boolean;
+  update: (change: (version: SocialVersion) => SocialVersion) => void;
+  remove?: () => void;
+  flushers: React.MutableRefObject<Set<() => void>>;
+  snapshots: React.MutableRefObject<Map<string,string>>;
+}) {
+  const [settingsOpen, setSettingsOpen] = useState(true);
+  const flushRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    const flush = () => flushRef.current?.();
+    flushers.current.add(flush);
+    return () => { flushers.current.delete(flush); };
+  }, [flushers]);
+
+  const {targets, content, formatKey, pictures} = version;
+  const accountFor = (target: Destination) => accounts.find(a=>a.integrationId===target.integrationId);
+  const info = (target: Destination) => socialTextInfo(content.body,content.format,target.platformKey,limitFor(target,version));
+  const infos = targets.map(info);
+  const counter = infos[0] || socialTextInfo(content.body,content.format,'');
+  const counts = infos.map(info=>info.count);
+  const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
+  const textWarnings: SocialTextWarning[] = [];
+  const mediaWarnings = targets.flatMap(target => {
+    const issues = target.platformKey==='telegram' && formatKey==='story' ? telegramStoryIssues(pictures,sizes)
+      : target.platformKey==='youtube' ? youtubeMediaIssues(pictures,formatKey) : [];
+    return issues.map((issue,i)=>({...issue,integrationId:target.integrationId,clientId:target.clientId+'-'+i,noticeId:'b-social-media-warning-'+target.clientId+'-'+i}));
+  });
+  const formatWarnings = targets.map(target=>({...target,message:formatWarning(target,formatKey,accountFor(target))})).filter(w=>w.message);
+  for (const [index,target] of targets.entries()) {
+    const {count,limit,excess} = infos[index];
+    if (!excess || limit===undefined) continue;
+    const label = ({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[target.platformKey] || platforms[target.platformKey] || target.platformKey;
+    textWarnings.push({...target,platform:target.platformKey,label,accountName:accountFor(target)?.name||label,count,limit,excess,
+      noticeId:'b-social-text-warning-'+target.clientId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+excess+'.'});
+  }
+  const thumbnailRatios = Object.fromEntries(Object.entries(sizes).map(([path,size])=>[path,size.width/size.height]));
+  const settingsTargets = targets.map(target=>({...target,formatKey}));
+  const youtube = targets.find(t=>t.platformKey==='youtube');
+  const settings = targets[0]?.settings || content.settings;
+  const changeBody = (body: string) => {
+    if (body===content.body) return;
+    snapshots.current.set(version.key,body);
+    update(v=>({...v,content:{...v.content,body,format:'html'}}));
+  };
+  const changeMedia = (media: Media[]) => {
+    if (!sameSocialMedia(media,pictures)) update(v=>({...v,pictures:media}));
+  };
+  const changeSettings = (matches: (target: Destination)=>boolean, patch: Record<string,any>) => {
+    update(v=>({...v,targets:v.targets.map(t=>matches(t)?{...t,settings:{...t.settings,...patch}}:t)}));
+  };
+  const toggleAccount = (account: any) => {
+    const existing = targets.find(t=>t.integrationId===account.integrationId);
+    if (existing) {
+      update(v=>({...v,targets:v.targets.filter(t=>t.clientId!==existing.clientId)}));
+      return;
+    }
+    const target = {
+      clientId: id(), integrationId: account.integrationId, platformKey: account.platformKey,
+      settings: {...socialPlatformDefaults(account.platformKey),...(settings?.bttyLinkPreview ? {bttyLinkPreview:settings.bttyLinkPreview} : {})},
+    };
+    update(v=>({...v,targets:[...v.targets,target]}));
+  };
+  const integration: any = {
+    id:targets[0]?.integrationId || 'common', name:targets[0] ? accountFor(targets[0])?.name || targets[0].platformKey : 'Публикация',
+    identifier:targets[0]?.platformKey || '', picture:targets[0] ? accountFor(targets[0])?.picture : undefined,
+    editor:'normal', inBetweenSteps:false, additionalSettings:'[]', time:[],
+  };
+  return <section className="b-social-compose b-home-panel b-stack" aria-label={'Версия поста '+number}>
+    <div className="b-social-version-tools">
+      <SocialFormatPicker value={formatKey} accounts={targets.map(accountFor)}
+        disabled={disabled} onChange={next=>update(v=>({...v,formatKey:next}))}/>
+      {remove && <button className="b-social-remove-version" type="button" aria-label={'Удалить версию '+number} title="Удалить версию" disabled={disabled} onClick={remove}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
+        </svg>
+      </button>}
+    </div>
+    <div className="b-social-account-section">
+      <div className="b-social-accounts" role="group" aria-label="Аккаунты">
+        {accounts.map(account=>{
+          const owner = owners.get(account.integrationId);
+          const chosen = targets.some(t=>t.integrationId===account.integrationId);
+          const taken = owner!==undefined && !chosen;
+          const format = formatWarnings.find(w=>w.integrationId===account.integrationId);
+          const media = mediaWarnings.find(w=>w.integrationId===account.integrationId);
+          const text = textWarnings.find(w=>w.integrationId===account.integrationId);
+          const warning = format || media || text;
+          return <button key={account.integrationId} type="button" className="b-social-account"
+            aria-pressed={chosen} aria-label={'Аккаунт: '+(account.name||account.platformKey)}
+            title={taken?'Выбран в версии '+owner:warning?.message||account.name}
+            aria-describedby={[format&&'b-social-format-warning-'+format.clientId,media?.noticeId,text?.noticeId].filter(Boolean).join(' ')||undefined}
+            disabled={disabled||taken} onClick={()=>toggleAccount(account)}>
+            <AccountAvatar name={account.name||account.platformKey} picture={account.picture} platform={account.platformKey} warning={warning?.message}/>
+            <span>{account.name||account.platformKey}</span>
+            <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>
+          </button>;
+        })}
+        <WriteOnly><Link className="b-social-add-account" href="/btty/channels" aria-label="Добавить аккаунт" title="Добавить аккаунт"><BttyIcon name="plus"/></Link></WriteOnly>
+      </div>
+      {textWarnings.map(w=><span key={w.clientId} className="sr-only" id={w.noticeId}>{w.message}</span>)}
+    </div>
+    {youtube && formatKey!=='story' && <label className="b-youtube-editor-title"><span>Заголовок</span>
+      <input aria-label="Заголовок видео YouTube" placeholder=" " maxLength={100} value={youtube.settings.title||''} disabled={disabled}
+        onChange={event=>changeSettings(t=>t.platformKey==='youtube',{title:event.target.value,type:youtube.settings.type||'public'})}/>
+    </label>}
+    <IntegrationContext.Provider value={{
+      controlledCurrent:targets.length ? integration.id : 'global', integration, allIntegrations:[integration], date:newDayjs(),
+      value:[{content:content.body,image:pictures}],
+    }}>
+      <fieldset disabled={readOnly} className="b-social-editor">
+        <SocialNativeEditor informationOverride={<SocialTextCounter {...counter} range={range}/>}
+          textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={content.body}
+            limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>}
+          extraTools={settingsTargets.some(showsSocialPlatformSettings)?<button type="button" className="b-social-settings-toggle"
+            aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
+          selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
+          compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><SocialUploadProgress uppy={uppy}/>}
+          mediaActions={formatKey==='story'?controls=><StoryUploadBar {...controls} disabled={disabled}/>:undefined}
+          disableMentions readOnly={readOnly} active totalPosts={1} value={content.body} editorType="normal"
+          totalChars={100000} chars={{}} comments={false} selectedIntegration={[]} dummy={false}
+          pictures={pictures} allValues={[{content:content.body,media:pictures}]} onChange={changeBody}
+          setImages={changeMedia} appendImages={media=>changeMedia([...pictures,...media])}/>
+      </fieldset>
+    </IntegrationContext.Provider>
+    {settingsOpen && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
+      onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) && showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}/>}
+    {targets.filter(t=>!hasSocialPlatformSettings(t.platformKey)&&!['max','ok','odnoklassniki'].includes(t.platformKey)).map(t=>
+      <details className="b-social-settings" key={t.clientId}>
+        <summary>Настройки площадки · {accountFor(t)?.name || t.platformKey}</summary>
+        <ProviderFields platform={t.platformKey} readOnly={disabled} settings={t.settings} onChange={changes=>{
+          const merged = {...changes,...(t.settings.bttyLinkPreview?{bttyLinkPreview:t.settings.bttyLinkPreview}:{})};
+          if (JSON.stringify(merged)!==JSON.stringify(t.settings)) changeSettings(row=>row.clientId===t.clientId,merged);
+        }}>{null}</ProviderFields>
+      </details>)}
+    <SocialLinkControl body={formatKey==='story'?'':content.body} settings={settings} disabled={disabled} onChange={next=>{
+      if (targets.length) changeSettings(()=>true,{bttyLinkPreview:next.bttyLinkPreview});
+      else update(v=>({...v,content:{...v.content,settings:next}}));
+    }}/>
+    <div className="b-social-notices">
+      {!targets.length && <SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
+      <SocialTextLimitMessages warnings={textWarnings.map(w=>({...w,noticeId:'b-social-editor-text-warning-'+w.clientId}))}/>
+      {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
+      {!!targets.length && formatKey!=='story' && !counter.text.trim() && !pictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео. Пустой черновик можно сохранить.">
+        Добавьте текст или медиа перед согласованием.
+      </SocialNotice>}
+      {counter.count > 100000 && <SocialNotice>Текст превышает лимит редактора: {counter.count} / 100000.</SocialNotice>}
+      {formatWarnings.map(w=><SocialNotice key={w.clientId} id={'b-social-format-warning-'+w.clientId}
+        help="Выберите поддерживаемый тип в этой версии или снимите аккаунт с публикации.">{w.message}</SocialNotice>)}
+    </div>
+  </section>;
+}
+
+function AccountPreview({version, target, account, previewMode, timestamp}: {
+  version: SocialVersion;
+  target: Destination;
+  account: any;
+  previewMode: 'mobile' | 'desktop';
+  timestamp?: string;
+}) {
+  const {content, pictures: media, formatKey} = version;
+  const {platformKey: platform, settings} = target;
+  const {body, format} = content;
+  const name = account?.name || platforms[platform] || platform;
+  const picture = account?.picture;
+  const integration: any = {
+    id: target.integrationId, name, identifier: platform, picture: picture || '/no-picture.jpg',
+    editor:'normal', inBetweenSteps:false, additionalSettings:'[]', time:[],
+  };
+  const props = {name, picture, body, format, media, timestamp, settings};
+  const mediaKey = media.map(m=>m.id || m.path).join('|');
+  const story = formatKey==='story' && ['instagram','instagram-standalone','vk','telegram'].includes(platform);
+  const post = formatKey==='post';
+  const wordpress = platform==='wordpress' && post;
+  const telegram = platform==='telegram' && !story;
+  const instagram = ['instagram','instagram-standalone'].includes(platform) && !story;
+  const vk = platform==='vk' && post;
+  const max = platform==='max' && post;
+  const threads = platform==='threads' && post;
+  const youtube = platform==='youtube';
+  const tiktok = ['tiktok','tiktok-business'].includes(platform);
+  const ok = ['ok','odnoklassniki'].includes(platform);
+  const limit = limitFor(target,version);
+  const meta = getProviderSettingsMeta(Providers.find(p=>p.identifier===platform)?.component);
+  const Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
+  const article = wordpress ? formatSocialPost(body,format,'wordpress') : null;
+  const VideoPreview = formatKey==='short_video' ? YoutubeShortsPreview : YoutubeFeedPreview;
+  let card: React.ReactNode;
+  if (story) card = <StoryPreview {...props} key={mediaKey} platform={platform}/>;
+  else if (telegram) card = <TelegramPreview {...props} device={previewMode}/>;
+  else if (vk) card = <VkPreview {...props}/>;
+  else if (instagram) card = <InstagramFeedPreview {...props}/>;
+  else if (max) card = <MaxPreview {...props}/>;
+  else if (threads) card = <ThreadsPreview {...props}/>;
+  else if (youtube) card = <VideoPreview {...props} title={settings.title}/>;
+  else if (tiktok) card = <TiktokPreview {...props}/>;
+  else if (ok) card = <OdnoklassnikiPreview {...props} key={mediaKey} formatKey={formatKey}/>;
+  else if (article) card = <div className="b-social-wordpress">
+    {media.map(m=><VideoOrImage key={m.id} src={m.path} autoplay={false}/>)}
+    <RichPreview body={article.message} format={article.format}/>
+  </div>;
+  else card = <PreviewForm settings={settings}>
+    <SocialPreview {...props} format={formatKey} platform={platform}>
+      {body || media.length ? <Preview maximumCharacters={limit||100000}/> : <div className="b-social-preview-empty">
+        <BttyIcon name="eye"/><p>Здесь появится ваша публикация</p>
+      </div>}
+    </SocialPreview>
+  </PreviewForm>;
+  return <section className="b-social-preview b-social-preview-item" aria-label={(platforms[platform] || platform)+' · '+name}
+    data-telegram={telegram||undefined} data-max={max||undefined} data-vk={vk||undefined} data-instagram={instagram||undefined}
+    data-threads={threads||undefined} data-youtube={youtube||undefined} data-tiktok={tiktok||undefined} data-ok={ok||undefined} data-story={story?platform:undefined}>
+    {!story && !telegram && !vk && !instagram && !max && !threads && !youtube && !tiktok && !ok && !wordpress &&
+      <p className="b-social-preview-channel">{platforms[platform]||platform} · {labels[formatKey]}</p>}
+    <div className="b-social-preview-frame" data-format={formatKey}>
+      <IntegrationContext.Provider value={{controlledCurrent:integration.id,integration,allIntegrations:[integration],
+        date:newDayjs(),value:[{content:body,image:media}]}}>
+        <SocialTextBudgetContext.Provider value={{platform,limit}}>{card}</SocialTextBudgetContext.Provider>
+      </IntegrationContext.Provider>
+    </div>
+  </section>;
+}
+
 export function SocialEditor({
   contentId,
   initialFormat = 'post',
@@ -165,15 +393,8 @@ export function SocialEditor({
     accounts = useBttyData<any[]>('/content/capabilities');
   const [item, setItem] = useState<any>(),
     [title, setTitle] = useState(''),
-    [format, setFormat] = useState(
-      labels[initialFormat] ? initialFormat : 'post'
-    ),
-    [common, setCommon] = useState<Content>(empty),
-    [pictures, setPictures] = useState<Media[]>([]),
-    [destinations, setDestinations] = useState<Destination[]>([]),
-    [current, setCurrent] = useState('common'),
-    [editorSession, setEditorSession] = useState(0),
-    [settingsOpen, setSettingsOpen] = useState(true),
+    [versions,setVersions] = useState(()=>[newSocialVersion('initial',labels[initialFormat] ? initialFormat : 'post')]),
+    [removing,setRemoving] = useState<string>(),
     [dirty, setDirty] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
@@ -193,8 +414,16 @@ export function SocialEditor({
     setTopActions(document.getElementById('b-social-top-actions'));
     if (window.matchMedia?.('(max-width:820px)').matches) setSideCollapsed(true);
   }, []);
-  const blockFlushRef=useRef<(()=>void)|undefined>(undefined);
-  const blockSnapshot=useRef<{clientId:string;body:string}>(undefined);
+  const flushers = useRef(new Set<() => void>());
+  const snapshots = useRef(new Map<string,string>());
+  const addedVersion = useRef(false);
+  const stack = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (!addedVersion.current) return;
+    addedVersion.current=false;
+    stack.current?.querySelectorAll<HTMLElement>('.b-social-compose').item(versions.length-1)?.scrollIntoView?.({block:'start'});
+  },[versions.length]);
+  const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
   const mediaState = useBttyData<any[]>(
     contentId ? '/content/' + contentId + '/assets' : null
@@ -217,159 +446,29 @@ export function SocialEditor({
   useEffect(() => {
     if (!loaded.data || hydrated.current) return;
     hydrated.current = true;
-    blockSnapshot.current=undefined;
+    snapshots.current.clear();
     const value = loaded.data;
     setItem(value);
     materialId.current = value.id;
     setTitle(value.title);
-    setFormat(value.formatKey || 'post');
-    const shared = value.common?.content || empty;
-    setCommon(shared);
-    setPictures(
-      (shared.media || []).map((m: any) => ({
-        id: m.assetVersionId,
-        path: url(m.assetVersionId, value.id),
-        frozen: true,
-      }))
-    );
-    setDestinations(
-      value.publications
-        .filter((p: any) => p.kind === 'STANDALONE' && !p.archived)
-        .map((p: any) => ({
-          clientId: p.clientId,
-          id: p.id,
-          integrationId: p.integrationId || '',
-          platformKey: p.platformKey,
-          formatKey: p.formatKey,
-          overrides: independentSocialContent({
-            ...p.content,
-            settings: {...p.content.settings,...p.deliveryConfig?.providerSettings},
-          }),
-          pictures: (p.content.media || []).map((m: any) => ({
-            id: m.assetVersionId,
-            path: url(m.assetVersionId, value.id),
-            frozen: true,
-          })),
-        }))
-    );
+    setVersions(readSocialVersions(value,asset=>url(asset,value.id)));
   }, [loaded.data]);
   useEffect(() => {
     if (!mediaState.data) return;
     for (const a of mediaState.data)
       for (const v of a.versions) assetMime.current[v.id] = v.mime;
-    setPictures((rows) =>
-      rows.map((m) => (m.frozen ? { ...m, path: url(m.id) } : m))
-    );
-    setDestinations((rows) =>
-      rows.map((d) => ({
-        ...d,
-        pictures: d.pictures?.map((m) =>
-          m.frozen ? { ...m, path: url(m.id) } : m
-        ),
-      }))
-    );
-  }, [mediaState.data]);
-  useEffect(() => {
-    if (!destinations.some(d => d.clientId === current)) {
-      const next = destinations[0]?.clientId || 'common';
-      if (next !== current) {setCurrent(next);setEditorSession(value=>value+1);}
-    }
-  }, [destinations]);
+    setVersions(rows=>rows.map(v=>({...v,pictures:v.pictures.map(m=>m.frozen?{...m,path:url(m.id)}:m)})));
+  },[mediaState.data]);
   const edit = () => {
     setDirty(true);
     setPreview(undefined);
   };
-  const destination = destinations.find((d) => d.clientId === current),
-    account = accounts.data?.find(
-      (a) => a.integrationId === destination?.integrationId
-    ),
-    effective = destination ? { ...empty, ...destination.overrides } : common,
-    shownPictures = destination ? destination.pictures || [] : pictures;
-  const activeFormat = destination?.formatKey || format;
-  const mediaSizes=useSocialMediaSizes([...pictures,...destinations.flatMap(d=>d.pictures || [])]);
-  const mediaWarnings=destinations.flatMap(d=>{
-    const issues=d.platformKey==='telegram'&&d.formatKey==='story'?telegramStoryIssues(d.pictures || [],mediaSizes):d.platformKey==='youtube'?youtubeMediaIssues(d.pictures || [],d.formatKey):[];
-    return issues.map((issue,i)=>({...issue,integrationId:d.integrationId,clientId:d.clientId+'-'+i,noticeId:'b-social-media-warning-'+d.integrationId+'-'+i}));
-  });
-  const thumbnailRatios=Object.fromEntries(Object.entries(mediaSizes).map(([path,size])=>[path,size.width/size.height]));
-  const formatWarnings = destinations.flatMap(d=>{
-    if(['ok','odnoklassniki'].includes(d.platformKey)&&d.formatKey==='short_video'){
-      const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
-      return [{...d,account:targetAccount,message:'Аккаунт «'+(targetAccount?.name || 'Одноклассники')+'» не поддерживает Reels/Shorts/Clips.'}];
-    }
-    if(d.formatKey==='story'){
-      if(!['tiktok','tiktok-business'].includes(d.platformKey))return [];
-      const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
-      return [{...d,account:targetAccount,message:'Аккаунт '+(targetAccount?.name || 'TikTok')+' не поддерживает Story.'}];
-    }
-    const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
-    return supportsSocialFormat(targetAccount,d.formatKey) ? [] : [{...d,account:targetAccount,
-      message:'Аккаунт «'+(targetAccount?.name || d.platformKey)+'» не поддерживает формат «'+(labels[d.formatKey] || d.formatKey)+'».'}];
-  });
-  const plainText = stripHtmlValidation('normal',effective.body || '',true);
-  const textLength = countLength(destination?.platformKey || '',plainText);
-  const limitFor=(d:Destination)=>socialTextLimit(d.platformKey,d.formatKey,(d.pictures||[]).length,getProviderSettingsMeta(Providers.find(p=>p.identifier===d.platformKey)?.component)?.maximumCharacters);
-  const activeTextInfo=socialTextInfo(effective.body||'',effective.format||'html',destination?.platformKey||'',destination?limitFor(destination):undefined);
-  const counterRange=socialTextCounterRange(effective.body||'',effective.format||'html',destinations.map(d=>({body:d.overrides.body||'',format:d.overrides.format||'html',platform:d.platformKey})));
-  const textWarningsFor=(contentFor:(d:Destination)=>Partial<Content>):SocialTextWarning[]=>destinations.flatMap(d=>{
-    const content=contentFor(d);
-    const info=socialTextInfo(content.body||'',content.format||'html',d.platformKey,limitFor(d));
-    if(!info.excess||info.limit===undefined)return [];
-    const label=({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[d.platformKey]||platforms[d.platformKey]||d.platformKey;
-    return [{clientId:d.clientId,integrationId:d.integrationId,platform:d.platformKey,label,accountName:accounts.data?.find(a=>a.integrationId===d.integrationId)?.name||label,count:info.count,limit:info.limit,excess:info.excess,noticeId:'b-social-text-warning-'+d.integrationId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+info.excess+'.'}];
-  });
-  const textWarnings=textWarningsFor(d=>d.overrides);
-  // The inline guide and visible footer measure the open text. Account badges
-  // retain their own version's errors without changing another account's body.
-  const annotationWarnings=textWarningsFor(()=>effective);
-  const update = (patch: Partial<Content>) => {
+  const owners = new Map<string,number>();
+  versions.forEach((v,i)=>v.targets.forEach(t=>owners.set(t.integrationId,i+1)));
+  const mediaSizes = useSocialMediaSizes(versions.flatMap(v=>v.pictures));
+  const updateVersion = (key:string, change:(version:SocialVersion)=>SocialVersion) => {
     edit();
-    if (destination)
-      setDestinations((rows) =>
-        rows.map((d) =>
-          d.clientId === destination.clientId
-            ? { ...d, overrides: { ...d.overrides, ...patch } }
-            : d
-        )
-      );
-    else setCommon((c) => ({ ...c, ...patch }));
-  };
-  const mediaChange = (media: Media[]) => {
-    if (sameSocialMedia(media, shownPictures)) return;
-    edit();
-    if (destination)
-      setDestinations((rows) =>
-        rows.map((d) => (d.clientId === destination.clientId ? { ...d, pictures: media } : d))
-      );
-    else setPictures(media);
-  };
-  const toggleAccount = (a: any) => {
-    blockFlushRef.current?.();
-    const activeContent=blockSnapshot.current?.clientId===current?{...effective,body:blockSnapshot.current.body,format:'html'}:effective;
-    const existing = destinations.find(d => d.integrationId === a.integrationId);
-    edit();
-    if (existing) {
-      if (destinations.length === 1) {
-        setCommon(independentSocialContent(activeContent));
-        setPictures(JSON.parse(JSON.stringify(shownPictures)));
-        setFormat(activeFormat);
-      }
-      if (current === existing.clientId) {
-        const next=destinations.find(d=>d.clientId!==existing.clientId)?.clientId || 'common';
-        setCurrent(next);
-        // The last recipient becomes the identical unassigned buffer. Keep
-        // Tiptap mounted instead of blanking its DOM for two successive keys.
-        if(destinations.length>1)setEditorSession(value=>value+1);
-      }
-      setDestinations(rows => rows.filter(d => d.clientId !== existing.clientId));
-      return;
-    }
-    const clientId = id();
-    const ownFormat = activeFormat;
-    const content = independentSocialContent({...activeContent,settings:socialPlatformDefaults(a.platformKey)});
-    const media = JSON.parse(JSON.stringify(shownPictures));
-    setDestinations(rows => [...rows,{clientId,integrationId:a.integrationId,platformKey:a.platformKey,formatKey:ownFormat,overrides:content,pictures:media}]);
-    setCurrent(clientId);
+    setVersions(rows=>rows.map(v=>v.key===key?change(v):v));
   };
   const write = async (path: string, method: string, body: any) => {
     const signature = JSON.stringify([path, method, body]);
@@ -382,11 +481,16 @@ export function SocialEditor({
     writeKeys.current.delete(signature);
     return result;
   };
-  async function freeze(owner: string, media: Media[]) {
+  async function freeze(owner: string, media: Media[], assets: Map<string,string>) {
     const result = [];
     for (const m of media) {
       if (m.frozen) {
         result.push({ assetVersionId: m.id, cover: false });
+        continue;
+      }
+      const cached = assets.get(m.id);
+      if (cached) {
+        result.push({assetVersionId:cached,cover:false});
         continue;
       }
       const registered = await request(
@@ -399,6 +503,7 @@ export function SocialEditor({
           expectedVersion: 0,
         }
       );
+      assets.set(m.id,registered.revision.id);
       assetMime.current[registered.revision.id] = registered.revision.mime;
       result.push({ assetVersionId: registered.revision.id, cover: false });
     }
@@ -406,43 +511,44 @@ export function SocialEditor({
     return result;
   }
   async function save() {
-    blockFlushRef.current?.();
-    const snapshot=blockSnapshot.current;
-    const currentBody=snapshot?.clientId===current?snapshot.body:effective.body;
-    const saveCommon=!destination&&snapshot?.clientId==='common'?{...common,body:snapshot.body,format:'html'}:common;
-    const saveDestinations=destinations.map(d=>snapshot?.clientId===d.clientId?{...d,overrides:{...d.overrides,body:snapshot.body,format:'html'}}:d);
-    if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
-    if(formatWarnings.length) throw new Error(formatWarnings.map(w=>w.message).join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
-    const materialTitle = title.trim() || stripHtmlValidation('normal', currentBody, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
+    flushAll();
+    if (uploading) throw new Error('Дождитесь окончания загрузки файлов.');
+    const drafts = versions.map(v=>snapshots.current.has(v.key)
+      ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
+    const unassigned = drafts.filter(v=>!v.targets.length);
+    if (unassigned.length > 1) throw new Error('Выберите каналы для дополнительных версий или удалите лишние версии.');
+    const warnings = drafts.flatMap(v=>v.targets.map(t=>formatWarning(t,v.formatKey,accounts.data?.find(a=>a.integrationId===t.integrationId)))).filter(Boolean);
+    if (warnings.length) throw new Error(warnings.join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
+    const base = unassigned[0] || drafts[0];
+    const format = base.formatKey;
+    const materialTitle = title.trim() || stripHtmlValidation('normal', drafts[0].content.body, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
     let owner = materialId.current;
     const original = owner ? await request('/content/' + owner) : null;
     if (original && item && original.version !== item.version)
-      throw new Error(
-        'Материал изменился в другом окне. Ваш текст остаётся в редакторе; обновите данные и сравните редакции.'
-      );
+      throw new Error('Материал изменился в другом окне. Ваш текст остаётся в редакторе; обновите данные и сравните редакции.');
     if (!owner) {
-      const created = await request(
-        '/content',
-        'POST',
-        { type: 'SOCIAL', format, title: materialTitle },
-        createKey.current
-      );
+      const created = await request('/content','POST',{type:'SOCIAL',format,title:materialTitle},createKey.current);
       owner = created.id;
       materialId.current = owner;
     }
-    const media = await freeze(owner!, pictures);
-    const bound: {clientId:string;platformKey:string;formatKey:string;integrationId:string|null;overrides:any}[] = [];
-    for (const d of saveDestinations) {
-      const overrides: any = { ...d.overrides };
-      if (d.pictures) overrides.media = await freeze(owner!, d.pictures);
-      bound.push({
-        clientId: d.clientId,
-        platformKey: d.platformKey,
-        formatKey: d.formatKey,
-        integrationId: d.integrationId || null,
-        overrides,
-      });
+    const bound: {clientId:string;platformKey:string;formatKey:string;integrationId:string|null;overrides:Content}[] = [];
+    const frozen = new Map<string, NonNullable<Content['media']>>();
+    const assets = new Map<string,string>();
+    for (const draft of drafts) {
+      const media = await freeze(owner!, draft.pictures, assets);
+      frozen.set(draft.key,media);
+      for (const t of draft.targets) {
+        bound.push({
+          clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
+          overrides:{...draft.content,title:t.title,settings:t.settings,media},
+        });
+      }
     }
+    const common = unassigned.length ? base.content : item?.common?.content || empty;
+    const settings: Record<string,any> = {...common.settings};
+    if (bound.length) settings.bttyPostVersions = drafts.map(v=>v.targets.map(t=>versionTargetKey(t,v.formatKey)));
+    else delete settings.bttyPostVersions;
+    const commonContent = {...common,settings,media:unassigned.length ? frozen.get(base.key) : common.media || []};
     const latest = await request('/content/' + owner);
     if (
       original &&
@@ -460,41 +566,19 @@ export function SocialEditor({
       expectedVersion: latest.version,
       title: materialTitle,
       format,
-      common: { ...saveCommon, media },
+      common: commonContent,
       destinations: bound,
     });
     const fresh = await request('/content/' + owner);
     setItem(fresh);
     setTitle(materialTitle);
     setDirty(false);
-    setPictures(
-      media.map((m: any) => ({
-        id: m.assetVersionId,
-        path: url(m.assetVersionId, owner),
-        frozen: true,
-      }))
-    );
-    setDestinations((rows) =>
-      rows.map((d) => {
-        const p = fresh.publications.find(
-          (p: any) => p.clientId === d.clientId
-        );
-        return {
-          ...d,
-          id: p?.id,
-          pictures: d.pictures?.map((_, i) => ({
-            id: bound.find((b) => b.clientId === d.clientId)!.overrides.media[i]
-              .assetVersionId,
-            path: url(
-              bound.find((b) => b.clientId === d.clientId)!.overrides.media[i]
-                .assetVersionId,
-              owner
-            ),
-            frozen: true,
-          })),
-        };
-      })
-    );
+    setVersions(rows=>rows.map(v=>({
+      ...v,
+      targets:v.targets.map(t=>({...t,id:fresh.publications.find((p:any)=>p.clientId===t.clientId)?.id})),
+      pictures:(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true})),
+    })));
+    setSelected(ids=>ids.filter(id=>fresh.publications.some((p:any)=>p.id===id&&!p.archived)));
     if (!contentId) {
       window.history.replaceState(null, '', '/btty/content/' + owner);
     }
@@ -569,35 +653,9 @@ export function SocialEditor({
       await request('/content/' + materialId.current + '/delivery-history')
     );
   }
-  const integration: any = {
-    id: account?.integrationId || 'common',
-    name: account?.name || 'Публикация',
-    identifier: destination?.platformKey || '',
-    picture: account?.picture || '/no-picture.jpg',
-    editor: 'normal',
-    inBetweenSteps: false,
-    additionalSettings: '[]',
-    time: [],
-  };
-  const meta = getProviderSettingsMeta(
-      Providers.find((p) => p.identifier === destination?.platformKey)
-        ?.component
-    ),
-    Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
-  const telegramPreview = destination?.platformKey==='telegram' && activeFormat!=='story';
-  const wordpressPreview = destination?.platformKey==='wordpress' && activeFormat==='post'
-    ? formatSocialPost(effective.body||'',effective.format||'html','wordpress') : null;
-  const maxPreview = destination?.platformKey==='max' && activeFormat==='post';
-  const vkPreview = destination?.platformKey==='vk' && activeFormat==='post';
-  const instagramPreview = ['instagram','instagram-standalone'].includes(destination?.platformKey || '') && activeFormat!=='story';
-  const threadsPreview = destination?.platformKey==='threads' && activeFormat==='post';
-  const youtubePreview = destination?.platformKey==='youtube';
-  const tiktokPreview = ['tiktok','tiktok-business'].includes(destination?.platformKey || '');
-  const okPreview = ['ok','odnoklassniki'].includes(destination?.platformKey || '');
-  const storyPreview = activeFormat==='story' && ['instagram','instagram-standalone','vk','telegram'].includes(destination?.platformKey || '');
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
-    <BttyNativeLocale><section onClickCapture={()=>blockFlushRef.current?.()} onPointerDownCapture={()=>blockFlushRef.current?.()} onKeyDownCapture={()=>blockFlushRef.current?.()} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
+    <BttyNativeLocale><section onClickCapture={flushAll} onPointerDownCapture={flushAll} onKeyDownCapture={flushAll} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
       {topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
@@ -611,119 +669,27 @@ export function SocialEditor({
       ) : (
         <>
           {tab === 'edit' && (
-                <IntegrationContext.Provider
-                  value={{
-                    controlledCurrent: destination
-                      ? destination.integrationId
-                      : 'global',
-                    integration,
-                    allIntegrations: [integration],
-                    date: newDayjs(),
-                    value: [{ content: effective.body, image: shownPictures }],
-                  }}
-                >
-            <SocialPreviewColumns empty={destinations.length === 0} collapsed={sideCollapsed}>
+            <SocialPreviewColumns empty={!owners.size} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
-              <SocialVersionTabs destinations={destinations} accounts={accounts.data || []} current={current} onChange={value=>{blockFlushRef.current?.();setCurrent(value);setEditorSession(session=>session+1);}} disabled={busy || uploading} />
-              <div className="b-social-compose-stack">
-              <div className="b-social-compose b-home-panel b-stack" id="b-social-version-panel" role="tabpanel" aria-label={destination ? 'Версия: ' + (account?.name || destination.platformKey) : 'Публикация'}>
-                <SocialFormatPicker value={destination?.formatKey || format} account={account} disabled={!writable || busy || uploading} onChange={next => {
-                  edit();
-                  if (destination) {
-                    setDestinations(rows => rows.map(d => d.clientId === destination.clientId ? {...d, formatKey: next} : d));
-                  } else {
-                    setFormat(next);
-                  }
-                }} />
-                <div className="b-social-account-section">
-                  <div className="b-social-accounts" role="group" aria-label="Аккаунты">
-                    {accounts.data?.length ? accounts.data.map(a => {
-                      const chosen = destinations.some(d => d.integrationId === a.integrationId);
-                      const formatWarning=formatWarnings.find(w=>w.integrationId===a.integrationId);
-                      const mediaWarning=mediaWarnings.find(w=>w.integrationId===a.integrationId);
-                      const textWarning=textWarnings.find(w=>w.integrationId===a.integrationId);
-                      const warning=formatWarning || mediaWarning || textWarning;
-                      return <button key={a.integrationId} type="button" className="b-social-account"
-                        aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
-                        title={warning?.message || a.name}
-                        aria-describedby={[formatWarning&&'b-social-format-warning-'+a.integrationId,mediaWarning?.noticeId,textWarning?.noticeId].filter(Boolean).join(' ')||undefined}
-                        disabled={!writable || busy || uploading}
-                        onClick={() => toggleAccount(a)}>
-                        <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} warning={warning?.message} />
-                        <span>{a.name || a.platformKey}</span>
-                        <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
-                      </button>;
-                    }) : null}
-                    <WriteOnly><Link className="b-social-add-account" href="/btty/channels" aria-label="Добавить аккаунт" title="Добавить аккаунт"><BttyIcon name="plus" /></Link></WriteOnly>
-                  </div>
-                  {textWarnings.map(w=><span key={w.integrationId} className="sr-only" id={w.noticeId}>{w.message}</span>)}
-                </div>
-                {destination?.platformKey==='youtube'&&activeFormat!=='story'&&<label className="b-youtube-editor-title"><span>Заголовок</span><input aria-label="Заголовок видео YouTube" placeholder=" " maxLength={100} value={typeof effective.settings?.title==='string'?effective.settings.title:''} disabled={!writable||busy||uploading} onChange={event=>update({settings:{...effective.settings,type:effective.settings?.type||'public',title:event.target.value}})}/></label>}
-                <fieldset
-                  disabled={!writable || busy}
-                  className="b-social-editor"
-                >
-                  {(!contentId || item) && <SocialNativeEditor
-                    informationOverride={<SocialTextCounter {...activeTextInfo} range={counterRange}/>}
-                    textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} limitWarnings={annotationWarnings} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/>}
-                    extraTools={destinations.some(showsSocialPlatformSettings)?<button type="button" className="b-social-settings-toggle" aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
-                    selectionExtensions={socialSelectionExtensions}
-                    selectionToolbar={renderSocialSelectionToolbar}
-                    compact
-                    thumbnailRatios={thumbnailRatios}
-                    uploadProgress={uppy=><SocialUploadProgress uppy={uppy}/>}
-                    mediaActions={activeFormat==='story' ? controls=><StoryUploadBar {...controls} disabled={!writable || busy || uploading}/> : undefined}
-                    disableMentions
-                  readOnly={!writable || busy}
-                    key={editorSession+':'+(item?.id||'new')}
-                    active
-                    totalPosts={1}
-                    value={effective.body || ''}
-                    editorType="normal"
-                    totalChars={100000}
-                    chars={{}}
-                    comments={false}
-                    selectedIntegration={[]}
-                    dummy={false}
-                    pictures={shownPictures}
-                    allValues={[
-                      { content: effective.body, media: shownPictures },
-                    ]}
-                    onChange={(body) => { if (body !== effective.body) update({ body, format: 'html' }); }}
-                    setImages={mediaChange}
-                    appendImages={(media) =>
-                      mediaChange([...shownPictures, ...media])
-                    }
-                  />}
-                </fieldset>
-                {settingsOpen && <SocialPlatformSettings targets={destinations.map(d=>({platformKey:d.platformKey,formatKey:d.formatKey,settings:d.overrides?.settings}))} disabled={!writable || busy || uploading} onClose={()=>setSettingsOpen(false)} onChange={(key,platforms,value)=>{
-                  if(!writable || busy || uploading)return;
-                  edit();
-                  setDestinations(rows=>rows.map(d=>platforms.includes(d.platformKey)&&showsSocialPlatformSettings(d)?{...d,overrides:{...d.overrides,settings:{...socialPlatformDefaults(d.platformKey),...d.overrides?.settings,[key]:value}}}:d));
-                }}/>}
-                {destination && !hasSocialPlatformSettings(destination.platformKey) && destination.platformKey!=='max' && !okPreview && <details className="b-social-settings"><summary>Настройки площадки</summary>
-                  <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
-                    const merged={...settings,...(effective.settings?.bttyLinkPreview ? {bttyLinkPreview:effective.settings.bttyLinkPreview} : {})};
-                    if (JSON.stringify(merged) !== JSON.stringify(effective.settings)) update({settings:merged});
-                  }}>{null}</ProviderFields>
-                </details>}
-                <SocialLinkControl body={activeFormat==='story'?'':effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
-                <div className="b-social-notices">
-                  {!destinations.length&&<SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
-                  <SocialTextLimitMessages warnings={annotationWarnings.map(w=>({...w,noticeId:'b-social-editor-text-warning-'+w.integrationId}))}/>
-                  {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
-                  {destination && activeFormat!=='story' && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
-                    Добавьте текст или медиа перед согласованием.
-                  </SocialNotice>}
-                  {textLength > 100000 && <SocialNotice help="Сократите текст до лимита редактора. Возможности конкретного аккаунта дополнительно проверяются сервером при согласовании.">
-                    Текст превышает лимит редактора: {textLength} / 100000.
-                  </SocialNotice>}
-                  {formatWarnings.map(warning=><SocialNotice key={warning.clientId} id={'b-social-format-warning-'+warning.integrationId}
-                    help="Выберите поддерживаемый тип во вкладке этого аккаунта или снимите аккаунт с публикации. Выбранный тип автоматически не меняется. Сервер не сохраняет материал с неподдерживаемым форматом у привязанного аккаунта; черновик без аккаунтов можно сохранить.">
-                    {warning.message}
-                  </SocialNotice>)}
-                </div>
-              </div>
+                <div ref={stack} className="b-social-compose-stack">
+                  {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={version.key}
+                    version={version} number={index+1} accounts={accounts.data||[]} owners={owners} sizes={mediaSizes}
+                    readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
+                    update={change=>updateVersion(version.key,change)}
+                    remove={versions.length>1?()=>setRemoving(version.key):undefined}/>)}
+                  <WriteOnly><button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}
+                    onClick={()=>{
+                      flushAll();
+                      edit();
+                      addedVersion.current=true;
+                      const key=id();
+                      setVersions(rows=>{
+                        const source=rows[rows.length-1];
+                        return [...rows,newSocialVersion(key,source.formatKey,source)];
+                      });
+                    }}>
+                    <BttyIcon name="plus"/>Версия поста
+                  </button></WriteOnly>
                 <footer className="b-social-savebar">
                   <div className="b-social-draft-group b-social-split-action">
                     <WriteOnly><button type="button" className="b-social-cta b-social-draft-cta" disabled={busy || uploading} onClick={() => void run(async () => {await save();}, 'Черновик сохранён')}>В черновик</button></WriteOnly>
@@ -755,29 +721,18 @@ export function SocialEditor({
                 </footer>
               </div>
               </div>
-              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode} data-telegram={telegramPreview || undefined} data-max={maxPreview || undefined} data-vk={vkPreview || undefined} data-instagram={instagramPreview || undefined} data-threads={threadsPreview || undefined} data-youtube={youtubePreview || undefined} data-tiktok={tiktokPreview || undefined} data-ok={okPreview || undefined} data-story={storyPreview ? destination?.platformKey : undefined}>
+              <aside className="b-social-preview-panel b-stack" id="b-social-right-panel"
+                aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode}>
                 <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>
-                <header className="b-social-preview-head"><h2>Предпросмотр</h2>
-                  <div role="group" aria-label="Режим предпросмотра">
-                    <button type="button" aria-pressed={previewMode === 'mobile'} onClick={() => setPreviewMode('mobile')}>Мобильный</button>
-                    <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
-                  </div>
-                </header>
-                <p className="b-social-preview-channel" hidden={!destination || telegramPreview || maxPreview || vkPreview || instagramPreview || threadsPreview || youtubePreview || tiktokPreview || okPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
-
-                    {destination && <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
-                      <SocialTextBudgetContext.Provider value={{platform:destination.platformKey,limit:activeTextInfo.limit}}>
-                      {wordpressPreview ? <div className="b-social-wordpress">
-                        {shownPictures.map(media=><VideoOrImage key={media.id} src={media.path} autoplay={false}/>)}
-                        <RichPreview body={wordpressPreview.message} format={wordpressPreview.format}/>
-                      </div> : okPreview ? <OdnoklassnikiPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} formatKey={activeFormat} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : tiktokPreview ? <TiktokPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : youtubePreview && activeFormat==='short_video' ? <YoutubeShortsPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : youtubePreview ? <YoutubeFeedPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : threadsPreview ? <ThreadsPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
-                        <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
-                          {effective.body || shownPictures.length ? <Preview maximumCharacters={activeTextInfo.limit||100000}/> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
-                        </SocialPreview>
-                        {!shownPictures.length && activeFormat==='post' && (!destination || destination.platformKey==='telegram') && <SocialLinkCard body={effective.body || ''} settings={effective.settings}/>}
-                      </PreviewForm>}
-                      </SocialTextBudgetContext.Provider>
-                    </div>}
+                  <header className="b-social-preview-head"><h2>Предпросмотр</h2>
+                    <div role="group" aria-label="Режим предпросмотра">
+                      <button type="button" aria-pressed={previewMode==='mobile'} onClick={()=>setPreviewMode('mobile')}>Мобильный</button>
+                      <button type="button" aria-pressed={previewMode==='desktop'} onClick={()=>setPreviewMode('desktop')}>Настольный</button>
+                    </div>
+                  </header>
+                  {versions.flatMap(version=>version.targets.map(target=><AccountPreview key={target.clientId}
+                    target={target} version={version} previewMode={previewMode} timestamp={item?.createdAt}
+                    account={accounts.data?.find(a=>a.integrationId===target.integrationId)}/>))}
                 </div>
                 <section className="b-social-discussion" hidden={sideMode!=='discussion'} aria-label="Обсуждение материала">
                   <h2>Обсуждение</h2>
@@ -785,7 +740,6 @@ export function SocialEditor({
                 </section>
               </aside>
             </SocialPreviewColumns>
-            </IntegrationContext.Provider>
           )}
           {(tab === 'delivery' || tab === 'planning') && (
             <div className="b-social-delivery b-stack">
@@ -971,6 +925,20 @@ export function SocialEditor({
           )}
         </>
       )}
+      {removing && <Dialog title="Удалить версию поста?" busy={busy} close={()=>setRemoving(undefined)}>
+        <div className="b-a-dialog-body b-stack">
+          <p>Текст, медиа и выбранные каналы этой версии будут удалены из черновика.</p>
+          <div className="b-actions">
+            <Action secondary onClick={()=>setRemoving(undefined)}>Отмена</Action>
+            <Action disabled={!writable||busy||uploading} onClick={()=>{
+              edit();
+              setVersions(rows=>rows.filter(v=>v.key!==removing));
+              snapshots.current.delete(removing);
+              setRemoving(undefined);
+            }}>Удалить версию</Action>
+          </div>
+        </div>
+      </Dialog>}
       {preview && (
         <Dialog
           title={

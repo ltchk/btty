@@ -8,6 +8,7 @@ type Field={key:string;title:string;description:string;platforms:string[]};
 // One visible preference per key; apply only to compatible selected revisions.
 const fields:Field[]=[
  {key:'made_with_ai',title:'Отметить как созданное ИИ',description:'Работает только для YouTube',platforms:['youtube']},
+ {key:'video_made_with_ai',title:'Отметить как созданное ИИ',description:'Работает только для TikTok',platforms:['tiktok','tiktok-business']},
  {key:'vkontakte_carousel',title:'Карусель',description:'Работает только для VK с фото',platforms:['vk']},
  {key:'photo_to_square',title:'Фото в квадрат',description:'Автоматически добавит поля к фотографии, чтобы сделать их квадратными, работает только для Instagram',platforms:['instagram']},
  {key:'disable_commenting',title:'Отключить комментарии',description:'Работает только для Instagram и VK',platforms:['instagram','vk']},
@@ -18,7 +19,19 @@ const fields:Field[]=[
  {key:'disable_sound',title:'Отправить без звука',description:'Работает только для Telegram',platforms:['telegram']},
  {key:'send_in_circle',title:'Отправить в круге',description:'Работает только для Telegram',platforms:['telegram']},
 ];
+const tiktokPlatforms=['tiktok','tiktok-business'];
+const tiktokFields:Field[]=[
+ {key:'comment',title:'Разрешить комментарий',description:'Работает только для TikTok',platforms:tiktokPlatforms},
+ {key:'duet',title:'Разрешить дуэт',description:'Работает только для TikTok',platforms:tiktokPlatforms},
+ {key:'stitch',title:'Разрешить сшивание',description:'Работает только для TikTok',platforms:tiktokPlatforms},
+];
 export const hasSocialPlatformSettings=(platform:string)=>fields.some(field=>field.platforms.includes(platform));
+export const showsSocialPlatformSettings=(target:Target)=>hasSocialPlatformSettings(target.platformKey)&&!(target.formatKey==='story'&&['youtube',...tiktokPlatforms].includes(target.platformKey));
+// Native DTO defaults only for newly selected TikTok revisions; no music or
+// external lookup is enabled. Unknown privacy stays unselected until chosen.
+export function socialPlatformDefaults(platform:string):Record<string,any>{
+ return platform==='youtube'?{type:'public'}:tiktokPlatforms.includes(platform)?{comment:true,duet:false,stitch:false,autoAddMusic:'no',brand_content_toggle:false,brand_organic_toggle:false,content_posting_method:'DIRECT_POST'}:{};
+}
 function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:SettingChange}){
  const input=useRef<HTMLInputElement>(null);
  const values=targets.filter(t=>field.platforms.includes(t.platformKey)).map(t=>t.settings?.[field.key]===true);
@@ -32,9 +45,14 @@ function YoutubePrivacy({targets,onChange}:{targets:Target[];onChange:SettingCha
  const current=values.every(v=>v===values[0])?values[0]:undefined;
  return <div className="b-youtube-privacy" role="radiogroup" aria-label="YouTube доступ"><div>YouTube доступ</div>{[['public','Открытый доступ'],['private','Ограниченный доступ'],['unlisted','Доступ по ссылке']].map(([value,label])=><label className="b-social-setting-row" key={value}><input type="radio" name={group} value={value} checked={current===value} onChange={()=>onChange('type',['youtube'],value)}/><span className="b-social-setting-radio" aria-hidden="true"/><span>{label}</span></label>)}</div>;
 }
+function TiktokPrivacy({targets,onChange}:{targets:Target[];onChange:SettingChange}){
+ const group=useId(),values=targets.filter(t=>tiktokPlatforms.includes(t.platformKey)).map(t=>t.settings?.privacy_level);
+ const current=values.every(v=>v===values[0])?values[0]:undefined;
+ return <div className="b-youtube-privacy" role="radiogroup" aria-label="Статус конфиденциальности TikTok"><div>Статус конфиденциальности TikTok</div>{[['PUBLIC_TO_EVERYONE','Общедоступный для всех'],['MUTUAL_FOLLOW_FRIENDS','Взаимные друзья-подписчики'],['SELF_ONLY','Только для себя']].map(([value,label])=><label className="b-social-setting-row" key={value}><input type="radio" name={group} value={value} checked={current===value} onChange={()=>onChange('privacy_level',tiktokPlatforms,value)}/><span className="b-social-setting-radio" aria-hidden="true"/><span>{label}</span></label>)}</div>;
+}
 export function SocialPlatformSettings({targets,disabled,onChange,onClose}:{targets:Target[];disabled?:boolean;onChange:SettingChange;onClose:()=>void}){
- const visible=targets.filter(t=>t.platformKey!=='youtube'||t.formatKey!=='story');
+ const visible=targets.filter(showsSocialPlatformSettings);
  const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey)));
  if(!rows.length)return null;
- return <section className="b-social-platform-settings" aria-label="Настройки публикации"><header><h5>Настройки</h5><button type="button" className="b-social-settings-close" aria-label="Закрыть настройки" onClick={onClose}><BttyIcon name="editorClose"/></button></header><fieldset disabled={disabled}>{rows.map(field=><Preference key={field.key} field={field} targets={visible} onChange={onChange}/>)}{visible.some(t=>t.platformKey==='youtube')&&<YoutubePrivacy targets={visible} onChange={onChange}/>}</fieldset></section>;
+ return <section className="b-social-platform-settings" aria-label="Настройки публикации"><header><h5>Настройки</h5><button type="button" className="b-social-settings-close" aria-label="Закрыть настройки" onClick={onClose}><BttyIcon name="editorClose"/></button></header><fieldset disabled={disabled}>{rows.map(field=><Preference key={field.key} field={field} targets={visible} onChange={onChange}/>)}{visible.some(t=>t.platformKey==='youtube')&&<YoutubePrivacy targets={visible} onChange={onChange}/>} {visible.some(t=>tiktokPlatforms.includes(t.platformKey))&&<><TiktokPrivacy targets={visible} onChange={onChange}/>{tiktokFields.map(field=><Preference key={field.key} field={field} targets={visible} onChange={onChange}/>)}</>}</fieldset></section>;
 }

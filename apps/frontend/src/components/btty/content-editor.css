@@ -810,9 +810,11 @@ body.dark .btty.b-pmp .b-social-preview[data-youtube="true"] { --yt-stage:#0f0f0
 [data-preview-mode="desktop"] .b-youtube-menu { flex-basis:21px; width:21px; height:21px; margin-top:0; }
 @media (max-width:480px) { [data-preview-mode="desktop"] .b-youtube-media { flex-basis:min(147px,42%); } }
 /* YouTube settings use native DTO keys, within the shared selected-account panel. */
-.btty.b-pmp .b-youtube-editor-title { display:block; position:relative; margin:0 0 14px; border-radius:7px; background:var(--b-control); }
-.b-youtube-editor-title > span { position:absolute; top:5.25px; left:12.25px; font-size:10.5px; line-height:14.7px; color:var(--b-muted); pointer-events:none; }
-.btty.b-pmp .b-youtube-editor-title input { display:block; box-sizing:border-box; width:100%; min-height:44.975px; border:0; border-radius:7px; padding:20.125px 12.25px 5.25px; background:transparent; color:var(--b-ink); font:500 14px/19.6px var(--b-font); }
+/* Override the generic native-field !important sizing only for this floating label. */
+.btty.b-pmp .b-social-page .b-youtube-editor-title { display:block; position:relative; margin:0 0 14px; border:2px solid transparent; border-radius:8.75px; background:var(--b-field-bg); }
+.b-youtube-editor-title > span { position:absolute; z-index:1; top:6.125px; left:12.25px; font-size:10.5px; line-height:14.7px; color:var(--b-muted); pointer-events:none; }
+.btty.b-pmp .b-social-page .b-youtube-editor-title > input { display:block; box-sizing:border-box; width:100%; height:44.975px; min-height:44.975px !important; border:0 !important; border-radius:6.75px !important; padding:20.125px 12.25px 5.25px !important; background:transparent !important; color:var(--b-ink); font:500 14px/19.6px var(--b-font); }
+.b-youtube-editor-title:has(input:placeholder-shown:not(:focus)) > span { top:13.125px; font-size:14px; line-height:19.6px; }
 .b-youtube-privacy { margin-top:7px; }
 .b-youtube-privacy > div { margin:7px 0; }
 .b-social-setting-radio { flex:0 0 14px; width:14px; height:14px; border:2px solid var(--b-muted); border-radius:50%; margin-top:2px; }
@@ -841,6 +843,57 @@ body.dark .btty.b-pmp .b-social-preview[data-youtube="true"] { --yt-stage:#0f0f0
 [data-preview-mode="desktop"] .b-youtube-short-actions { position:static; flex:0 0 63px; box-sizing:border-box; align-self:stretch; width:63px; padding:10.5px 10.5px 1.75px; color:var(--yt-title); }
 [data-preview-mode="desktop"] .b-youtube-short-icon { background:rgba(0,0,0,.05); }
 body.dark [data-preview-mode="desktop"] .b-youtube-short-icon { background:rgba(255,255,255,.1); }
+/* TikTok: the same reference player for Post/Story/Shorts, never a format fallback. */
+.btty.b-pmp .b-social-preview[data-tiktok="true"] { padding:0; --tt-stage:#fff; --tt-action:#161823; --tt-action-bg:rgba(22,24,35,.06); background:#fff; }
+body.dark .btty.b-pmp .b-social-preview[data-tiktok="true"] { --tt-stage:#000; --tt-action:#fff; --tt-action-bg:rgba(255,255,255,.12); background:#21262b; }
+.b-social-preview[data-tiktok="true"] .b-social-preview-content { position:relative; gap:0; min-height:calc(100dvh - 64.75px); }
+.btty.b-pmp .b-social-preview[data-tiktok="true"] .b-social-preview-head { position:absolute; top:14px; right:14px; z-index:3; }
+.btty.b-pmp .b-social-preview[data-tiktok="true"] .b-social-preview-frame { width:100%; max-width:none; align-self:stretch; border:0; border-radius:0; background:transparent; }
+.b-tiktok-stage { box-sizing:border-box; width:100%; min-height:calc(100dvh - 64.75px); padding:73.5px 14px; background:var(--tt-stage); }
+.b-tiktok-stage[data-empty="true"] { background:transparent; }
+.b-tiktok-label { display:table; margin:0 auto 14px; padding:3.5px 10.5px; border-radius:13.125px; background:#000; color:#fff; font:500 14px/19.6px var(--b-font); }
+.b-tiktok-fallback { margin:0 0 14px; text-align:center; font:500 14px/19.6px var(--b-font); }
+.b-tiktok-post { width:411.25px; max-width:100%; margin:0 auto; }
+.b-tiktok-body { position:relative; display:flex; align-items:flex-end; justify-content:center; min-width:0; }
+.b-tiktok-media { position:relative; flex:1; min-width:0; aspect-ratio:9/16; overflow:hidden; background:#000; color:#fff; }
+.btty.b-pmp .b-tiktok-media > :is(img,video) { display:block; width:100%; height:100%; object-fit:contain; border-radius:0; }
+.b-tiktok-overlay { position:absolute; inset:0; display:flex; align-items:flex-end; background:linear-gradient(180deg,transparent 60%,rgba(0,0,0,.3)); pointer-events:none; }
+.b-tiktok-content { box-sizing:border-box; width:239.75px; max-width:calc(100% - 54.25px); max-height:50%; overflow:auto; padding:0 0 10.5px 10.5px; pointer-events:auto; }
+.b-tiktok-content header { font:500 14.875px/14.875px var(--b-font); overflow-wrap:anywhere; }
+.b-tiktok-login,.b-tiktok-date { display:none; }
+.b-tiktok-caption { margin-top:7.4214px; white-space:pre-wrap; overflow-wrap:anywhere; font:500 13.02px/15.624px var(--b-font); }
+.b-tiktok-audio { display:flex; align-items:center; gap:4.368px; margin-top:7px; font:500 13.02px/15.624px var(--b-font); }
+.b-tiktok-audio svg { flex:none; width:12.25px; height:12.25px; }
+.b-tiktok-actions { position:absolute; top:0; right:0; bottom:14px; display:flex; align-items:center; justify-content:flex-end; flex-direction:column; gap:15.75px; width:54.25px; color:#fff; }
+.b-tiktok-avatar { position:relative; flex:none; box-sizing:border-box; width:40.5px; height:40.5px; margin-bottom:7px; border:1px solid #fff; border-radius:50%; background:#aaa; }
+.btty.b-pmp .b-tiktok-avatar > img,.btty.b-pmp .b-tiktok-disc > img { display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; }
+.b-tiktok-avatar-fallback { display:flex; align-items:center; justify-content:center; width:100%; height:100%; border-radius:50%; background:#888; color:#fff; font:500 12.25px/1 var(--b-font); }
+.b-tiktok-plus { position:absolute; bottom:-8.75px; left:50%; transform:translateX(-50%); display:flex; align-items:center; justify-content:center; width:17.5px; height:17.5px; border-radius:50%; background:#ff3b5c; color:#fff; font:500 17px/1 var(--b-font); }
+.b-tiktok-action { flex:none; text-align:center; }
+.b-tiktok-action-icon { display:flex; align-items:center; justify-content:center; width:28px; height:28px; margin:auto; filter:drop-shadow(0 1px 1px rgba(0,0,0,.42)); }
+.b-tiktok-action-icon svg { width:28px; height:28px; }
+.b-tiktok-count { display:block; font:500 11.34px/14.742px var(--b-font); }
+.b-tiktok-action-bookmark { display:none; }
+.b-tiktok-disc { box-sizing:border-box; flex:none; width:35px; height:35px; border:5.25px solid #393939; border-radius:50%; background:#000; }
+.b-tiktok-progress { display:none; }
+[data-preview-mode="desktop"] .b-tiktok-post { width:525px; }
+[data-preview-mode="desktop"] .b-tiktok-media { max-width:358.75px; aspect-ratio:var(--tt-media-ratio,9/16); border-radius:14px; }
+[data-preview-mode="desktop"] .b-tiktok-media[data-landscape="true"] { max-width:none; }
+[data-preview-mode="desktop"] .b-tiktok-content { width:100%; max-width:none; padding:0 10.5px 14px; background:linear-gradient(180deg,transparent,rgba(0,0,0,.24)); }
+[data-preview-mode="desktop"] .b-tiktok-content header { font-size:12.25px; line-height:15.68px; }
+[data-preview-mode="desktop"] .b-tiktok-name { display:none; }
+[data-preview-mode="desktop"] :is(.b-tiktok-login,.b-tiktok-date) { display:inline; }
+[data-preview-mode="desktop"] .b-tiktok-caption { margin-top:6.9825px; font-size:12.25px; line-height:15.68px; }
+[data-preview-mode="desktop"] .b-tiktok-audio { height:35px; opacity:.9; font-size:12.25px; }
+[data-preview-mode="desktop"] .b-tiktok-progress { display:block; position:absolute; bottom:0; left:0; width:100%; height:3.5px; background:rgba(255,255,255,.4); }
+[data-preview-mode="desktop"] .b-tiktok-actions { position:static; flex:0 0 42px; width:42px; margin-left:10.5px; gap:7px; color:var(--tt-action); }
+[data-preview-mode="desktop"] .b-tiktok-avatar { width:42px; height:42px; border:0; margin-bottom:17.5px; }
+[data-preview-mode="desktop"] .b-tiktok-plus { bottom:-10.5px; width:21px; height:21px; }
+[data-preview-mode="desktop"] .b-tiktok-action-icon { width:42px; height:42px; border-radius:50%; background:var(--tt-action-bg); filter:none; }
+[data-preview-mode="desktop"] .b-tiktok-action-icon svg { width:21px; height:21px; }
+[data-preview-mode="desktop"] .b-tiktok-count { margin-top:5.25px; font-size:10.5px; line-height:13.965px; opacity:.75; }
+[data-preview-mode="desktop"] .b-tiktok-action-bookmark { display:block; }
+[data-preview-mode="desktop"] .b-tiktok-disc { display:none; }
 /* Keep SOCIAL controls inside its text editor, including narrow layouts. */
 .btty.b-pmp .b-social-block-editor .codex-editor__redactor { box-sizing:border-box; padding-inline-start:32px; }
 .btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:0; right:auto; }

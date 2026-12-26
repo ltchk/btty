@@ -1,6 +1,6 @@
 import React from 'react';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
-import {SocialPlatformSettings} from './social-platform-settings';
+import {SocialPlatformSettings,socialPlatformDefaults,showsSocialPlatformSettings} from './social-platform-settings';
 afterEach(cleanup);
 test('selected networks contribute a deduplicated union; shared changes target only compatible revisions',()=>{
  const onChange=jest.fn(),onClose=jest.fn();
@@ -14,6 +14,32 @@ test('selected networks contribute a deduplicated union; shared changes target o
  fireEvent.click(screen.getByRole('button',{name:'Закрыть настройки'}));expect(onClose).toHaveBeenCalledTimes(1);
  rerender(<SocialPlatformSettings targets={[targets[0]]} onChange={onChange} onClose={onClose}/>);
  expect(screen.getAllByRole('checkbox')).toHaveLength(5);expect(screen.queryByRole('checkbox',{name:/Отправить без звука/})).toBeNull();
+});
+
+test('TikTok uses native privacy/AI/interaction keys without overwriting existing provider settings',()=>{
+ const targets=[{platformKey:'tiktok',formatKey:'post',settings:{privacy_level:'SELF_ONLY',comment:true,duet:false,title:'Сохранить',custom:'keep'}},{platformKey:'telegram',settings:{pin:true}}],before=JSON.stringify(targets),onChange=jest.fn();
+ render(<SocialPlatformSettings targets={targets} onChange={onChange} onClose={()=>{}}/>);
+ expect((screen.getByRole('radio',{name:'Только для себя'}) as HTMLInputElement).checked).toBe(true);
+ fireEvent.click(screen.getByRole('radio',{name:'Взаимные друзья-подписчики'}));expect(onChange).toHaveBeenLastCalledWith('privacy_level',['tiktok','tiktok-business'],'MUTUAL_FOLLOW_FRIENDS');
+ fireEvent.click(screen.getByRole('checkbox',{name:/Разрешить дуэт/}));expect(onChange).toHaveBeenLastCalledWith('duet',['tiktok','tiktok-business'],true);
+ fireEvent.click(screen.getByRole('checkbox',{name:/Отметить как созданное ИИ/}));expect(onChange).toHaveBeenLastCalledWith('video_made_with_ai',['tiktok','tiktok-business'],true);
+ expect(JSON.stringify(targets)).toBe(before);
+});
+test('TikTok Story hides settings; mixed native privacy stays unselected and read-only is respected',()=>{
+ const targets=[{platformKey:'tiktok',formatKey:'story',settings:{privacy_level:'SELF_ONLY',stitch:true}}];
+ expect(showsSocialPlatformSettings(targets[0])).toBe(false);
+ const {rerender}=render(<SocialPlatformSettings targets={targets} onChange={()=>{}} onClose={()=>{}}/>);
+ expect(screen.queryByRole('radiogroup')).toBeNull();
+ rerender(<SocialPlatformSettings disabled targets={[{...targets[0],formatKey:'short_video'},{platformKey:'tiktok-business',settings:{privacy_level:'PUBLIC_TO_EVERYONE'}}]} onChange={()=>{}} onClose={()=>{}}/>);
+ expect(screen.getAllByRole('radio').every(e=>!(e as HTMLInputElement).checked)).toBe(true);
+ expect(screen.getByRole('checkbox',{name:/Разрешить сшивание/}).closest('fieldset')?.disabled).toBe(true);
+ expect(targets[0].settings.stitch).toBe(true);
+});
+test('native defaults are independent, keep music off and do not assume public privacy',()=>{
+ const one=socialPlatformDefaults('tiktok'),two=socialPlatformDefaults('tiktok-business');
+ expect(one).toEqual({comment:true,duet:false,stitch:false,autoAddMusic:'no',brand_content_toggle:false,brand_organic_toggle:false,content_posting_method:'DIRECT_POST'});
+ one.comment=false;expect(two.comment).toBe(true);expect(two.privacy_level).toBeUndefined();
+ expect(socialPlatformDefaults('youtube')).toEqual({type:'public'});expect(socialPlatformDefaults('telegram')).toEqual({});
 });
 test('read-only disables preferences but the panel can be closed without changing revision data',()=>{
  const onChange=jest.fn(),onClose=jest.fn();

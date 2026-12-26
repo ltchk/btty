@@ -76,3 +76,24 @@ test('browsers without CSS Highlights get external tints, never markup inside th
  await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-tint')).toHaveLength(1));
  expect(container.querySelector('.b-editorjs-block')?.innerHTML).toBe('abcdefghij');
 });
+
+test('removing trailing blocks retains all remaining exceeded boundaries and undo restores later ones',async()=>{
+ function Changing({parts}:{parts:string[]}){
+  const holder=useRef<HTMLDivElement>(null),body=parts.map(p=>'<p>'+p+'</p>').join(''),count=socialTextContent(body).length;
+  const warnings=[2,6,10].filter(limit=>count>limit).map(limit=>({...warning('limit-'+limit,'threads',limit),count,excess:count-limit,message:'Лишних символов — '+(count-limit)+'.'}));
+  return <div className="b-social-edit-area"><div className="b-social-compose"><div className="b-social-block-editor"><div ref={holder}>{parts.map((p,i)=><div key={i} className="b-editorjs-block" data-btty-tag="p">{p}</div>)}</div><SocialTextLimitAnnotations holder={holder} body={body} warnings={warnings}/></div></div></div>;
+ }
+ const {container,rerender}=render(<Changing parts={['abcd','efgh','ijkl']}/>);
+ await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-path')).toHaveLength(3));
+ rerender(<Changing parts={['abcd','efgh']}/>);
+ await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-path')).toHaveLength(2));
+ const marker=container.querySelector('.b-social-limit-marker')!;fireEvent.focus(marker);
+ const panel=await screen.findByRole('region',{name:'Ограничения длины текста'});
+ fireEvent.focus(screen.getByText('limit-6').closest('button')!);await waitFor(()=>expect([...highlights.values()][0].ranges[0].toString()).toBe('fgh'));
+ rerender(<Changing parts={['abcd']}/>);
+ await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-path')).toHaveLength(1));
+ rerender(<Changing parts={['abcd','efgh','ijkl']}/>);
+ await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-path')).toHaveLength(3));
+ expect(container.querySelectorAll('.b-editorjs-block')).toHaveLength(3);
+ expect(container.querySelector('.b-editorjs-block .b-social-limit-tint')).toBeNull();
+});

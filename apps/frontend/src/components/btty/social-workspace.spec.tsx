@@ -31,7 +31,7 @@ jest.mock('@gitroom/frontend/components/launches/general.preview.component', () 
   return <div data-testid="live-preview">{context.integration.name}:{context.value[0].content}</div>;
 }}));
 jest.mock('@gitroom/react/helpers/video.or.image', () => ({VideoOrImage:({src}:any)=><img src={src} alt="Медиа"/>}));
-jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly}:any)=>{
+jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor}:any)=>{
   // Match Tiptap's initial-content lifecycle: a changed value prop alone does
   // not replace its document. This catches hydration hidden by controlled mocks.
   const [document, setDocument] = require('react').useState(value);
@@ -42,6 +42,7 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
   return <div>
     <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>
     <span data-testid="media-count">{pictures.length}</span>
+    <output data-testid="annotation-warnings">{JSON.stringify(textEditor?.({onFiles:()=>{},registerCommands:()=>{}})?.props.limitWarnings||[])}</output>
     <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([{id:'native-media',path:'/sample.jpg'}])}>Добавить тестовое фото</button>
   </div>;
 }}));
@@ -69,6 +70,29 @@ test('text limit notices follow each independent account version and disappear w
  version('Новости');expect(text().value).toHaveLength(5000);
  pick('Новости');expect(screen.queryByText(/Вы превысили максимальную длину текста/)).toBeNull();
  expect(text().value).toBe('Короткая версия');expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('inline markers recalculate the open text after shortening it while account notices and versions stay independent',()=>{
+ render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'а'.repeat(5000)}});pick('Редакция');pick('Новости');version('Редакция');
+ const annotations=()=>JSON.parse(screen.getByTestId('annotation-warnings').textContent!);
+ expect(annotations().map((w:any)=>w.count)).toEqual([5000,5000]);
+ fireEvent.change(text(),{target:{value:'а'.repeat(4500)}});
+ expect(annotations().map((w:any)=>[w.count,w.excess])).toEqual([[4500,404],[4500,404]]);
+ expect(screen.getByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toBeTruthy();
+ expect(screen.getByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 404.')).toBeTruthy();
+ fireEvent.change(text(),{target:{value:'а'.repeat(4000)}});expect(annotations()).toEqual([]);
+ version('Новости');expect(text().value).toHaveLength(5000);expect(annotations()).toHaveLength(2);
+ version('Редакция');expect(text().value).toHaveLength(4000);expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('inline guidance includes a selected account whose own saved text is below its limit',()=>{
+ render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'Короткая версия'}});pick('Новости');pick('Редакция');
+ fireEvent.change(text(),{target:{value:'а'.repeat(4500)}});
+ const warnings=JSON.parse(screen.getByTestId('annotation-warnings').textContent!);
+ expect(warnings.map((w:any)=>[w.accountName,w.excess])).toEqual([['Новости',404],['Редакция',404]]);
+ version('Новости');expect(text().value).toBe('Короткая версия');
+ expect(JSON.parse(screen.getByTestId('annotation-warnings').textContent!)).toEqual([]);
+ expect(mockRequest).not.toHaveBeenCalled();
 });
 
 test('recipient buttons and version tabs are independent; two accounts of one network keep individual text/media',()=>{

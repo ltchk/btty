@@ -68,7 +68,7 @@ export function SocialTextLimitAnnotations({holder,body,warnings}:{holder:React.
  const enter=(g:Group)=>{clearTimer();if(opened!==g.key){setDetail(g.entries[0].warning.clientId);setPinned(false);}setOpened(g.key);};
  const leave=()=>{clearTimer();if(!pinned)timer.current=setTimeout(()=>{setOpened(undefined);setDetail(undefined);},150);};
  if(!groups.length)return null;
- return <div ref={overlay} className="b-social-limit-annotations" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}}>
+ return <div ref={overlay} className="b-social-limit-annotations" role="group" aria-label="Ограничения выбранных площадок для текущего текста" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}}>
   <style>{`.b-social-block-editor .b-editorjs-block::highlight(${name}) { background-color:rgba(251,80,80,.17); }`}</style>
   {tints.map((style,i)=><span key={i} className="b-social-limit-tint" style={style} aria-hidden="true"/>)}
   {groups.flatMap(g=>g.entries.map(e=><span key={e.warning.clientId} aria-hidden="true" className="b-social-limit-path" data-active={active?.warning.clientId===e.warning.clientId||undefined} style={{left:e.x,top:e.y,width:Math.max(0,g.x-e.x),height:e.height}}/>))}

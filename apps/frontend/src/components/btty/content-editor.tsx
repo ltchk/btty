@@ -52,7 +52,7 @@ import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSett
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
-import {socialTextLimit,socialTextInfo,socialTextContent,socialTextCounterRange} from './social-text-limits';
+import {socialTextLimit,socialTextInfo,socialTextCounterRange} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -308,16 +308,17 @@ export function SocialEditor({
   const limitFor=(d:Destination)=>socialTextLimit(d.platformKey,d.formatKey,(d.pictures||[]).length,getProviderSettingsMeta(Providers.find(p=>p.identifier===d.platformKey)?.component)?.maximumCharacters);
   const activeTextInfo=socialTextInfo(effective.body||'',effective.format||'html',destination?.platformKey||'',destination?limitFor(destination):undefined);
   const counterRange=socialTextCounterRange(effective.body||'',effective.format||'html',destinations.map(d=>({body:d.overrides.body||'',format:d.overrides.format||'html',platform:d.platformKey})));
-  const textWarnings:SocialTextWarning[]=destinations.flatMap(d=>{
-    const info=socialTextInfo(d.overrides.body||'',d.overrides.format||'html',d.platformKey,limitFor(d));
+  const textWarningsFor=(contentFor:(d:Destination)=>Partial<Content>):SocialTextWarning[]=>destinations.flatMap(d=>{
+    const content=contentFor(d);
+    const info=socialTextInfo(content.body||'',content.format||'html',d.platformKey,limitFor(d));
     if(!info.excess||info.limit===undefined)return [];
     const label=({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[d.platformKey]||platforms[d.platformKey]||d.platformKey;
     return [{clientId:d.clientId,integrationId:d.integrationId,platform:d.platformKey,label,accountName:accounts.data?.find(a=>a.integrationId===d.integrationId)?.name||label,count:info.count,limit:info.limit,excess:info.excess,noticeId:'b-social-text-warning-'+d.integrationId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+info.excess+'.'}];
   });
-  const annotationWarnings=textWarnings.filter(w=>{
-    const d=destinations.find(d=>d.clientId===w.clientId)!;
-    return socialTextContent(d.overrides.body||'',d.overrides.format||'html',w.platform)===socialTextContent(effective.body||'',effective.format||'html',w.platform);
-  });
+  const textWarnings=textWarningsFor(d=>d.overrides);
+  // The inline guide measures the open text against all selected destinations.
+  // Editing this version never changes another account's body or footer notice.
+  const annotationWarnings=textWarningsFor(()=>effective);
   const update = (patch: Partial<Content>) => {
     edit();
     if (destination)

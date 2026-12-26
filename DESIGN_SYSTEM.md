@@ -130,3 +130,6 @@ SOCIAL Editor.js, пустое состояние: одна подсказка �
 
 
 SOCIAL Editor.js: настройки блока скрыты до наведения на конкретный .ce-block; сам control остаётся доступен при переводе указателя на него и keyboard focus. Пустой документ по-прежнему без настроек/плюса, одна подсказка. Структурированная вставка создаёт настоящие h1–h6/p/list/quote/pre blocks вместо вложенных блоков в одном paragraph; существующие typography/inline formatting применяются без новой палитры. Только14037.
+
+
+SOCIAL Editor.js inset: margin-inline-start:-12px сдвигает только текстовую поверхность и native block controls влево, сохраняя внутренний32px gutter и правую границу. По desktop замеру card219px/iconSVG225,5px/text253px: оба визуальных отступа6,5px; buttonleft224px. Account row/media toolbar и остальные controls прежние. Только14037 CSS overlay, без сборки/остановок.

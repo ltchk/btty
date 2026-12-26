@@ -139,3 +139,6 @@ SOCIAL Editor.js inset: margin-inline-start:-12px сдвигает только 
 
 
 SOCIAL Editor.js selection: отменяется native Core .codex-editor ::selection background#d4ecff через scoped background-color:revert на всех потомках Core, включая оболочки блоков (highlight inheritance). Как открытый PostMyPost, используется штатное выделение текущего браузера/ОС, без фиксированной новой палитры; цвет самого текста/links остаётся прежним. Light/dark проверены, toolbar/block selection controls прежние.
+
+
+SOCIAL text limits: компактный A count/limit в native information slot, отдельные раскрываемые badges «Площадка +N» под текстом, attention mark на получателе и danger notice с количеством лишних символов. Preview overflow#fb5050 как наблюдаемый PMP, без обрезания или добавления markup в материал. Counter/notices относятся к независимым версиям аккаунтов, preview — только к активной. Typography/карточки/media/layout прежние; Context opt-in только SOCIAL.

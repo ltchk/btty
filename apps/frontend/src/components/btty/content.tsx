@@ -1,5 +1,7 @@
 'use client';
 import React, { createElement, useEffect, useMemo, useState } from 'react';
+import {useSocialTextBudget,richSocialTextBudget,limitedSocialText} from './social-text-limit-preview';
+import {socialTextBlock,socialTextIgnored} from './social-text-limits';
 export const frozenImage = (id: string) => 'https://btty-assets.invalid/' + id;
 export const imageId = (src: string) =>
   /^https:\/\/btty-assets\.invalid\/([a-f0-9-]{36})$/i.exec(src)?.[1];
@@ -66,18 +68,24 @@ export function RichPreview({
   telegramSpoilers?: boolean;
 }) {
   const [ready, setReady] = useState(false);
+  const textBudget=useSocialTextBudget();
   useEffect(() => setReady(true), []);
   const content = useMemo(() => {
-    if (!ready || format !== 'html') return body;
+    if(format!=='html')return limitedSocialText(body,textBudget);
+    if (!ready) return body;
     const doc = new DOMParser().parseFromString(body, 'text/html');
+    const budget=richSocialTextBudget(textBudget);
     const render = (node: Node, key: number): React.ReactNode => {
-      if (node.nodeType === 3) return node.textContent;
+      if (node.nodeType === 3) return textBudget ? budget.text(node.textContent||'',key) : node.textContent;
       if (node.nodeType !== 1) return null;
-      const e = node as Element,
-        tag = e.tagName.toLowerCase(),
-        children = Array.from(e.childNodes).map((n, i) => render(n, i));
-      if (['script', 'style', 'iframe', 'object', 'embed', 'svg'].includes(tag))
+      const e = node as Element,tag = e.tagName.toLowerCase();
+      if (['script','style','iframe','object','embed','svg'].includes(tag)||textBudget&&socialTextIgnored.has(tag))
         return null;
+      if(textBudget&&socialTextBlock.test(tag))budget.boundary();
+      const blockStart=budget.position;
+      if(textBudget&&tag==='br')budget.boundary(true);
+      const children = Array.from(e.childNodes).map((n, i) => render(n, i));
+      if(textBudget&&socialTextBlock.test(tag))budget.boundary(budget.position===blockStart);
       // Opt-in Telegram presentation only. Never forward user-supplied classes,
       // styles or handlers; the original markup stays in the material snapshot.
       if (telegramSpoilers && (tag === 'tg-spoiler' ||
@@ -135,7 +143,7 @@ export function RichPreview({
       );
     };
     return Array.from(doc.body.childNodes).map((n, i) => render(n, i));
-  }, [body, format, ready, assetUrl, telegramSpoilers]);
+  }, [body, format, ready, assetUrl, telegramSpoilers,textBudget?.platform,textBudget?.limit]);
   return <div className="b-preview">{content}</div>;
 }
 export function RevisionDiff({ before, after }: { before: any; after: any }) {

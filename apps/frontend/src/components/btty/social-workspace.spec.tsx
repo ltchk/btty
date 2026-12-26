@@ -24,7 +24,7 @@ jest.mock('./native-locale', () => ({BttyNativeLocale:({children}:any)=>children
 jest.mock('./account-avatar', () => ({AccountAvatar:({name}:any)=><span>{name.slice(0,1)}</span>}));
 jest.mock('@gitroom/frontend/components/new-launch/store', () => ({useLaunchStore:(select:any)=>select({locked:false})}));
 jest.mock('@gitroom/frontend/components/new-launch/providers/show.all.providers', () => ({Providers:[]}));
-jest.mock('@gitroom/frontend/components/new-launch/providers/high.order.provider', () => ({getProviderSettingsMeta:()=>undefined}));
+jest.mock('@gitroom/frontend/components/new-launch/providers/high.order.provider', () => ({getProviderSettingsMeta:()=>({maximumCharacters:4096})}));
 jest.mock('@gitroom/frontend/components/launches/helpers/use.integration', () => ({IntegrationContext:require('react').createContext({})}));
 jest.mock('@gitroom/frontend/components/launches/general.preview.component', () => ({GeneralPreviewComponent:()=> {
   const context=require('react').useContext(require('@gitroom/frontend/components/launches/helpers/use.integration').IntegrationContext);
@@ -55,6 +55,16 @@ beforeEach(()=>{
   mockRequest.mockResolvedValue({});
 });
 afterEach(()=>{cleanup();mockRole='ADMIN';mockRequest.mockReset();});
+
+test('text limit notices follow each independent account version and disappear without changing recipients',()=>{
+ render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'а'.repeat(5000)}});pick('Редакция');pick('Новости');
+ expect(screen.getAllByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toHaveLength(2);
+ version('Редакция');fireEvent.change(text(),{target:{value:'Короткая версия'}});
+ expect(screen.getAllByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toHaveLength(1);
+ version('Новости');expect(text().value).toHaveLength(5000);
+ pick('Новости');expect(screen.queryByText(/Вы превысили максимальную длину текста/)).toBeNull();
+ expect(text().value).toBe('Короткая версия');expect(mockRequest).not.toHaveBeenCalled();
+});
 
 test('recipient buttons and version tabs are independent; two accounts of one network keep individual text/media',()=>{
   render(<SocialEditor/>);

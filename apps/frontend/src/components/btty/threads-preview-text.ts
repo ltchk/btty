@@ -1,7 +1,7 @@
 import {parseFragment} from 'parse5';
 
 const block=/^(address|article|aside|blockquote|div|dl|dt|dd|h[1-6]|li|ol|p|pre|section|ul)$/;
-const ignored=new Set(['script','style','template','noscript']);
+const ignored=new Set(['script','style','template','noscript','iframe','object','embed','svg']);
 
 // Render semantic block boundaries as plain text in both SSR and the browser.
 // Removing tags alone joins adjacent Editor.js list/quote/code blocks together.

@@ -1,4 +1,5 @@
 'use client';
+import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useMemo,useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {threadsPreviewText} from './threads-preview-text';
@@ -31,7 +32,7 @@ export function TiktokPreview({name,picture,username,body,format='html',media}:{
     <TiktokMedia key={(cover.id||'')+':'+cover.path} src={cover.path}>
      <div className="b-tiktok-overlay"><div className="b-tiktok-content">
       <header><span className="b-tiktok-name">{name}</span><span className="b-tiktok-login">{username||name}</span><span className="b-tiktok-date" aria-label="Пример даты в макете"> · 1 дн. назад</span></header>
-      {!!text&&<div className="b-tiktok-caption">{text}</div>}
+      {!!text&&<div className="b-tiktok-caption"><LimitedPreviewText text={text}/></div>}
       <div className="b-tiktok-audio"><TiktokIcon name="audio"/><span>оригинальное аудио</span></div>
      </div></div>
     </TiktokMedia>

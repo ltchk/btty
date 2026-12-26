@@ -52,6 +52,8 @@ import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSett
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
+import {socialTextLimit,socialTextInfo} from './social-text-limits';
+import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitBadges,SocialTextWarning} from './social-text-limit-preview';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -303,6 +305,14 @@ export function SocialEditor({
   });
   const plainText = stripHtmlValidation('normal',effective.body || '',true);
   const textLength = countLength(destination?.platformKey || '',plainText);
+  const limitFor=(d:Destination)=>socialTextLimit(d.platformKey,d.formatKey,(d.pictures||[]).length,getProviderSettingsMeta(Providers.find(p=>p.identifier===d.platformKey)?.component)?.maximumCharacters);
+  const activeTextInfo=socialTextInfo(effective.body||'',effective.format||'html',destination?.platformKey||'',destination?limitFor(destination):undefined);
+  const textWarnings:SocialTextWarning[]=destinations.flatMap(d=>{
+    const info=socialTextInfo(d.overrides.body||'',d.overrides.format||'html',d.platformKey,limitFor(d));
+    if(!info.excess||info.limit===undefined)return [];
+    const label=({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[d.platformKey]||platforms[d.platformKey]||d.platformKey;
+    return [{clientId:d.clientId,integrationId:d.integrationId,platform:d.platformKey,label,accountName:accounts.data?.find(a=>a.integrationId===d.integrationId)?.name||label,count:info.count,limit:info.limit,excess:info.excess,noticeId:'b-social-text-warning-'+d.integrationId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+info.excess+'.'}];
+  });
   const update = (patch: Partial<Content>) => {
     edit();
     if (destination)
@@ -620,11 +630,12 @@ export function SocialEditor({
                       const chosen = destinations.some(d => d.integrationId === a.integrationId);
                       const formatWarning=formatWarnings.find(w=>w.integrationId===a.integrationId);
                       const mediaWarning=mediaWarnings.find(w=>w.integrationId===a.integrationId);
-                      const warning=formatWarning || mediaWarning;
+                      const textWarning=textWarnings.find(w=>w.integrationId===a.integrationId);
+                      const warning=formatWarning || mediaWarning || textWarning;
                       return <button key={a.integrationId} type="button" className="b-social-account"
                         aria-pressed={chosen} aria-label={'Аккаунт: ' + (a.name || a.platformKey)}
                         title={warning?.message || a.name}
-                        aria-describedby={formatWarning ? 'b-social-format-warning-'+a.integrationId : mediaWarning?.noticeId}
+                        aria-describedby={[formatWarning&&'b-social-format-warning-'+a.integrationId,mediaWarning?.noticeId,textWarning?.noticeId].filter(Boolean).join(' ')||undefined}
                         disabled={!writable || busy || uploading}
                         onClick={() => toggleAccount(a)}>
                         <AccountAvatar name={a.name || a.platformKey} picture={a.picture} platform={a.platformKey} warning={warning?.message} />
@@ -641,8 +652,8 @@ export function SocialEditor({
                   className="b-social-editor"
                 >
                   {(!contentId || item) && <SocialNativeEditor
-                    informationOverride={null}
-                    textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/>}
+                    informationOverride={<SocialTextCounter {...activeTextInfo}/>}
+                    textEditor={({onFiles,registerCommands})=><><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/><SocialTextLimitBadges warnings={textWarnings}/></>}
                     extraTools={destinations.some(showsSocialPlatformSettings)?<button type="button" className="b-social-settings-toggle" aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
                     selectionExtensions={socialSelectionExtensions}
                     selectionToolbar={renderSocialSelectionToolbar}
@@ -676,6 +687,7 @@ export function SocialEditor({
                 <SocialLinkControl body={activeFormat==='story'?'':effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
                 <div className="b-social-notices">
                   {!destinations.length&&<SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
+                  {textWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone="danger">{w.message}</SocialNotice>)}
                   {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
                   {destination && activeFormat!=='story' && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
                     Добавьте текст или медиа перед согласованием.
@@ -745,12 +757,14 @@ export function SocialEditor({
                 <p className="b-social-preview-channel" hidden={!destination || telegramPreview || maxPreview || vkPreview || instagramPreview || threadsPreview || youtubePreview || tiktokPreview || okPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
 
                     {destination && <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
+                      <SocialTextBudgetContext.Provider value={{platform:destination.platformKey,limit:activeTextInfo.limit}}>
                       {okPreview ? <OdnoklassnikiPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} formatKey={activeFormat} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : tiktokPreview ? <TiktokPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : youtubePreview && activeFormat==='short_video' ? <YoutubeShortsPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : youtubePreview ? <YoutubeFeedPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : threadsPreview ? <ThreadsPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
-                          {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
+                          {effective.body || shownPictures.length ? <Preview maximumCharacters={activeTextInfo.limit||100000}/> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>
                         {!shownPictures.length && activeFormat==='post' && (!destination || destination.platformKey==='telegram') && <SocialLinkCard body={effective.body || ''} settings={effective.settings}/>}
                       </PreviewForm>}
+                      </SocialTextBudgetContext.Provider>
                     </div>}
                 </div>
                 <section className="b-social-discussion" hidden={sideMode!=='discussion'} aria-label="Обсуждение материала">

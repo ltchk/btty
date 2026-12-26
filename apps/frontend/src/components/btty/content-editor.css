@@ -796,6 +796,16 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
 .b-threads-more svg { width:21px; height:21px; }
 .b-threads-body { white-space:pre-wrap; overflow-wrap:anywhere; }
 .b-threads-overflow { color:#fb5050; }
+.b-social-preview .b-social-text-overflow { color:#fb5050; }
+.b-social-notice[id^="b-social-text-warning-"] { --b-notice-ink:#fb5050; }
+.b-social-text-counter { display:inline-flex; align-items:center; gap:5.25px; white-space:nowrap; color:var(--b-muted); font:500 14px/19.6px var(--b-font); }
+.b-social-text-counter > span { text-decoration:underline; font-size:17.5px; }
+.b-social-text-counter[data-exceeded="true"] { color:#fb5050; }
+.b-social-text-limit-badges { display:flex; flex-wrap:wrap; gap:5.25px; margin:7px 0 0; }
+.b-social-text-limit-badges > details { position:relative; }
+.btty.b-pmp .b-social-text-limit-badges summary { display:block; min-height:0; padding:3.5px 7px; border-radius:5.25px; background:#fff0ef; color:#fb5050; font:500 12.25px/17.15px var(--b-font); cursor:pointer; list-style:none; }
+.b-social-text-limit-badges summary::-webkit-details-marker { display:none; }
+.btty.b-pmp .b-social-text-limit-badges p { position:absolute; z-index:310; inset-inline-start:0; bottom:100%; width:280px; max-width:calc(100vw - 42px); padding:10.5px; border-radius:7px; background:var(--b-surface); color:var(--b-ink); box-shadow:0 0 14px rgba(0,0,0,.2); font:500 12.25px/17.15px var(--b-font); }
 .b-threads-media { position:relative; display:flex; flex-direction:column; gap:5.25px; margin-top:14px; }
 .b-threads-header + .b-threads-media { margin-top:0; }
 .b-threads-media::after { content:'Сетка и размер изображений после публикации будет выглядеть иначе.'; display:none; position:absolute; bottom:0; width:100%; padding:9.1875px; background:#fb5050; color:#fff; font-size:12.25px; line-height:17.15px; text-align:center; pointer-events:none; }

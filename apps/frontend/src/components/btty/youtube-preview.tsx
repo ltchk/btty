@@ -1,4 +1,5 @@
 'use client';
+import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useMemo,useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {threadsPreviewText} from './threads-preview-text';
@@ -46,7 +47,7 @@ export function YoutubeFeedPreview({name,picture,title,body,format='html',media}
         </div>
       </div>
     </article>
-    {!!text&&<div className="b-youtube-description">{text}</div>}
+    {!!text&&<div className="b-youtube-description"><LimitedPreviewText text={text}/></div>}
   </section>;
 }
 
@@ -77,6 +78,6 @@ export function YoutubeShortsPreview({name,picture,title,body,format='html',medi
         </aside>
       </div>
     </article>
-    {!!text&&<div className="b-youtube-description">{text}</div>}
+    {!!text&&<div className="b-youtube-description"><LimitedPreviewText text={text}/></div>}
   </section>;
 }

@@ -1,4 +1,5 @@
 'use client';
+import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useEffect,useMemo,useState} from 'react';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { SliderComponent } from '@gitroom/frontend/components/third-parties/slider.component';
@@ -40,7 +41,7 @@ export function InstagramFeedPreview({name,picture,body,format='html',media,time
           <span className="b-inst-actions-left"><span><InstagramIcon name="like"/></span><span><InstagramIcon name="comment"/></span><span><InstagramIcon name="share"/></span></span>
           <span className="b-inst-save"><InstagramIcon name="save"/></span>
         </div>
-        {!!text&&<div className="b-inst-caption"><strong>{name}</strong>{' '}{text}</div>}
+        {!!text&&<div className="b-inst-caption"><strong>{name}</strong>{' '}<LimitedPreviewText text={text}/></div>}
         <time className="b-inst-footer-date" dateTime={now?.toISOString()}>{date}</time>
         <div className="b-inst-comment" aria-hidden="true"><span>Добавьте комментарий…</span><span className="b-inst-emoji"><InstagramIcon name="emoji"/></span></div>
       </div>

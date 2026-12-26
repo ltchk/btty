@@ -1,4 +1,5 @@
 'use client';
+import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useEffect,useMemo,useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {hasExtension} from '@gitroom/helpers/utils/has.extension';
@@ -49,5 +50,5 @@ function OkFeed({name,picture,body,format='html',media,settings,timestamp}:Props
 export function OdnoklassnikiPreview(props:Props){
  const text=useMemo(()=>threadsPreviewText(props.body,props.format||'html'),[props.body,props.format]);
  const feed=!props.formatKey||['post','video','carousel'].includes(props.formatKey);
- return <section className="b-ok-stage" data-empty={!feed&&!text||undefined} aria-label="Предпросмотр Одноклассников"><div className="b-ok-label">Odnoklassniki</div>{feed?<OkFeed {...props}/>:text?<div className="b-ok-standalone">{text}</div>:<p className="b-ok-fallback">Предпросмотр недоступен!</p>}</section>;
+ return <section className="b-ok-stage" data-empty={!feed&&!text||undefined} aria-label="Предпросмотр Одноклассников"><div className="b-ok-label">Odnoklassniki</div>{feed?<OkFeed {...props}/>:text?<div className="b-ok-standalone"><LimitedPreviewText text={text}/></div>:<p className="b-ok-fallback">Предпросмотр недоступен!</p>}</section>;
 }

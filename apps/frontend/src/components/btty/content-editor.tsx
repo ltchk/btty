@@ -52,7 +52,7 @@ import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSett
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
-import {socialTextLimit,socialTextInfo} from './social-text-limits';
+import {socialTextLimit,socialTextInfo,socialTextContent} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitBadges,SocialTextWarning} from './social-text-limit-preview';
 
 type Media = { id: string; path: string; frozen?: boolean };
@@ -312,6 +312,10 @@ export function SocialEditor({
     if(!info.excess||info.limit===undefined)return [];
     const label=({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[d.platformKey]||platforms[d.platformKey]||d.platformKey;
     return [{clientId:d.clientId,integrationId:d.integrationId,platform:d.platformKey,label,accountName:accounts.data?.find(a=>a.integrationId===d.integrationId)?.name||label,count:info.count,limit:info.limit,excess:info.excess,noticeId:'b-social-text-warning-'+d.integrationId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+info.excess+'.'}];
+  });
+  const annotationWarnings=textWarnings.filter(w=>{
+    const d=destinations.find(d=>d.clientId===w.clientId)!;
+    return socialTextContent(d.overrides.body||'',d.overrides.format||'html',w.platform)===socialTextContent(effective.body||'',effective.format||'html',w.platform);
   });
   const update = (patch: Partial<Content>) => {
     edit();
@@ -653,7 +657,7 @@ export function SocialEditor({
                 >
                   {(!contentId || item) && <SocialNativeEditor
                     informationOverride={<SocialTextCounter {...activeTextInfo}/>}
-                    textEditor={({onFiles,registerCommands})=><><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/><SocialTextLimitBadges warnings={textWarnings}/></>}
+                    textEditor={({onFiles,registerCommands})=><><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} limitWarnings={annotationWarnings} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/><SocialTextLimitBadges warnings={textWarnings}/></>}
                     extraTools={destinations.some(showsSocialPlatformSettings)?<button type="button" className="b-social-settings-toggle" aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
                     selectionExtensions={socialSelectionExtensions}
                     selectionToolbar={renderSocialSelectionToolbar}

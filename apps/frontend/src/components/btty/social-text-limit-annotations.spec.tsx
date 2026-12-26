@@ -1,0 +1,78 @@
+import React,{useRef} from 'react';
+import {render,cleanup,screen,fireEvent,waitFor} from '@testing-library/react';
+import {socialEditorTextMap,socialEditorLimitRange,editorTextOffset} from './social-text-limit-range';
+import {socialTextContent} from './social-text-limits';
+import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
+import type {SocialTextWarning} from './social-text-limit-preview';
+jest.mock('@gitroom/frontend/components/ui/platform.icon.component',()=>({PlatformIcon:({identifier}:any)=><img alt={identifier}/>}));
+function editor(html:string){const root=document.createElement('div');root.innerHTML=html;return root;}
+const block=(html:string,tag='p')=>`<div class="b-editorjs-block" data-btty-tag="${tag}">${html}</div>`;
+afterEach(cleanup);
+test('DOM positions match semantic text across marks, entities, empty blocks, lists and line breaks',()=>{
+ const holder=editor(block('А&amp;<b>Б</b>')+block('')+block('')+block('<li>В<br>Г</li><li>Д</li>','ul'));
+ const body='<p>А&amp;<b>Б</b></p><p></p><p></p><ul><li>В<br>Г</li><li>Д</li></ul>';
+ expect(socialEditorTextMap(holder).text).toBe(socialTextContent(body));
+ const source=holder.innerHTML,result=socialEditorLimitRange(holder,body,'telegram',4)!;
+ expect(result.range.toString()).toBe('ВГД');expect(holder.innerHTML).toBe(source);
+});
+test('range boundaries retain emoji and use native Threads points versus Telegram UTF-16',()=>{
+ const holder=editor(block('a😀b')),body='<p>a😀b</p>';
+ expect(socialEditorLimitRange(holder,body,'threads',2)?.range.toString()).toBe('b');
+ expect(socialEditorLimitRange(holder,body,'telegram',2)?.range.toString()).toBe('😀b');
+ expect(socialEditorLimitRange(holder,body,'telegram',4)).toBeUndefined();
+});
+test('Instagram flattened block breaks map to the same original nodes, without changing formatting',()=>{
+ const holder=editor(block('А','h2')+block('<li>Б</li><li><b>В</b></li>','ul')+block('Г'));
+ const body='<h2>А</h2><ul><li>Б</li><li><b>В</b></li></ul><p>Г</p>';
+ expect(socialTextContent(body,'html','instagram')).toBe('АБВ\nГ');
+ expect(socialEditorLimitRange(holder,body,'instagram',2)?.range.toString()).toBe('ВГ');
+ expect(editorTextOffset('other','different',3)).toBeUndefined();
+});
+
+const warning=(id:string,platform='threads',limit=4):SocialTextWarning=>({clientId:id,integrationId:id,platform,label:platform==='threads'?'Threads':'Telegram',accountName:id,count:10,limit,excess:10-limit,noticeId:id,message:'Лишних символов — '+(10-limit)+'.'});
+function Fixture({warnings,body='<p>abcdefghij</p>'}:{warnings:SocialTextWarning[];body?:string}){
+ const holder=useRef<HTMLDivElement>(null);
+ return <div className="b-social-edit-area"><div className="b-social-compose"><div className="b-social-block-editor"><div ref={holder}><div className="b-editorjs-block" data-btty-tag="p" contentEditable suppressContentEditableWarning>abcdefghij</div></div><SocialTextLimitAnnotations holder={holder} body={body} warnings={warnings}/></div></div></div>;
+}
+const highlights=new Map<string,any>();
+const rect=(x:number,y:number,width:number,height:number)=>({x,y,left:x,top:y,right:x+width,bottom:y+height,width,height,toJSON(){return {x,y,width,height};}} as DOMRect);
+let rectSpy:jest.SpyInstance,rangeRect:any,oldCSS:any,oldHighlight:any;
+beforeEach(()=>{
+ oldCSS=globalThis.CSS;oldHighlight=(globalThis as any).Highlight;
+ Object.defineProperty(globalThis,'CSS',{configurable:true,writable:true,value:{highlights}});
+ (globalThis as any).Highlight=class {ranges:Range[];constructor(...ranges:Range[]){this.ranges=ranges;}};
+ globalThis.ResizeObserver=class{observe(){}disconnect(){}unobserve(){}} as any;
+ rectSpy=jest.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){return this.classList.contains('b-social-edit-area')?rect(0,0,1200,2000):rect(100,100,672,500);});
+ rangeRect=Range.prototype.getClientRects;
+ Range.prototype.getClientRects=function(){return [rect(150+this.startOffset*7,220,10,20)] as any;};
+});
+afterEach(()=>{rectSpy?.mockRestore();Range.prototype.getClientRects=rangeRect;Object.defineProperty(globalThis,'CSS',{configurable:true,value:oldCSS});(globalThis as any).Highlight=oldHighlight;highlights.clear();});
+test('hover highlights the exact original Range; source, selection and formatting stay unchanged',async()=>{
+ const {container,unmount}=render(<Fixture warnings={[warning('Редакция')]}/>);
+ const marker=await screen.findByRole('button',{name:'Threads: Редакция, лишних символов 6'});
+ const block=container.querySelector('.b-editorjs-block')!,before=block.outerHTML,selection=window.getSelection()!,caret=document.createRange();caret.setStart(block.firstChild!,2);caret.collapse(true);selection.removeAllRanges();selection.addRange(caret);
+ fireEvent.mouseEnter(marker.parentElement!);
+ await screen.findByRole('region',{name:'Ограничения длины текста'});
+ await waitFor(()=>expect(highlights.size).toBe(1));
+ expect([...highlights.values()][0].ranges[0].toString()).toBe('efghij');
+ expect(block.outerHTML).toBe(before);expect(selection.anchorNode).toBe(block.firstChild);expect(selection.anchorOffset).toBe(2);
+ fireEvent.keyDown(marker,{key:'Escape'});await waitFor(()=>expect(highlights.size).toBe(0));
+ fireEvent.focus(marker);await waitFor(()=>expect(highlights.size).toBe(1));unmount();expect(highlights.size).toBe(0);
+});
+test('nearby boundaries share the icon rail and disclose each independent account',async()=>{
+ const {container,rerender}=render(<Fixture warnings={[warning('Редакция'),warning('Новости','telegram',5)]}/>);
+ await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-marker')).toHaveLength(1));
+ const marker=container.querySelector('button')!;fireEvent.click(marker);
+ const panel=await screen.findByRole('region',{name:'Ограничения длины текста'});
+ expect(panel.textContent).toContain('Редакция');expect(panel.textContent).toContain('Новости');
+ fireEvent.focus(panel.querySelectorAll('button')[1]);await waitFor(()=>expect([...highlights.values()][0].ranges[0].toString()).toBe('fghij'));
+ rerender(<Fixture warnings={[]}/>);await waitFor(()=>expect(container.querySelector('.b-social-limit-marker')).toBeNull());expect(highlights.size).toBe(0);
+ expect(container.querySelector('.b-social-block-editor')?.hasAttribute('data-limit-rail')).toBe(false);
+});
+test('browsers without CSS Highlights get external tints, never markup inside the text',async()=>{
+ (globalThis as any).CSS={};
+ const {container}=render(<Fixture warnings={[warning('Редакция')]}/>);
+ const marker=await screen.findByRole('button',{name:'Threads: Редакция, лишних символов 6'});fireEvent.focus(marker);
+ await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-tint')).toHaveLength(1));
+ expect(container.querySelector('.b-editorjs-block')?.innerHTML).toBe('abcdefghij');
+});

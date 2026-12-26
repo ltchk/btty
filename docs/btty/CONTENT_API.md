@@ -62,7 +62,7 @@ Create, PATCH, duplicate и restore требуют `Idempotency-Key`: 1–128 с
 }
 ```
 
-Здесь account-a/account-b — заменяемые идентификаторы реальных собственных Integration, не создаваемые API записи. Допускаются разные платформы и nullable integrationId неполного draft. Повтор clientId или активного account+format отвергается. Чужой/удалённый аккаунт или несоответствующий provider не принимается. Известный неподдерживаемый формат получает422. UNKNOWN/UNAVAILABLE и неподтверждённый формат можно сохранить как неполный draft; это не право согласования/отправки.
+Здесь account-a/account-b — заменяемые идентификаторы реальных собственных Integration, не создаваемые API записи. Допускаются разные платформы и nullable integrationId неполного draft. Повтор clientId отвергается. В `common.settings.bttyPostVersions` редактор хранит упорядоченные группы clientId. Каждый аккаунт может быть выбран только в одной версии независимо от формата. Без групп действует прежняя проверка уникальности account+format. Чужой/удалённый аккаунт или несоответствующий provider не принимается. Известный неподдерживаемый формат получает422. UNKNOWN/UNAVAILABLE и неподтверждённый формат можно сохранить как неполный draft; это не право согласования/отправки.
 
 PATCH SOCIAL:
 
@@ -86,7 +86,7 @@ PATCH ARTICLE принимает expectedVersion, title и частичный ma
 
 Restore принимает expectedVersion, publicationId и revisionNumber. Для SOCIAL COMMON восстанавливается полным историческим payload с обновлением только наследуемых полей назначений. STANDALONE восстанавливается как явный полный override: актуальные аккаунт/формат сохраняются, остальные индивидуальные версии не теряются. Архивное назначение сначала нужно явно вернуть в активный набор. Для ARTICLE MASTER используется прежний restore; DERIVED — прежний endpoint восстановления производной.
 
-Duplicate принимает expectedVersion и необязательный title. Копируются текущий payload и активные назначения, но не прежняя история, approvals, commands, attempts, native Post links или результаты отправки. Immutable файлы той же Organization повторно используются через новые логические assets/version IDs; frozen HTML refs переназначаются на них. ARTICLE получает настоящие новые case/MASTER и DERIVED со ссылкой на новую MASTER revision и NEEDS_SYNC. SOCIAL не получает case/MASTER.
+Duplicate принимает expectedVersion и необязательный title. При копировании SOCIAL для новых назначений генерируются новые clientId. Ссылки на них в группах заменяются с сохранением порядка. Копируются текущий payload и активные назначения, но не прежняя история, approvals, commands, attempts, native Post links или результаты отправки. Immutable файлы той же Organization повторно используются через новые логические assets/version IDs; frozen HTML refs переназначаются на них. ARTICLE получает настоящие новые case/MASTER и DERIVED со ссылкой на новую MASTER revision и NEEDS_SYNC. SOCIAL не получает case/MASTER.
 
 ## Возможности аккаунта и границы
 

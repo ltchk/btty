@@ -1,5 +1,5 @@
 import {countLength,textSlicer} from '@gitroom/helpers/utils/count.length';
-import {stripHtmlValidation} from '@gitroom/helpers/utils/strip.html.validation';
+import {formatSocialPost,supportsSocialPostLayout} from '@gitroom/helpers/utils/social-post-format';
 import {threadsPreviewText} from './threads-preview-text';
 
 export type SocialTextBudget={platform:string;limit?:number};
@@ -18,7 +18,7 @@ export function socialTextLimit(platform:string,format:string,mediaCount:number,
  return typeof limit==='number'&&Number.isFinite(limit)&&limit>0?limit:undefined;
 }
 export function socialTextContent(body:string,format='html',platform=''){
- if(format==='html'&&['instagram','instagram-standalone'].includes(platform))return stripHtmlValidation('normal',body,false,true).replace(/\n+$/,'');
+ if(supportsSocialPostLayout(platform))return formatSocialPost(body,format,platform).text;
  return threadsPreviewText(body,format);
 }
 export function socialTextCount(text:string,platform:string){return countLength(platform,text);}

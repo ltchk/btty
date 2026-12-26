@@ -15,7 +15,7 @@ import {
 import mime from 'mime';
 import TelegramBot from 'node-telegram-bot-api';
 import { Integration } from '@prisma/client';
-import striptags from 'striptags';
+import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import { toDataURL } from 'qrcode';
 
 const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
@@ -264,11 +264,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
   ): Promise<number | null> {
     let messageId: number | null = null;
     const mediaFiles = message.media || [];
-    const text = striptags(message.message || '', ['u', 'strong', 'p', 'br'])
-      .replace(/<strong>/g, '<b>')
-      .replace(/<\/strong>/g, '</b>')
-      .replace(/<p>(.*?)<\/p>/g, '$1\n')
-      .replace(/<br[^>]*>/gi, '\n');
+    const text = formatSocialPost(message.message || '', 'html', 'telegram').message;
 
     const processedMedia = this.processMedia(mediaFiles);
 

@@ -12,6 +12,7 @@ import {
 } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { Integration, Post, State } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { formatSocialPost, supportsSocialPostLayout } from '@gitroom/helpers/utils/social-post-format';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
@@ -455,18 +456,27 @@ export class PostActivity {
     );
 
     setHeartbeatDetails('resolve media');
+    const prepareMessage = (body: string, inlineImages: boolean) => {
+      const html = /<\/?[a-z][\s\S]*>/i.test(body);
+      const platform = integration.providerIdentifier;
+      if (html && supportsSocialPostLayout(platform)) {
+        // The Telegram adapter needs the original block boundaries.
+        if (platform === 'telegram') return body;
+        // Embedded images and provider-specific mentions keep their native handling.
+        const hasInlineImages = inlineImages && /<img\b/i.test(body);
+        if (!hasInlineImages && !getIntegration.mentionFormat &&
+            (getIntegration.editor === 'normal' || platform === 'wordpress')) {
+          return formatSocialPost(body, 'html', platform).message;
+        }
+      }
+      return stripHtmlValidation(
+        getIntegration.editor, body, true, false, !html, getIntegration.mentionFormat, inlineImages
+      );
+    };
     const mappedPosts = await Promise.all(
       (newPosts || []).map(async (p) => ({
         id: p.id,
-        message: stripHtmlValidation(
-          getIntegration.editor,
-          p.content,
-          true,
-          false,
-          !/<\/?[a-z][\s\S]*>/i.test(p.content),
-          getIntegration.mentionFormat,
-          !!getIntegration.inlineImages?.(JSON.parse(p.settings || '{}'))
-        ),
+        message: prepareMessage(p.content, !!getIntegration.inlineImages?.(JSON.parse(p.settings || '{}'))),
         settings: JSON.parse(p.settings || '{}'),
         media: await this._postService.updateMedia(
           p.id,

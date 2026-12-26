@@ -2,7 +2,7 @@
 import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useMemo,useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
-import {threadsPreviewText} from './threads-preview-text';
+import {socialTextContent} from './social-text-limits';
 
 export function youtubeDuration(value:number):string|undefined {
   if(!Number.isFinite(value)||value<0)return undefined;
@@ -27,7 +27,7 @@ function YoutubeCover({src}:{src?:string}){
 export function YoutubeFeedPreview({name,picture,title,body,format='html',media}:{
   name:string;picture?:string;title?:string;body:string;format?:string;media:{id?:string;path:string}[];
 }){
-  const text=useMemo(()=>threadsPreviewText(body,format),[body,format]);
+  const text=useMemo(()=>socialTextContent(body,format,'youtube'),[body,format]);
   const cover=media[0];
   return <section className="b-youtube-stage" aria-label="Предпросмотр YouTube">
     <div className="b-youtube-label">YouTube</div>
@@ -60,7 +60,7 @@ function ShortsAvatar({name,picture}:{name:string;picture?:string}){
 export function YoutubeShortsPreview({name,picture,title,body,format='html',media}:{
   name:string;picture?:string;title?:string;body:string;format?:string;media:{id?:string;path:string}[];
 }){
-  const text=useMemo(()=>threadsPreviewText(body,format),[body,format]);
+  const text=useMemo(()=>socialTextContent(body,format,'youtube'),[body,format]);
   return <section className="b-youtube-stage" aria-label="Предпросмотр YouTube Shorts">
     <div className="b-youtube-label">YouTube</div>
     <article className="b-youtube-shorts" aria-label="Публикация YouTube Shorts">

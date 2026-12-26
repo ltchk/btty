@@ -3,7 +3,7 @@ import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useEffect,useMemo,useState} from 'react';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { SliderComponent } from '@gitroom/frontend/components/third-parties/slider.component';
-import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { socialTextContent } from './social-text-limits';
 
 function InstagramIcon({name}:{name:string}){
   return <svg viewBox="0 0 24 24" aria-hidden="true"><use href={'/btty-preview/instagram/icons.svg#ico-preview-inst-'+name}/></svg>;
@@ -17,7 +17,7 @@ export function InstagramFeedPreview({name,picture,body,format='html',media,time
   const [ratio,setRatio]=useState(1);
   useEffect(()=>setCreated(new Date()),[]);
   useEffect(()=>setRatio(1),[media[0]?.path]);
-  const text=useMemo(()=>(format==='html'?stripHtmlValidation('normal',body,false,true):body).replace(/\n+$/,''),[body,format]);
+  const text=useMemo(()=>socialTextContent(body,format,'instagram'),[body,format]);
   const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):created;
   const date=now?.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
   return <section className="b-inst-stage" aria-label="Предпросмотр Instagram">

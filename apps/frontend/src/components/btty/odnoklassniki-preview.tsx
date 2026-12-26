@@ -5,7 +5,7 @@ import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {hasExtension} from '@gitroom/helpers/utils/has.extension';
 import {RichPreview} from './content';
 import {PreviewPhoto} from './preview-photo';
-import {threadsPreviewText} from './threads-preview-text';
+import {socialTextContent} from './social-text-limits';
 import {linkifiedPreviewBody} from './social-preview-body';
 import {useSocialLinkPreviewData} from './social-link-preview';
 import {youtubeDuration} from './youtube-preview';
@@ -31,15 +31,15 @@ function OkMedia({item}:{item:Media}){
 function OkFeed({name,picture,body,format='html',media,settings,timestamp}:Props){
  const [created,setCreated]=useState<Date>(),[expanded,setExpanded]=useState(false);
  useEffect(()=>setCreated(new Date()),[]);
- const text=useMemo(()=>threadsPreviewText(body,format),[body,format]);
- const html=useMemo(()=>created?linkifiedPreviewBody(body,format):body,[body,format,created]);
+ const text=useMemo(()=>socialTextContent(body,format,'ok'),[body,format]);
+ const html=useMemo(()=>created?linkifiedPreviewBody(text,'text'):text,[text,created]);
  const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):created;
  const date=now?`${now.getDate()} ${['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'][now.getMonth()]}`:'';
  const {url,data,imageUrl,onImageError}=useSocialLinkPreviewData(body,settings),domain=url?new URL(url).hostname:'';
  const shown=expanded?media:media.slice(0,1);
  return <article className="b-ok-post" aria-label="Публикация Одноклассников">
   <header className="b-ok-header"><div className="b-ok-avatar-wrap">{picture?<img className="b-ok-avatar" src={picture} alt=""/>:<span className="b-ok-avatar b-ok-avatar-fallback" aria-hidden="true">{name.trim().slice(0,2)}</span>}<span className="b-ok-avatar-dot"/></div><div className="b-ok-author"><div className="b-ok-name">{name}</div><time dateTime={now?.toISOString()}>{date}</time></div><span className="b-ok-menu"><OkIcon name="menu"/></span></header>
-  {!!text&&<div className="b-ok-content" data-short={!media.length&&!url&&text.length<140||undefined}><RichPreview body={html} format={created?'html':format}/></div>}
+ {!!text&&<div className="b-ok-content" data-short={!media.length&&!url&&text.length<140||undefined}><RichPreview body={html} format={created?'html':'text'}/></div>}
   {!!media.length&&<div className="b-ok-media">{shown.map((item,index)=><OkMedia key={(item.id||'')+':'+item.path+':'+index} item={item}/>)}{!expanded&&media.length>1&&<button type="button" className="b-ok-show-more" onClick={()=>setExpanded(true)}>Показать еще</button>}</div>}
   {url&&<a className="b-ok-link" href={url} target="_blank" rel="noopener noreferrer" aria-label="Превью ссылки" aria-busy={!data}>{imageUrl&&<img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={onImageError}/>}<span><strong>{data?.title||domain}</strong>{data?.description&&<span>{data.description}</span>}<small>{domain}</small></span></a>}
   <footer className="b-ok-footer" aria-label="Пример реакций в макете Одноклассников">{(['comment','share','like'] as const).map(icon=><span className="b-ok-reaction" key={icon}><OkIcon name={icon}/>{icon!=='share'&&<span>{icon==='comment'?'Комментировать':'Класс'}</span>}</span>)}<span className="b-ok-views"><OkIcon name="view"/><span>1</span></span></footer>
@@ -48,7 +48,7 @@ function OkFeed({name,picture,body,format='html',media,settings,timestamp}:Props
 // The reference has a feed card only for Post. Other formats show standalone
 // text (or the unavailable state), without converting or discarding media.
 export function OdnoklassnikiPreview(props:Props){
- const text=useMemo(()=>threadsPreviewText(props.body,props.format||'html'),[props.body,props.format]);
+ const text=useMemo(()=>socialTextContent(props.body,props.format||'html','ok'),[props.body,props.format]);
  const feed=!props.formatKey||['post','video','carousel'].includes(props.formatKey);
  return <section className="b-ok-stage" data-empty={!feed&&!text||undefined} aria-label="Предпросмотр Одноклассников"><div className="b-ok-label">Odnoklassniki</div>{feed?<OkFeed {...props}/>:text?<div className="b-ok-standalone"><LimitedPreviewText text={text}/></div>:<p className="b-ok-fallback">Предпросмотр недоступен!</p>}</section>;
 }

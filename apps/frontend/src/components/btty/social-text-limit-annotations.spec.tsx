@@ -21,17 +21,19 @@ test('range boundaries retain emoji and use native Threads points versus Telegra
  expect(socialEditorLimitRange(holder,body,'telegram',2)?.range.toString()).toBe('😀b');
  expect(socialEditorLimitRange(holder,body,'telegram',4)).toBeUndefined();
 });
-test('Instagram flattened block breaks map to the same original nodes, without changing formatting',()=>{
+test('Instagram generated block breaks and markers map to the same original nodes',()=>{
  const holder=editor(block('А','h2')+block('<li>Б</li><li><b>В</b></li>','ul')+block('Г'));
  const body='<h2>А</h2><ul><li>Б</li><li><b>В</b></li></ul><p>Г</p>';
- expect(socialTextContent(body,'html','instagram')).toBe('АБВ\nГ');
- expect(socialEditorLimitRange(holder,body,'instagram',2)?.range.toString()).toBe('ВГ');
+ const caption=socialTextContent(body,'html','instagram');
+ expect(caption).toBe('А\n\n• Б\n• В\n\nГ');
+ expect(socialEditorLimitRange(holder,body,'instagram',caption.indexOf('В'))?.range.toString()).toBe('ВГ');
  expect(editorTextOffset('other','different',3)).toBeUndefined();
 });
 
 test('Instagram keeps the exact 589-character suffix after an indented HTML list',()=>{
  const list='\n\n&nbsp;&nbsp;&nbsp;&nbsp;<li><strong>Удаление ветви.</strong> С помощью грузовой верёвки.</li>\n\n&nbsp;&nbsp;&nbsp;&nbsp;<li><strong>Санитарная обрезка.</strong> Работы завершены.</li>\n\n';
- const text='Слово '.repeat(450).slice(0,2690);
+ const prefix='Один\n\n• Удаление ветви. С помощью грузовой верёвки.\n• Санитарная обрезка. Работы завершены.\n\n';
+ const text='Слово '.repeat(450).slice(0,2789-prefix.length);
  const holder=editor(block('Один')+block(list,'ul')+block(text));
  const body='<p>Один</p><ul>'+list+'</ul><p>'+text+'</p>';
  const before=holder.innerHTML;
@@ -46,10 +48,11 @@ test('Instagram keeps the exact 589-character suffix after an indented HTML list
  expect(socialEditorTextMap(holder).text).toBe(socialTextContent(body));
  expect(holder.innerHTML).toBe(before);
 });
-test('Instagram maps a break inside a list item to one space and keeps paragraph breaks',()=>{
+test('Instagram maps a break inside a list item and keeps paragraph breaks',()=>{
  const holder=editor(block('Начало','h2')+block('<li>А<br>Б</li><li>В</li>','ol')+block('Дальше'));
  const body='<h2>Начало</h2><ol><li>А<br>Б</li><li>В</li></ol><p>Дальше</p>';
  const caption=socialTextContent(body,'html','instagram');
+ expect(caption).toBe('Начало\n\n1. А\nБ\n2. В\n\nДальше');
  expect(socialEditorTextMap(holder,'instagram').text).toBe(caption);
  expect(socialEditorLimitRange(holder,body,'instagram',caption.indexOf('Б'))?.range.toString()).toBe('БВДальше');
 });
@@ -104,8 +107,8 @@ test('browsers without CSS Highlights get external tints, never markup inside th
 
 test('removing trailing blocks retains all remaining exceeded boundaries and undo restores later ones',async()=>{
  function Changing({parts}:{parts:string[]}){
-  const holder=useRef<HTMLDivElement>(null),body=parts.map(p=>'<p>'+p+'</p>').join(''),count=socialTextContent(body).length;
-  const warnings=[2,6,10].filter(limit=>count>limit).map(limit=>({...warning('limit-'+limit,'threads',limit),count,excess:count-limit,message:'Лишних символов — '+(count-limit)+'.'}));
+  const holder=useRef<HTMLDivElement>(null),body=parts.map(p=>'<p>'+p+'</p>').join(''),count=socialTextContent(body,'html','threads').length;
+  const warnings=[2,7,13].filter(limit=>count>limit).map(limit=>({...warning('limit-'+limit,'threads',limit),count,excess:count-limit,message:'Лишних символов — '+(count-limit)+'.'}));
   return <div className="b-social-edit-area"><div className="b-social-compose"><div className="b-social-block-editor"><div ref={holder}>{parts.map((p,i)=><div key={i} className="b-editorjs-block" data-btty-tag="p">{p}</div>)}</div><SocialTextLimitAnnotations holder={holder} body={body} warnings={warnings}/></div></div></div>;
  }
  const {container,rerender}=render(<Changing parts={['abcd','efgh','ijkl']}/>);
@@ -114,7 +117,7 @@ test('removing trailing blocks retains all remaining exceeded boundaries and und
  await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-path')).toHaveLength(2));
  const marker=container.querySelector('.b-social-limit-marker')!;fireEvent.focus(marker);
  const panel=await screen.findByRole('region',{name:'Ограничения длины текста'});
- fireEvent.focus(screen.getByText('limit-6').closest('button')!);await waitFor(()=>expect([...highlights.values()][0].ranges[0].toString()).toBe('fgh'));
+ fireEvent.focus(screen.getByText('limit-7').closest('button')!);await waitFor(()=>expect([...highlights.values()][0].ranges[0].toString()).toBe('fgh'));
  rerender(<Changing parts={['abcd']}/>);
  await waitFor(()=>expect(container.querySelectorAll('.b-social-limit-path')).toHaveLength(1));
  rerender(<Changing parts={['abcd','efgh','ijkl']}/>);

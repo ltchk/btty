@@ -1,0 +1,149 @@
+import { parseFragment } from 'parse5';
+
+export interface SocialPostNode {
+  nodeName: string;
+  tagName?: string;
+  value?: string;
+  attrs?: ReadonlyArray<{ name: string; value: string }>;
+  childNodes?: readonly SocialPostNode[];
+  source?: Text;
+}
+
+type Run = { node: Text; start: number; end: number };
+type Piece = { text: string; html: string; runs: Run[] };
+
+const ignored = new Set(['script', 'style', 'template', 'noscript', 'iframe', 'object', 'embed', 'svg', 'img']);
+const blocks = new Set(['p', 'div', 'section', 'article', 'blockquote', 'pre', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const platforms = new Set(['telegram', 'max', 'vk', 'vkontakte', 'instagram', 'instagram-standalone',
+  'threads', 'youtube', 'tiktok', 'tiktok-business', 'ok', 'odnoklassniki', 'wordpress']);
+const inlineTags: Record<string, string> = {
+  b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', s: 's', del: 's', code: 'code',
+};
+
+export function supportsSocialPostLayout(platform: string) {
+  return platforms.has(platform);
+}
+
+function escapeHtml(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function combine(parts: Piece[], separator = ''): Piece {
+  const result: Piece = { text: '', html: '', runs: [] };
+  for (const part of parts) {
+    if (separator && result.text && part.text) {
+      // A trailing <br> already supplies one of the block's line breaks.
+      const before = result.text.endsWith('\n\n') ? 2 : result.text.endsWith('\n') ? 1 : 0;
+      const after = part.text.startsWith('\n\n') ? 2 : part.text.startsWith('\n') ? 1 : 0;
+      const gap = separator.slice(before + after);
+      result.text += gap;
+      result.html += gap;
+    }
+    const offset = result.text.length;
+    result.text += part.text;
+    result.html += part.html;
+    for (const run of part.runs) {
+      result.runs.push({ node: run.node, start: run.start + offset, end: run.end + offset });
+    }
+  }
+  return result;
+}
+
+function wrap(part: Piece, tag: string, attrs = ''): Piece {
+  return { ...part, html: '<' + tag + attrs + '>' + part.html + '</' + tag + '>' };
+}
+
+function attribute(node: SocialPostNode, name: string) {
+  return node.attrs?.find(attr => attr.name === name)?.value;
+}
+
+// Source nodes are optional. The editor uses them to locate the first excess
+// character after inserted separators and list markers, without changing DOM.
+export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: string) {
+  const wordpress = platform === 'wordpress';
+  const telegram = platform === 'telegram';
+  const rich = telegram || wordpress || platform === 'max';
+
+  function inline(node: SocialPostNode, withinCode = false): Piece {
+    const tag = node.tagName || '';
+    if (node.nodeName === '#text') {
+      const text = (node.value || '').replace(/\u00a0/g, ' ');
+      return { text, html: escapeHtml(text), runs: node.source && text ? [{ node: node.source, start: 0, end: text.length }] : [] };
+    }
+    if (tag === 'br') return { text: '\n', html: wordpress ? '<br>' : '\n', runs: [] };
+    if (ignored.has(tag) || !node.childNodes) return { text: '', html: '', runs: [] };
+    const part = combine(node.childNodes.map(child => inline(child, withinCode || tag === 'code')));
+    if (!part.text || withinCode) return part;
+    if (tag === 'a') {
+      const url = attribute(node, 'href') || '';
+      if (!/^(https?:\/\/|mailto:)[^\s<>"']+$/i.test(url)) return part;
+      if (rich) return wrap(part, 'a', ' href="' + escapeHtml(url) + '"');
+      // Keep the destination available on networks with text-only captions.
+      if (part.text !== url) return combine([part, { text: ' ' + url, html: '', runs: [] }]);
+    }
+    if (!rich) return part;
+    if (telegram && (tag === 'tg-spoiler' || tag === 'span' && attribute(node, 'data-btty-spoiler') !== undefined)) {
+      return wrap(part, 'tg-spoiler');
+    }
+    const mark = inlineTags[tag];
+    return mark ? wrap(part, mark) : part;
+  }
+
+  function list(node: SocialPostNode): Piece {
+    const ordered = node.tagName === 'ol';
+    const rawStart = attribute(node, 'start') || '';
+    const start = /^-?\d+$/.test(rawStart) && Number.isSafeInteger(Number(rawStart)) ? Number(rawStart) : 1;
+    const items: Piece[] = [];
+    for (const child of node.childNodes || []) {
+      if (child.tagName !== 'li') continue;
+      const item = combine((child.childNodes || []).map(n => inline(n)));
+      if (!item.text.trim()) continue;
+      const prefix = ordered ? (start + items.length) + '. ' : '• ';
+      const row = combine([{ text: prefix, html: wordpress ? '' : prefix, runs: [] }, item]);
+      items.push(wordpress ? wrap(row, 'li') : row);
+    }
+    const result = combine(items, '\n');
+    return wordpress ? wrap(result, ordered ? 'ol' : 'ul', ordered && start !== 1 ? ' start="' + start + '"' : '') : result;
+  }
+
+  const parts: Piece[] = [];
+  let pending: Piece[] = [];
+  const flush = () => {
+    const part = combine(pending);
+    if (part.text.trim()) parts.push(wordpress ? wrap(part, 'p') : part);
+    pending = [];
+  };
+  for (const node of nodes) {
+    const tag = node.tagName || '';
+    if (!blocks.has(tag)) {
+      pending.push(inline(node));
+      continue;
+    }
+    flush();
+    if (tag === 'ul' || tag === 'ol') {
+      const part = list(node);
+      if (part.text) parts.push(part);
+      continue;
+    }
+    const part = combine((node.childNodes || []).map(child => inline(child, tag === 'pre')));
+    if (!part.text.trim()) continue;
+    if (wordpress) parts.push(wrap(part, tag === 'section' || tag === 'article' || tag === 'div' ? 'p' : tag));
+    else if (rich && /^h[1-6]$/.test(tag)) parts.push(wrap(part, 'b'));
+    else if (rich && (tag === 'pre' || tag === 'blockquote')) parts.push(wrap(part, tag));
+    else parts.push(part);
+  }
+  flush();
+
+  // A single paragraph gap, even if an old draft contains spacer blocks.
+  const result = combine(parts, '\n\n');
+  return { text: result.text, message: rich ? result.html : result.text, format: rich ? 'html' as const : 'text' as const, runs: result.runs };
+}
+
+export function formatSocialPost(body: string, format: string, platform: string) {
+  if (format !== 'html') {
+    const text = body.replace(/\n+$/, '');
+    return { text, message: text, format: 'text' as const };
+  }
+  const { text, message, format: outputFormat } = layoutSocialPost(parseFragment(body).childNodes, platform);
+  return { text, message, format: outputFormat };
+}

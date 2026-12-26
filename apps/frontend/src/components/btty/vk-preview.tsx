@@ -4,6 +4,7 @@ import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { RichPreview } from './content';
 import { linkifiedPreviewBody } from './social-preview-body';
+import { socialTextContent } from './social-text-limits';
 import { useSocialLinkPreviewData } from './social-link-preview';
 import { PreviewPhoto } from './preview-photo';
 
@@ -17,7 +18,7 @@ export function VkPreview({name,picture,body,format='html',media,settings,timest
 }){
   const [created,setCreated]=useState<Date>();
   useEffect(()=>setCreated(new Date()),[]);
-  const html=useMemo(()=>created?linkifiedPreviewBody(body,format,true):body,[body,format,created]);
+  const html=useMemo(()=>created?linkifiedPreviewBody(socialTextContent(body,format,'vk'),'text'):body,[body,format,created]);
   const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):created;
   const date=now?`${now.getDate()} ${['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'][now.getMonth()]} ${now.getFullYear()}`:'';
   const {url,data,imageUrl,onImageError}=useSocialLinkPreviewData(body,settings);

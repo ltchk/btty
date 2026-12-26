@@ -2,7 +2,7 @@
 import {LimitedPreviewText} from './social-text-limit-preview';
 import React,{useMemo,useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
-import {threadsPreviewText} from './threads-preview-text';
+import {socialTextContent} from './social-text-limits';
 
 function TiktokIcon({name}:{name:'audio'|'like'|'comment'|'bookmark'|'share'}){
  return <svg viewBox="0 0 48 48" aria-hidden="true"><use href={'/btty-preview/tiktok/icons.svg#ico-preview-tiktok-'+name}/></svg>;
@@ -24,7 +24,7 @@ function TiktokMedia({src,children}:{src:string;children:React.ReactNode}){
 export function TiktokPreview({name,picture,username,body,format='html',media}:{
  name:string;picture?:string;username?:string;body:string;format?:string;media:{id?:string;path:string}[];
 }){
- const text=useMemo(()=>threadsPreviewText(body,format),[body,format]),cover=media[0];
+ const text=useMemo(()=>socialTextContent(body,format,'tiktok'),[body,format]),cover=media[0];
  return <section className="b-tiktok-stage" data-empty={!cover||undefined} aria-label="Предпросмотр TikTok">
   <div className="b-tiktok-label">TikTok</div>
   {!cover?<p className="b-tiktok-fallback">Предпросмотр недоступен!</p>:<article className="b-tiktok-post" aria-label="Публикация TikTok">

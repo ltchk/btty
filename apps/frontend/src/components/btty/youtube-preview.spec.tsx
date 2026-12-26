@@ -17,7 +17,7 @@ test('native video title and description stay separate and preserve Editor.js bl
  const body='<p><b>Описание</b> <a href="https://example.com">ссылки</a></p><blockquote>Цитата</blockquote><ol><li>Первый</li><li>Второй</li></ol>';
  const {container,rerender}=render(<YoutubeFeedPreview name="Канал" title="Название видео" body={body} media={[]}/>);
  expect(container.querySelector('.b-youtube-title')?.textContent).toBe('Название видео');
- expect(container.querySelector('.b-youtube-description')?.textContent).toBe('Описание ссылки\nЦитата\nПервый\nВторой');
+ expect(container.querySelector('.b-youtube-description')?.textContent).toBe('Описание ссылки https://example.com\n\nЦитата\n\n1. Первый\n2. Второй');
  expect(container.querySelector('.b-youtube-description b')).toBeNull();
  expect(body).toContain('<ol><li>Первый</li>');
  rerender(<YoutubeFeedPreview name="Другой канал" title="Другое видео" body="Другая версия" format="text" media={[]}/>);

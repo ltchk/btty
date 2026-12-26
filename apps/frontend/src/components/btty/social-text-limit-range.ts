@@ -1,36 +1,41 @@
 import {socialTextBlock,socialTextIgnored,socialTextContent,splitSocialText} from './social-text-limits';
+import {layoutSocialPost,supportsSocialPostLayout,type SocialPostNode} from '@gitroom/helpers/utils/social-post-format';
 
 type Run={node:Text;start:number;end:number};
 // Match the counter's semantic text while keeping positions in the original
 // text nodes. No wrapping, cloning or replacing contenteditable children.
+function editorNode(node:Node):SocialPostNode{
+ if(node instanceof Text)return {nodeName:'#text',value:node.data,source:node};
+ if(!(node instanceof HTMLElement))return {nodeName:node.nodeName};
+ const tagName=node.dataset.bttyTag||node.tagName.toLowerCase();
+ return {nodeName:tagName,tagName,attrs:Array.from(node.attributes),childNodes:Array.from(node.childNodes,editorNode)};
+}
 export function socialEditorTextMap(holder:HTMLElement,platform=''){
- const instagram=platform==='instagram'||platform==='instagram-standalone';
+ const roots=Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ if(supportsSocialPostLayout(platform))return layoutSocialPost(roots.map(editorNode),platform);
  let text='';const runs:Run[]=[];
  const newline=()=>{text+='\n';};
- const walk=(node:Node,inListItem=false)=>{
+ const walk=(node:Node)=>{
   if(node.nodeType===3){
    const value=node.textContent||'',start=text.length;
-   text+=instagram?value.replace(/\u00a0/g,' '):value;
+   text+=value;
    if(value)runs.push({node:node as Text,start,end:text.length});
    return;
   }
   if(node.nodeType!==1)return;
   const el=node as HTMLElement,tag=el.dataset.bttyTag||el.tagName.toLowerCase();
   if(socialTextIgnored.has(tag))return;
-  if(tag==='br'){text+=instagram&&inListItem?' ':'\n';return;}
+  if(tag==='br'){newline();return;}
   const start=text.length;
   for(const child of Array.from(el.childNodes)){
    const childTag=child instanceof HTMLElement?child.dataset.bttyTag||child.tagName.toLowerCase():'';
-   if(!instagram&&socialTextBlock.test(childTag)&&text&&!text.endsWith('\n'))newline();
-   walk(child,inListItem||tag==='li');
+   if(socialTextBlock.test(childTag)&&text&&!text.endsWith('\n'))newline();
+   walk(child);
   }
-  if(!instagram&&socialTextBlock.test(tag)&&(text.length===start||!text.endsWith('\n')))newline();
+  if(socialTextBlock.test(tag)&&(text.length===start||!text.endsWith('\n')))newline();
  };
- // Instagram keeps literal whitespace between <li> nodes. The native plain
- // renderer only inserts a break before subsequent paragraphs and at <br>.
- const roots=Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
- for(const [index,root] of roots.entries()){
-  if(instagram?index>0&&root.dataset.bttyTag==='p':text&&!text.endsWith('\n'))newline();
+ for(const root of roots){
+  if(text&&!text.endsWith('\n'))newline();
   walk(root);
  }
  return {text:text.replace(/\n+$/,''),runs};

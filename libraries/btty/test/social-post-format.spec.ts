@@ -1,0 +1,44 @@
+import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
+
+const body = '<h2>Заголовок</h2>\n<p>Первый<br>абзац</p><p><br></p><p>Второй</p>' +
+  '<ul>\n&nbsp;&nbsp;<li>Один</li>\n\n  <li>Два</li>\n</ul>' +
+  '<ol start="3"><li>Три</li><li>Четыре</li></ol><p>Итог</p>';
+const text = 'Заголовок\n\nПервый\nабзац\n\nВторой\n\n• Один\n• Два\n\n3. Три\n4. Четыре\n\nИтог';
+
+test.each(['vk', 'instagram', 'instagram-standalone', 'threads', 'youtube', 'tiktok', 'tiktok-business', 'ok'])(
+  '%s uses the same paragraph gaps and list markers in the caption and its length',
+  platform => {
+    expect(formatSocialPost(body, 'html', platform)).toEqual({ text, message: text, format: 'text' });
+  }
+);
+
+test.each(['telegram', 'max'])('%s keeps bold headings and one line per item', platform => {
+  const post = formatSocialPost(body, 'html', platform);
+  expect(post.text).toBe(text);
+  expect(post.message).toBe(text.replace('Заголовок', '<b>Заголовок</b>'));
+  expect(post.format).toBe('html');
+});
+
+test('WordPress keeps semantic blocks and list numbering without extra spacer elements', () => {
+  const post = formatSocialPost(body, 'html', 'wordpress');
+  expect(post.text).toBe(text);
+  expect(post.message).toBe('<h2>Заголовок</h2>\n\n<p>Первый<br>абзац</p>\n\n<p>Второй</p>\n\n' +
+    '<ul><li>Один</li>\n<li>Два</li></ul>\n\n<ol start="3"><li>Три</li>\n<li>Четыре</li></ol>\n\n<p>Итог</p>');
+});
+
+test('breaks at block edges and empty items do not add a second gap', () => {
+  const html = '<p>А<br></p><p></p><p>Б</p><ul><li>В<br></li><li><br></li><li>Г</li></ul>';
+  expect(formatSocialPost(html, 'html', 'telegram').text).toBe('А\n\nБ\n\n• В\n• Г');
+  expect(formatSocialPost('А\n\nБ <b>текст</b>', 'text', 'vk').message).toBe('А\n\nБ <b>текст</b>');
+});
+
+test('rich delivery keeps safe links and spoilers, escapes text and excludes active markup', () => {
+  const html = '<p onclick="bad()">А &amp; <a href="javascript:bad()">Б</a> ' +
+    '<a href="https://example.org/?a=1&amp;b=2">В</a></p>' +
+    '<script>bad()</script><svg><text>hidden</text></svg><p><tg-spoiler>Г</tg-spoiler></p>' +
+    '<pre>  a &lt; b\n  c</pre>';
+  expect(formatSocialPost(html, 'html', 'telegram').message).toBe(
+    'А &amp; Б <a href="https://example.org/?a=1&amp;b=2">В</a>\n\n<tg-spoiler>Г</tg-spoiler>\n\n<pre>  a &lt; b\n  c</pre>'
+  );
+  expect(formatSocialPost(html, 'html', 'vk').message).toBe('А & Б В https://example.org/?a=1&b=2\n\nГ\n\n  a < b\n  c');
+});

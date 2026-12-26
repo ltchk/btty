@@ -2,6 +2,7 @@ import React from 'react';
 import {render,cleanup,screen} from '@testing-library/react';
 import {socialTextLimit,socialTextInfo,splitSocialText,socialTextCounterRange} from './social-text-limits';
 import {RichPreview} from './content';
+import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 import {SocialTextBudgetContext,LimitedPreviewText,SocialTextCounter,SocialTextLimitMessages} from './social-text-limit-preview';
 afterEach(cleanup);
 test('native limits and settings functions are reused; unknown limits and eligibility are never invented',()=>{
@@ -23,7 +24,7 @@ test('Telegram captions differ from messages, and unknown Story account eligibil
 });
 test('visible text counts entities and semantic newlines without counting formatting tags or ignored markup',()=>{
  const info=socialTextInfo('<h2>А&amp;Б</h2><p><b>В</b><br>Г</p><script>hidden</script>','html','telegram',6);
- expect(info.text).toBe('А&Б\nВ\nГ');expect(info.count).toBe(7);expect(info.excess).toBe(1);
+ expect(info.text).toBe('А&Б\n\nВ\nГ');expect(info.count).toBe(8);expect(info.excess).toBe(2);
  expect(socialTextInfo('А\nБ','plain','telegram',3).excess).toBe(0);
  expect(socialTextInfo('а'.repeat(5000),'plain','telegram',4096).excess).toBe(904);
 });
@@ -35,18 +36,20 @@ test('Threads code points and other native UTF-16 counts never split an emoji in
 });
 test('rich overflow crosses headings, paragraphs, links and inline marks while the original content stays intact',()=>{
  const body='<h2>АБ</h2><p><b>В</b><a href="https://example.com/">ГД</a><tg-spoiler>Е</tg-spoiler></p>';
- const {container}=render(<SocialTextBudgetContext.Provider value={{platform:'telegram',limit:4}}><RichPreview body={body} format="html" telegramSpoilers/></SocialTextBudgetContext.Provider>);
- expect(container.querySelector('.b-preview')?.textContent).toBe('АБВГДЕ');
+ const post=formatSocialPost(body,'html','telegram');
+ const {container}=render(<SocialTextBudgetContext.Provider value={{platform:'telegram',limit:5}}><RichPreview body={post.message} format={post.format} telegramSpoilers/></SocialTextBudgetContext.Provider>);
+ expect(container.querySelector('.b-preview')?.textContent).toBe('АБ\n\nВГДЕ');
  expect([...container.querySelectorAll('.b-social-text-overflow')].map(e=>e.textContent).join('')).toBe('ГДЕ');
- expect(container.querySelector('b')?.textContent).toBe('В');expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
+ expect(container.querySelector('b')?.textContent).toBe('АБ');expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/');
  expect(container.querySelector('.b-telegram-spoiler .b-social-text-overflow')?.textContent).toBe('Е');
  expect(body).toContain('<tg-spoiler>Е</tg-spoiler>');
 });
 test('empty semantic blocks and breaks consume the same budget as the counter',()=>{
  const body='<p></p><p>А<br>Б</p><p>В</p>';
- const {container}=render(<SocialTextBudgetContext.Provider value={{platform:'telegram',limit:3}}><RichPreview body={body} format="html"/></SocialTextBudgetContext.Provider>);
- expect(socialTextInfo(body,'html','telegram',3).text).toBe('\nА\nБ\nВ');
- expect([...container.querySelectorAll('.b-social-text-overflow')].map(e=>e.textContent).join('')).toBe('БВ');
+ const post=formatSocialPost(body,'html','telegram');
+ const {container}=render(<SocialTextBudgetContext.Provider value={{platform:'telegram',limit:3}}><RichPreview body={post.message} format={post.format}/></SocialTextBudgetContext.Provider>);
+ expect(socialTextInfo(body,'html','telegram',3).text).toBe('А\nБ\n\nВ');
+ expect([...container.querySelectorAll('.b-social-text-overflow')].map(e=>e.textContent).join('')).toBe('\n\nВ');
 });
 test('ARTICLE/default previews have no budget marks and plain provider previews preserve every character',()=>{
  const {container,rerender}=render(<RichPreview body={'<p>'+('а'.repeat(5000))+'</p>'} format="html"/>);

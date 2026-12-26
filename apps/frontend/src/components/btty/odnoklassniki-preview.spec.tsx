@@ -18,7 +18,7 @@ test('Post has the reference feed/header/date/illustrative reactions with no inv
 test.each(['story','short_video'])('%s shows only inert standalone text and never converts or discards attachments',formatKey=>{
  const media=[{path:'/one.jpg'},{path:'/two.mp4'}],before=JSON.stringify(media);
  const {container,rerender}=render(<OdnoklassnikiPreview {...base} body={'<p>Текст</p><blockquote>Цитата</blockquote><script>bad()</script>'} media={media} formatKey={formatKey}/>);
- expect(container.querySelector('.b-ok-standalone')?.textContent).toBe('Текст\nЦитата');
+ expect(container.querySelector('.b-ok-standalone')?.textContent).toBe('Текст\n\nЦитата');
  expect(container.querySelector('.b-ok-post,img,video,script')).toBeNull();
  rerender(<OdnoklassnikiPreview {...base} body="" media={media} formatKey={formatKey}/>);
  expect(screen.getByText('Предпросмотр недоступен!')).toBeTruthy();expect(JSON.stringify(media)).toBe(before);

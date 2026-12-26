@@ -10,6 +10,7 @@ import { BttySnapshotsService, conflict, Tx } from './snapshots.service';
 import { BttyDeliveryClock } from './clock';
 import { BttyFakeProvider } from './fake-provider';
 import { assertContentMember } from '../content/access';
+import { formatSocialPost, supportsSocialPostLayout } from '@gitroom/helpers/utils/social-post-format';
 const occupied:BttyDeliveryState[]=['READY','EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED'];
 @Injectable()
 export class BttyDeliveryService {
@@ -136,7 +137,10 @@ export class BttyDeliveryService {
         const a=await tx.bttyDispatchAttempt.findUniqueOrThrow({where:{id:claim.attemptId}});
         if(a.commandId!==c.id || a.claimToken!==claim.token || a.status!=='STARTED')throw conflict('BTTY_ATTEMPT_CONFLICT');
         if(c.leaseUntil<=this.clock.now())throw conflict('BTTY_LEASE_EXPIRED');
-        began=true;const result=await this.fake.send(c,a,s.snapshot.target);
+        const post=p.kind==='STANDALONE' && supportsSocialPostLayout(c.platformKey)
+          ? formatSocialPost(s.revision.body,s.revision.format,c.platformKey)
+          : undefined;
+        began=true;const result=await this.fake.send(c,a,s.snapshot.target,post);
         await this.finish(tx,c,a.id,result);
       },{timeout:30000});
     }catch(error){

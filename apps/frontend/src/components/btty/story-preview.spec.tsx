@@ -29,7 +29,7 @@ test('empty Story uses provider shell without inventing media or overlaying body
 test('Telegram caption is separate, keeps safe formatting/spoiler, and video never autoplays',()=>{
   const body='<p><strong>Текст</strong> <tg-spoiler>Скрыто</tg-spoiler> https://editorjs.io/</p>';
   const {container}=render(<StoryPreview platform="telegram" name="Новости" body={body} media={[{path:'/test.mp4'}]}/>);
-  expect(container.querySelector('.b-story-caption strong')?.textContent).toBe('Текст');
+  expect(container.querySelector('.b-story-caption b')?.textContent).toBe('Текст');
   expect(container.querySelector('.b-story-caption .b-telegram-spoiler')?.textContent).toBe('Скрыто');
   expect(container.querySelector('.b-story-caption a')?.getAttribute('href')).toBe('https://editorjs.io/');
   expect(container.querySelector('video')?.autoplay).toBe(false);

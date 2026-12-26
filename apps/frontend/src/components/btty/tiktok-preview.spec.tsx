@@ -12,7 +12,7 @@ test('no attachment shows the observed unavailable state even with text; source 
 test('media caption preserves block boundaries as inert text and never mutates media order',()=>{
  const media=[{id:'one',path:'/first.jpg'},{id:'two',path:'/second.mp4'}],before=JSON.stringify(media);
  const {container}=render(<TiktokPreview name="Имя" username="login" body={'<p>Первый</p><p><b>Второй</b></p><script>alert(1)</script>'} media={media}/>);
- expect(container.querySelector('.b-tiktok-caption')?.textContent).toBe('Первый\nВторой');
+ expect(container.querySelector('.b-tiktok-caption')?.textContent).toBe('Первый\n\nВторой');
  expect(container.querySelector('.b-tiktok-caption b,script')).toBeNull();
  expect(container.querySelector('.b-tiktok-media img')?.getAttribute('src')).toBe('/first.jpg');
  expect(container.querySelector('.b-tiktok-login')?.textContent).toBe('login');expect(JSON.stringify(media)).toBe(before);

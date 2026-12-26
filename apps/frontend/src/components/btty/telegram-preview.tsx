@@ -7,6 +7,7 @@ import { RichPreview } from './content';
 import { SocialLinkCard } from './social-link-preview';
 import { BttyIcon } from './icons';
 import { linkifiedPreviewBody as linkified } from './social-preview-body';
+import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 export function TelegramPreview({name,body,format='html',media,settings,timestamp,views,device='mobile'}: {
   name:string;body:string;format?:string;media:{id?:string;path:string}[];
   settings?:Record<string,any>;timestamp?:string;views?:number;device?:'mobile'|'desktop';
@@ -17,7 +18,11 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
   const photo=media.length===1&&!hasExtension(media[0].path,'mp4')?media[0]:undefined;
   const photoWidth=Math.min(device==='mobile'?341.875:376.25,(device==='mobile'?332.5:376.25)*ratio);
   const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):created;
-  const html=useMemo(()=>created?linkified(body,format):body,[body,format,created]);
+  const html=useMemo(()=>{
+    if(!created)return body;
+    const post=formatSocialPost(body,format,'telegram');
+    return linkified(post.message,post.format);
+  },[body,format,created]);
   return <section className="b-telegram-stage" aria-label="Предпросмотр Telegram">
     <div className="b-telegram-label">Telegram</div>
     <div className="b-telegram-message-row">

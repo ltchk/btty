@@ -3,6 +3,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {RichPreview} from './content';
 import {linkifiedPreviewBody} from './social-preview-body';
+import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 
 function StoryIcon({name}:{name:string}) {
   return <svg viewBox={name==='preview-vk-next-2'?'0 0 12 16':'0 0 24 24'} aria-hidden="true"><use href={'/btty-preview/story/icons.svg#ico-'+name}/></svg>;
@@ -40,7 +41,11 @@ export function StoryPreview({platform,name,picture,body,format='html',media,tim
   const [opened,setOpened]=useState<Date>();
   const [ready,setReady]=useState(false);
   useEffect(()=>{setOpened(new Date());setReady(true);},[]);
-  const html=useMemo(()=>ready?linkifiedPreviewBody(body,format):body,[body,format,ready]);
+  const html=useMemo(()=>{
+    if(!ready||provider!=='telegram')return body;
+    const post=formatSocialPost(body,format,'telegram');
+    return linkifiedPreviewBody(post.message,post.format);
+  },[body,format,provider,ready]);
   const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):opened;
   const date=now?.toLocaleDateString('ru-RU',provider==='vk'?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'long'}).replace(/\s*г\.$/,'');
   const selected=Math.min(index,Math.max(0,media.length-1));

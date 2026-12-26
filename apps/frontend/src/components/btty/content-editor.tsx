@@ -39,6 +39,9 @@ import { SocialVersionTabs, SocialFormatPicker, SocialPreview, supportsSocialFor
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl, SocialLinkCard } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
+import { RichPreview } from './content';
+import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
+import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
@@ -581,10 +584,12 @@ export function SocialEditor({
         ?.component
     ),
     Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
-  const telegramPreview = destination?.platformKey==='telegram' && activeFormat==='post';
+  const telegramPreview = destination?.platformKey==='telegram' && activeFormat!=='story';
+  const wordpressPreview = destination?.platformKey==='wordpress' && activeFormat==='post'
+    ? formatSocialPost(effective.body||'',effective.format||'html','wordpress') : null;
   const maxPreview = destination?.platformKey==='max' && activeFormat==='post';
   const vkPreview = destination?.platformKey==='vk' && activeFormat==='post';
-  const instagramPreview = ['instagram','instagram-standalone'].includes(destination?.platformKey || '') && activeFormat==='post';
+  const instagramPreview = ['instagram','instagram-standalone'].includes(destination?.platformKey || '') && activeFormat!=='story';
   const threadsPreview = destination?.platformKey==='threads' && activeFormat==='post';
   const youtubePreview = destination?.platformKey==='youtube';
   const tiktokPreview = ['tiktok','tiktok-business'].includes(destination?.platformKey || '');
@@ -762,7 +767,10 @@ export function SocialEditor({
 
                     {destination && <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
                       <SocialTextBudgetContext.Provider value={{platform:destination.platformKey,limit:activeTextInfo.limit}}>
-                      {okPreview ? <OdnoklassnikiPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} formatKey={activeFormat} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : tiktokPreview ? <TiktokPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : youtubePreview && activeFormat==='short_video' ? <YoutubeShortsPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : youtubePreview ? <YoutubeFeedPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : threadsPreview ? <ThreadsPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
+                      {wordpressPreview ? <div className="b-social-wordpress">
+                        {shownPictures.map(media=><VideoOrImage key={media.id} src={media.path} autoplay={false}/>)}
+                        <RichPreview body={wordpressPreview.message} format={wordpressPreview.format}/>
+                      </div> : okPreview ? <OdnoklassnikiPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} formatKey={activeFormat} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : tiktokPreview ? <TiktokPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : youtubePreview && activeFormat==='short_video' ? <YoutubeShortsPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : youtubePreview ? <YoutubeFeedPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : threadsPreview ? <ThreadsPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
                           {effective.body || shownPictures.length ? <Preview maximumCharacters={activeTextInfo.limit||100000}/> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>

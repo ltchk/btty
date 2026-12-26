@@ -695,7 +695,12 @@ body .b-social-drag-preview.b-social-media-thumb { opacity:1 !important; pointer
 .btty.b-pmp .b-social-block-editor .codex-editor__redactor { padding-bottom:0 !important; margin-right:0; }
 .btty.b-pmp .b-social-block-editor :is(.ce-block__content,.ce-toolbar__content) { max-width:none; margin:0; }
 .btty.b-pmp .b-editorjs-block { outline:0; font:500 14px/19.6px var(--b-font); min-height:20px; margin:0; padding:6px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.btty.b-pmp .b-editorjs-block:empty::before { content:attr(data-placeholder); color:var(--b-muted); pointer-events:none; float:left; }
+/* One prompt for an empty document, never a repeated prompt after Enter.
+   Editor.js maintains data-empty, including blocks containing only a <br>. */
+.btty.b-pmp .b-social-block-editor .b-editorjs-block[data-placeholder]::before { content:none; }
+.btty.b-pmp .b-social-block-editor .codex-editor__redactor:not(:has(.b-editorjs-block[data-empty="false"])) > .ce-block:first-child .b-editorjs-block:is(:empty,[data-empty="true"])::before { content:attr(data-placeholder); color:var(--b-muted); pointer-events:none; float:left; }
+.btty.b-pmp .b-social-block-editor .ce-toolbar__plus { display:none; }
+.btty.b-pmp .b-social-block-editor:not(:has(.b-editorjs-block[data-empty="false"])) .ce-toolbar__settings-btn { visibility:hidden; }
 .btty.b-pmp :is(ul,ol).b-editorjs-block { padding-left:22px; white-space:normal; }
 .btty.b-pmp ul.b-editorjs-block { list-style:disc; }
 .btty.b-pmp ol.b-editorjs-block { list-style:decimal; }

@@ -12,7 +12,7 @@ body:has(.b-social-columns[data-resizing="true"]),body:has(.b-social-columns[dat
 .b-social-edit-area, .b-social-preview-panel { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
 .b-social-page .b-social-columns { height:calc(100dvh - 64.75px); }
 .b-social-compose-stack { width:100%; max-width:672px; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
-.b-social-page .b-social-compose { min-width:0; width:100%; padding:14px; margin:0; border:0; border-radius:8.75px; gap:12.25px; }
+.btty.b-pmp .b-social-page .b-social-compose { min-width:0; width:100%; padding:14px; margin:0; border:0; border-radius:8.75px; gap:12.25px; }
 /* Geometry of the reference's Post / Story / Reels controls. */
 .b-social-format-picker { display:flex; flex-wrap:wrap; gap:4.59375px; }
 .b-social-format-picker button { display:flex; align-items:center; justify-content:center; gap:3.5px; height:26.03125px; min-height:26.03125px; padding:0 6.125px; border:0; border-radius:7.65625px; color:var(--b-muted); background:transparent; font-family:var(--b-font); font-size:12.25px; font-weight:500; line-height:17.15px; white-space:nowrap; opacity:1; }
@@ -81,7 +81,7 @@ body:not(.dark) .b-social-account-tip[data-above="false"]::after { border-bottom
 .b-social-editor .uppyChange { z-index:1; }
 .btty.b-pmp .b-social-editor[data-format="story"] .b-social-block-editor:not(:has(.b-editorjs-block[data-empty="false"])) { min-height:0; }
 .btty.b-pmp .b-social-editor[data-format="story"] :is(.codex-editor,.codex-editor__redactor) { min-height:0 !important; }
-.btty.b-pmp .b-social-editor[data-format="story"]:not(:has(.b-editorjs-block[data-empty="false"],.b-social-pending-media)) [class~="h-[46px]"] { height:0; }
+.btty.b-pmp .b-social-editor [class~="h-[46px]"] { display:none; }
 .b-social-provider { margin:10px 0; }
 .b-social-provider fieldset { border:0; padding:0; margin:0; min-width:0; }
 /* Actions sit outside the editor card, as in the reference. */
@@ -172,7 +172,7 @@ body:not(.dark) .b-social-account-tip[data-above="false"]::after { border-bottom
 @media (max-width:520px) {
   .b-social-edit-area { padding:20px 14px 64px; }
   .b-social-compose-stack { gap:20px; }
-  .b-social-page .b-social-compose { padding:12px; }
+  .btty.b-pmp .b-social-page .b-social-compose { padding:12px; }
   .b-social-page .b-social-accounts { gap:8px; }
   .b-social-page .b-social-account { width:36px; min-height:36px; height:36px; padding:2px; justify-content:center; }
   .b-social-page .b-social-account > span:not(.b-social-avatar):not(.b-social-account-mark) { display:none; }
@@ -720,7 +720,9 @@ body .b-social-drag-preview.b-social-media-thumb { opacity:1 !important; pointer
 .btty.b-pmp .b-social-accounts .b-social-select-all:hover { color:var(--b-nav); }
 
 /* Editor.js is an opt-in SOCIAL text surface; native media/ARTICLE stay intact. */
-.btty.b-pmp .b-social-block-editor { min-height:180px; color:var(--b-ink); }
+.btty.b-pmp .b-social-block-editor { min-height:0; color:var(--b-ink); margin-bottom:28px; }
+.btty.b-pmp .b-social-block-editor .ce-block:first-child .b-editorjs-block:not(pre) { padding-top:0; }
+.btty.b-pmp .b-social-block-editor .ce-block:last-child .b-editorjs-block:not(pre) { padding-bottom:0; }
 .btty.b-pmp .b-social-block-editor .codex-editor__redactor { padding-bottom:0 !important; margin-right:0; }
 .btty.b-pmp .b-social-block-editor :is(.ce-block__content,.ce-toolbar__content) { max-width:none; margin:0; }
 .btty.b-pmp .b-editorjs-block { position:relative; outline:0; font:500 14px/19.6px var(--b-font); min-height:20px; margin:0; padding:6px 0; white-space:pre-wrap; overflow-wrap:anywhere; }

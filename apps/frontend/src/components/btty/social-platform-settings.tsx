@@ -1,11 +1,13 @@
 'use client';
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useId,useRef} from 'react';
 import {BttyIcon} from './icons';
 
-type Target={platformKey:string;settings?:Record<string,any>};
+type Target={platformKey:string;formatKey?:string;settings?:Record<string,any>};
+type SettingChange=(key:string,platforms:string[],value:boolean|string)=>void;
 type Field={key:string;title:string;description:string;platforms:string[]};
 // One visible preference per key; apply only to compatible selected revisions.
 const fields:Field[]=[
+ {key:'made_with_ai',title:'Отметить как созданное ИИ',description:'Работает только для YouTube',platforms:['youtube']},
  {key:'vkontakte_carousel',title:'Карусель',description:'Работает только для VK с фото',platforms:['vk']},
  {key:'photo_to_square',title:'Фото в квадрат',description:'Автоматически добавит поля к фотографии, чтобы сделать их квадратными, работает только для Instagram',platforms:['instagram']},
  {key:'disable_commenting',title:'Отключить комментарии',description:'Работает только для Instagram и VK',platforms:['instagram','vk']},
@@ -17,15 +19,22 @@ const fields:Field[]=[
  {key:'send_in_circle',title:'Отправить в круге',description:'Работает только для Telegram',platforms:['telegram']},
 ];
 export const hasSocialPlatformSettings=(platform:string)=>fields.some(field=>field.platforms.includes(platform));
-function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:(key:string,platforms:string[],value:boolean)=>void}){
+function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:SettingChange}){
  const input=useRef<HTMLInputElement>(null);
  const values=targets.filter(t=>field.platforms.includes(t.platformKey)).map(t=>t.settings?.[field.key]===true);
  const checked=values.every(Boolean),mixed=values.some(Boolean)&&!checked;
  useEffect(()=>{if(input.current)input.current.indeterminate=mixed;},[mixed]);
  return <label className="b-social-setting-row"><input ref={input} type="checkbox" checked={checked} aria-checked={mixed?'mixed':checked} onChange={event=>onChange(field.key,field.platforms,event.target.checked)}/><span className="b-social-setting-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d={mixed?'M3 8h10':'m3 8 3 3 7-7'}/></svg></span><span>{field.title}<small>{field.description}</small></span></label>;
 }
-export function SocialPlatformSettings({targets,disabled,onChange,onClose}:{targets:Target[];disabled?:boolean;onChange:(key:string,platforms:string[],value:boolean)=>void;onClose:()=>void}){
- const rows=fields.filter(field=>targets.some(target=>field.platforms.includes(target.platformKey)));
+function YoutubePrivacy({targets,onChange}:{targets:Target[];onChange:SettingChange}){
+ const group=useId();
+ const values=targets.filter(t=>t.platformKey==='youtube').map(t=>t.settings?.type||'public');
+ const current=values.every(v=>v===values[0])?values[0]:undefined;
+ return <div className="b-youtube-privacy" role="radiogroup" aria-label="YouTube доступ"><div>YouTube доступ</div>{[['public','Открытый доступ'],['private','Ограниченный доступ'],['unlisted','Доступ по ссылке']].map(([value,label])=><label className="b-social-setting-row" key={value}><input type="radio" name={group} value={value} checked={current===value} onChange={()=>onChange('type',['youtube'],value)}/><span className="b-social-setting-radio" aria-hidden="true"/><span>{label}</span></label>)}</div>;
+}
+export function SocialPlatformSettings({targets,disabled,onChange,onClose}:{targets:Target[];disabled?:boolean;onChange:SettingChange;onClose:()=>void}){
+ const visible=targets.filter(t=>t.platformKey!=='youtube'||t.formatKey!=='story');
+ const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey)));
  if(!rows.length)return null;
- return <section className="b-social-platform-settings" aria-label="Настройки публикации"><header><h5>Настройки</h5><button type="button" className="b-social-settings-close" aria-label="Закрыть настройки" onClick={onClose}><BttyIcon name="editorClose"/></button></header><fieldset disabled={disabled}>{rows.map(field=><Preference key={field.key} field={field} targets={targets} onChange={onChange}/>)}</fieldset></section>;
+ return <section className="b-social-platform-settings" aria-label="Настройки публикации"><header><h5>Настройки</h5><button type="button" className="b-social-settings-close" aria-label="Закрыть настройки" onClick={onClose}><BttyIcon name="editorClose"/></button></header><fieldset disabled={disabled}>{rows.map(field=><Preference key={field.key} field={field} targets={visible} onChange={onChange}/>)}{visible.some(t=>t.platformKey==='youtube')&&<YoutubePrivacy targets={visible} onChange={onChange}/>}</fieldset></section>;
 }

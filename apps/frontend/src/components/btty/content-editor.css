@@ -774,6 +774,73 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
 @media (hover:none) { .b-threads-media::after { display:block; } }
 .b-threads-media-item { min-width:0; width:100%; overflow:hidden; border-radius:5.83333px; }
 .btty.b-pmp .b-threads-media-item :is(img,video) { display:block; width:100%; height:auto; object-fit:cover; border-radius:0; }
+/* YouTube feed: reference mobile cover / compact desktop search-result card. */
+.btty.b-pmp .b-social-preview[data-youtube="true"] { padding:0; --yt-stage:#fff; --yt-title:#0f0f0f; --yt-muted:#606060; --yt-description:#454545; --yt-avatar:#bfbfbf; --yt-avatar-ink:#fff; background:#fff; }
+body.dark .btty.b-pmp .b-social-preview[data-youtube="true"] { --yt-stage:#0f0f0f; --yt-title:#f1f1f1; --yt-muted:#aaa; --yt-description:#d1d6dc; --yt-avatar:#5f6872; --yt-avatar-ink:#d0d5dc; background:#21262b; }
+.btty.b-pmp .b-social-preview[data-youtube="true"] .b-social-preview-content { position:relative; gap:0; min-height:calc(100dvh - 64.75px); }
+.btty.b-pmp .b-social-preview[data-youtube="true"] .b-social-preview-head { position:absolute; top:14px; right:14px; z-index:3; }
+.btty.b-pmp .b-social-preview[data-youtube="true"] .b-social-preview-frame { width:100%; max-width:none; align-self:stretch; border:0; border-radius:0; background:transparent; }
+.b-youtube-stage { padding:73.5px 14px; background:var(--yt-stage); color:var(--yt-description); font-size:14px; line-height:19.6px; }
+.b-youtube-label { display:table; margin:0 auto 14px; padding:3.5px 10.5px; border-radius:13.125px; background:#f00; color:#fff; font-size:14px; font-weight:500; line-height:19.6px; }
+.b-youtube-post { width:461.125px; max-width:100%; margin:0 auto; overflow:hidden; font-weight:500; }
+.b-youtube-media { position:relative; min-width:0; aspect-ratio:1.77; overflow:hidden; margin-bottom:10.5px; background:#000; }
+.btty.b-pmp .b-youtube-media :is(img,video) { display:block; width:100%; height:100%; object-fit:cover; border-radius:0; }
+.b-youtube-duration { position:absolute; right:3.4965px; bottom:3.4965px; padding:1px 3.4965px; border-radius:3.4965px; background:rgba(0,0,0,.6); color:#fff; font-size:10.5px; font-weight:500; line-height:15.75px; }
+.b-youtube-body { display:flex; align-items:flex-start; min-width:0; padding-left:10.5px; }
+.btty.b-pmp .b-youtube-avatar { display:block; flex:0 0 35px; width:35px; height:35px; margin-right:10.5px; border-radius:50%; object-fit:cover; background:var(--yt-avatar); color:var(--yt-avatar-ink); }
+.btty.b-pmp .b-youtube-avatar-fallback { text-align:center; font:500 14px/35px var(--b-font); text-transform:uppercase; }
+.b-youtube-content { flex:1; min-width:0; }
+.b-youtube-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; margin-bottom:2.5725px; color:var(--yt-title); font-size:12.25px; font-weight:500; line-height:15.3125px; }
+.b-youtube-info { color:var(--yt-muted); font-size:10.5px; line-height:15.75px; overflow-wrap:anywhere; }
+.b-youtube-account { display:inline-flex; align-items:center; max-width:100%; margin-right:3.4965px; vertical-align:bottom; }
+.b-youtube-name { min-width:0; overflow-wrap:anywhere; }
+.b-youtube-verified { display:flex; flex:0 0 12.18px; width:12.18px; height:12.18px; margin-left:3.4965px; }
+.b-youtube-verified svg { width:100%; height:100%; }
+.b-youtube-views,.b-youtube-dot { margin-right:3.4965px; }
+.b-youtube-menu { display:flex; flex:0 0 42px; align-items:center; justify-content:center; width:42px; height:42px; margin-top:-7px; color:var(--yt-title); }
+.b-youtube-menu svg { width:21px; height:21px; }
+.b-youtube-description { width:600px; max-width:100%; margin:14px auto 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+[data-preview-mode="desktop"] .b-youtube-post { width:351.75px; }
+[data-preview-mode="desktop"] .b-youtube-row { display:flex; align-items:flex-start; }
+[data-preview-mode="desktop"] .b-youtube-media { flex:0 0 147px; width:147px; margin:0 7px 0 0; border-radius:7px; }
+[data-preview-mode="desktop"] .b-youtube-body { flex:1; min-width:0; padding-left:0; }
+.btty.b-pmp [data-preview-mode="desktop"] .b-youtube-avatar { display:none; }
+[data-preview-mode="desktop"] .b-youtube-title { margin-bottom:3.43px; line-height:17.395px; }
+[data-preview-mode="desktop"] .b-youtube-account { display:flex; margin-right:0; }
+[data-preview-mode="desktop"] .b-youtube-menu { flex-basis:21px; width:21px; height:21px; margin-top:0; }
+@media (max-width:480px) { [data-preview-mode="desktop"] .b-youtube-media { flex-basis:min(147px,42%); } }
+/* YouTube settings use native DTO keys, within the shared selected-account panel. */
+.btty.b-pmp .b-youtube-editor-title { display:block; position:relative; margin:0 0 14px; border-radius:7px; background:var(--b-control); }
+.b-youtube-editor-title > span { position:absolute; top:5.25px; left:12.25px; font-size:10.5px; line-height:14.7px; color:var(--b-muted); pointer-events:none; }
+.btty.b-pmp .b-youtube-editor-title input { display:block; box-sizing:border-box; width:100%; min-height:44.975px; border:0; border-radius:7px; padding:20.125px 12.25px 5.25px; background:transparent; color:var(--b-ink); font:500 14px/19.6px var(--b-font); }
+.b-youtube-privacy { margin-top:7px; }
+.b-youtube-privacy > div { margin:7px 0; }
+.b-social-setting-radio { flex:0 0 14px; width:14px; height:14px; border:2px solid var(--b-muted); border-radius:50%; margin-top:2px; }
+.b-social-setting-row input:checked + .b-social-setting-radio { border:4px solid var(--b-accent); }
+.b-social-setting-row input:focus-visible + .b-social-setting-radio { outline:2px solid var(--b-accent); outline-offset:3px; }
+.b-youtube-shorts { width:411.25px; max-width:100%; margin:0 auto; overflow:hidden; }
+.b-youtube-short-body { display:flex; position:relative; min-width:0; }
+.b-youtube-short-media { flex:1; position:relative; min-width:0; aspect-ratio:9/16; overflow:hidden; background:#000; }
+.btty.b-pmp .b-youtube-short-media > :is(img,video) { display:block; width:100%; height:100%; object-fit:contain; border-radius:0; }
+.b-youtube-short-overlay { position:absolute; right:0; bottom:0; left:0; padding:0 56px 14px 14px; color:#fff; }
+.b-youtube-short-overlay header { display:flex; align-items:center; }
+.b-youtube-short-avatar { display:block; position:relative; flex:0 0 28px; width:28px; height:28px; margin-right:7px; border-radius:50%; background:var(--yt-avatar); color:var(--yt-avatar-ink); text-align:center; font-size:12px; line-height:28px; }
+.btty.b-pmp .b-youtube-short-avatar img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+.b-youtube-short-avatar small { position:absolute; bottom:-1px; left:-2px; padding:0 2px; border-radius:2px; background:#000; color:#fff; font:500 7px/9px var(--b-font); text-transform:uppercase; }
+.b-youtube-short-overlay strong { min-width:0; overflow-wrap:anywhere; font-size:12.25px; font-weight:500; line-height:17.395px; }
+.b-youtube-short-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:6.9825px; font-size:12.25px; line-height:17.395px; overflow-wrap:anywhere; }
+.b-youtube-short-actions { position:absolute; top:0; right:7px; bottom:14px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; width:42px; gap:14px; color:#fff; }
+.b-youtube-short-action { width:42px; flex:none; }
+.b-youtube-short-icon { display:flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,.3); }
+.b-youtube-short-icon svg { width:21px; height:21px; }
+.b-youtube-short-dislike { transform:rotate(180deg); }
+.b-youtube-short-action-label { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; margin:3.43px -6.9825px 0; font-size:12.25px; line-height:17.395px; }
+.b-youtube-short-actions > .b-youtube-short-avatar { flex:0 0 35px; width:35px; height:35px; margin:0; }
+[data-preview-mode="desktop"] .b-youtube-short-media { border-radius:10.5px; }
+[data-preview-mode="desktop"] .b-youtube-short-overlay { padding:14px 14px 21px; }
+[data-preview-mode="desktop"] .b-youtube-short-actions { position:static; flex:0 0 63px; box-sizing:border-box; align-self:stretch; width:63px; padding:10.5px 10.5px 1.75px; color:var(--yt-title); }
+[data-preview-mode="desktop"] .b-youtube-short-icon { background:rgba(0,0,0,.05); }
+body.dark [data-preview-mode="desktop"] .b-youtube-short-icon { background:rgba(255,255,255,.1); }
 /* Keep SOCIAL controls inside its text editor, including narrow layouts. */
 .btty.b-pmp .b-social-block-editor .codex-editor__redactor { box-sizing:border-box; padding-inline-start:32px; }
 .btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:0; right:auto; }

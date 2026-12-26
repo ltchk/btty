@@ -2,6 +2,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,SocialBlock} from './editorjs-content';
 import {blockTool,blockFormatTool,markTool,decorateEditorJsUi,positionSocialInlineToolbar} from './editorjs-tools';
+import {socialClipboardHtml,pasteSocialBlocks} from './editorjs-paste';
 
 export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands}:{value:string;onChange:(html:string)=>void;readOnly?:boolean;onFiles:(files:File[])=>void;flushRef:React.MutableRefObject<(()=>void)|undefined>;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void}){
  const holder=useRef<HTMLDivElement>(null),instance=useRef<any>(undefined);
@@ -33,11 +34,21 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   const uiObserver=new MutationObserver(()=>{decorateEditorJsUi(target);queuePosition();});uiObserver.observe(target,{childList:true,subtree:true});
   const onInput=()=>publish();target.addEventListener('input',onInput,true);
   const onPaste=(event:ClipboardEvent)=>{
-   if(latest.current.readOnly){event.preventDefault();return;}
+   if(!ready||latest.current.readOnly){event.preventDefault();return;}
    const files=Array.from(event.clipboardData?.files||[]);
    if(files.length){event.preventDefault();event.stopPropagation();latest.current.onFiles(files);return;}
-   const html=event.clipboardData?.getData('text/html');
-   if(html){event.preventDefault();event.stopPropagation();document.execCommand('insertHTML',false,cleanBlockHtml(html));publish();}
+   const text=event.clipboardData?.getData('text/plain')||'',html=socialClipboardHtml(text,event.clipboardData?.getData('text/html')||'');
+   if(html!==null){
+    event.preventDefault();event.stopPropagation();
+    const selection=window.getSelection(),range=selection?.rangeCount?selection.getRangeAt(0):undefined;
+    const node=range?.startContainer,root=(node instanceof Element?node:node?.parentElement)?.closest('.b-editorjs-block');
+    if(root?.getAttribute('data-btty-tag')==='pre')document.execCommand('insertText',false,text||new DOMParser().parseFromString(html,'text/html').body.textContent||'');
+    else if(!range||!pasteSocialBlocks(editor,target,range,html)){
+     const blocks=htmlToSocialBlocks(html);
+     document.execCommand('insertHTML',false,blocks.length===1&&blocks[0].type==='paragraph'?blocks[0].data.text:html);
+    }
+    publish();if(selection?.rangeCount)savedRange=selection.getRangeAt(0).cloneRange();queuePosition();
+   }
   };
   target.addEventListener('paste',onPaste,true);
   void import('@editorjs/editorjs').then(async({default:EditorJS})=>{

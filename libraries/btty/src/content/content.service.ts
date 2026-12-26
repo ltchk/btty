@@ -193,15 +193,24 @@ export class BttyContentService {
    const remapContent=(c:any)=>({...c,...(c.body!==undefined?{body:c.body.replace(/https:\/\/btty-assets\.invalid\/([a-f0-9-]{36})/gi,(text:string,id:string)=>remap[id]?'https://btty-assets.invalid/'+remap[id]:text).replace(/data-btty-asset-version=([\"'])([a-f0-9-]{36})\1/gi,(text:string,quote:string,id:string)=>remap[id]?'data-btty-asset-version='+quote+remap[id]+quote:text)}:{}),media:(c.media||[]).map((a:any)=>({...a,assetVersionId:remap[a.assetVersionId]}))});
    if(source.type==='SOCIAL'){
     const common=pubs.findIndex(p=>p.kind==='COMMON');
+    const clientIds=new Map<string,string>();
     const destinations=pubs.filter(p=>p.kind==='STANDALONE').map(p=>{
      const overrides:any={...p.contentOverrides as any};
      const legacy=(p.deliveryConfig as any)?.providerSettings;if(legacy)overrides.settings={...revisionContent(heads[pubs.findIndex(row=>row.id===p.id)]).settings,...legacy};
      const remapped=remapContent(overrides);
      if(overrides.body!==undefined)overrides.body=remapped.body;
      if(overrides.media!==undefined)overrides.media=remapped.media;
-     return {clientId:randomUUID(),platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides};
+     const clientId=randomUUID();
+     clientIds.set(p.variantKey,clientId);
+     return {clientId,platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides};
     });
-    await this.saveSocial(tx,org,actor,target,{common:common>=0?remapContent(revisionContent(heads[common])):undefined,destinations});
+    const shared=common>=0?remapContent(revisionContent(heads[common])):undefined;
+    const layout=shared?.settings?.bttyPostVersions;
+    if(Array.isArray(layout)){
+     shared.settings={...shared.settings,bttyPostVersions:layout.map(group=>
+      Array.isArray(group)?group.map(id=>clientIds.get(id)??id):group)};
+    }
+    await this.saveSocial(tx,org,actor,target,{common:shared,destinations});
    }else{
     const cases=this.cases.inTransaction(tx),c=await tx.bttyCase.findFirstOrThrow({where:{organizationId:org,contentItemId:target.id}}),masterIndex=pubs.findIndex(p=>p.kind==='MASTER');
     const master=await cases.master(org,c.id);await cases.updateMaster(org,actor,c.id,{expectedVersion:master.version,...remapContent({title:heads[masterIndex].title,body:heads[masterIndex].body,format:heads[masterIndex].format,media:revisionContent(heads[masterIndex]).media})});

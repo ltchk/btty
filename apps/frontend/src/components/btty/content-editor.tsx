@@ -57,7 +57,7 @@ import { SocialPreviewColumns } from './social-preview-columns';
 import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
-import {newSocialVersion,readSocialVersions,versionTargetKey,type Content,type Destination,type Media,type SocialVersion} from './social-versions';
+import {newSocialVersion,readSocialVersions,type Content,type Destination,type Media,type SocialVersion} from './social-versions';
 
 const labels: Record<string, string> = {
   post: 'Пост',
@@ -168,15 +168,17 @@ function AccountTooltip({anchor, name}: {anchor: HTMLElement; name: string}) {
   return createPortal(<span ref={tip} role="tooltip" className="b-social-account-tip">{name}</span>, document.body);
 }
 
-function SocialVersionEditor({version, number, accounts, owners, sizes, disabled, readOnly, update, remove, flushers, snapshots}: {
+type AccountChoice = Pick<Destination, 'integrationId' | 'platformKey'>;
+
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, remove, flushers, snapshots}: {
   version: SocialVersion;
   number: number;
   accounts: any[];
-  owners: Map<string, number>;
   sizes: ReturnType<typeof useSocialMediaSizes>;
   disabled: boolean;
   readOnly: boolean;
   update: (change: (version: SocialVersion) => SocialVersion) => void;
+  selectAccounts: (selection: AccountChoice[], checked: boolean) => void;
   remove?: () => void;
   flushers: React.MutableRefObject<Set<() => void>>;
   snapshots: React.MutableRefObject<Map<string,string>>;
@@ -237,20 +239,7 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
     update(v=>({...v,targets:v.targets.map(t=>matches(t)?{...t,settings:{...t.settings,...patch}}:t)}));
   };
   const chosenIds = new Set(targets.map(t=>t.integrationId));
-  const available = accounts.filter(a=>!owners.has(a.integrationId) || chosenIds.has(a.integrationId));
-  const allSelected = available.length > 0 && available.every(a=>chosenIds.has(a.integrationId));
-  const changeAccounts = (selection: typeof accounts, checked: boolean) => {
-    if (!checked) {
-      const removed = new Set(selection.map(a=>a.integrationId));
-      update(v=>({...v,targets:v.targets.filter(t=>!removed.has(t.integrationId))}));
-      return;
-    }
-    const additions = selection.filter(a=>!chosenIds.has(a.integrationId)).map(account=>({
-      clientId: id(), integrationId: account.integrationId, platformKey: account.platformKey,
-      settings: {...socialPlatformDefaults(account.platformKey),...(settings?.bttyLinkPreview ? {bttyLinkPreview:settings.bttyLinkPreview} : {})},
-    }));
-    update(v=>({...v,targets:[...v.targets,...additions]}));
-  };
+  const allSelected = accounts.length > 0 && accounts.every(a=>chosenIds.has(a.integrationId));
   const integration: any = {
     id:targets[0]?.integrationId || 'common', name:targets[0] ? accountFor(targets[0])?.name || targets[0].platformKey : 'Публикация',
     identifier:targets[0]?.platformKey || '', picture:targets[0] ? accountFor(targets[0])?.picture : undefined,
@@ -272,7 +261,6 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
           const chosen = chosenIds.has(account.integrationId);
           const name = account.name || account.platformKey;
           const showTooltip = (event: React.SyntheticEvent<HTMLElement>)=>setTooltip({anchor:event.currentTarget,name});
-          const taken = owners.has(account.integrationId) && !chosen;
           const format = formatWarnings.find(w=>w.integrationId===account.integrationId);
           const media = mediaWarnings.find(w=>w.integrationId===account.integrationId);
           const text = textWarnings.find(w=>w.integrationId===account.integrationId);
@@ -281,7 +269,7 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
             <button type="button" className="b-social-account" aria-pressed={chosen} aria-label={'Аккаунт: '+name}
               onFocus={showTooltip} onBlur={hideTooltip} onKeyDown={event=>{if(event.key==='Escape')hideTooltip();}}
               aria-describedby={[format&&'b-social-format-warning-'+format.clientId,media?.noticeId,text?.noticeId].filter(Boolean).join(' ')||undefined}
-              disabled={disabled||taken} onClick={()=>changeAccounts([account],!chosen)}>
+              disabled={disabled} onClick={()=>selectAccounts([account],!chosen)}>
               <AccountAvatar name={name} picture={account.picture} platform={account.platformKey} warning={warning?.message}/>
               <span>{name}</span>
               <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>
@@ -289,8 +277,8 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
           </span>;
         })}
         {accounts.length > 0 && <label className="b-social-setting-row b-social-select-all">
-          <input type="checkbox" checked={allSelected} disabled={disabled||!available.length}
-            onChange={event=>changeAccounts(available,event.target.checked)}/>
+          <input type="checkbox" checked={allSelected} disabled={disabled}
+            onChange={event=>selectAccounts(accounts,event.target.checked)}/>
           <span className="b-social-setting-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg></span>
           <span>Все</span>
         </label>}
@@ -456,13 +444,6 @@ export function SocialEditor({
   }, []);
   const flushers = useRef(new Set<() => void>());
   const snapshots = useRef(new Map<string,string>());
-  const addedVersion = useRef(false);
-  const stack = useRef<HTMLDivElement>(null);
-  useEffect(()=>{
-    if (!addedVersion.current) return;
-    addedVersion.current=false;
-    stack.current?.querySelectorAll<HTMLElement>('.b-social-compose').item(versions.length-1)?.scrollIntoView?.({block:'start'});
-  },[versions.length]);
   const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
   const mediaState = useBttyData<any[]>(
@@ -503,12 +484,34 @@ export function SocialEditor({
     setDirty(true);
     setPreview(undefined);
   };
-  const owners = new Map<string,number>();
-  versions.forEach((v,i)=>v.targets.forEach(t=>owners.set(t.integrationId,i+1)));
   const mediaSizes = useSocialMediaSizes(versions.flatMap(v=>v.pictures));
   const updateVersion = (key:string, change:(version:SocialVersion)=>SocialVersion) => {
     edit();
     setVersions(rows=>rows.map(v=>v.key===key?change(v):v));
+  };
+  const selectAccounts = (version: SocialVersion, selection: AccountChoice[], checked: boolean) => {
+    const ids = new Set(selection.map(a=>a.integrationId));
+    if (!checked) {
+      updateVersion(version.key,v=>({...v,targets:v.targets.filter(t=>!ids.has(t.integrationId))}));
+      return;
+    }
+    // Keep an existing publication's identity when moving it to another editor.
+    const existing = new Map(versions.flatMap(v=>v.targets.map(t=>[t.integrationId,t] as const)));
+    const link = (version.targets[0]?.settings || version.content.settings)?.bttyLinkPreview;
+    const additions = selection.filter(a=>!version.targets.some(t=>t.integrationId===a.integrationId)).map(account=>{
+      const previous = existing.get(account.integrationId);
+      return {
+        clientId: previous?.clientId ?? id(), id: previous?.id,
+        integrationId: account.integrationId, platformKey: account.platformKey,
+        settings: {...(previous?.settings ?? socialPlatformDefaults(account.platformKey)),...(link ? {bttyLinkPreview:link} : {})},
+      };
+    });
+    edit();
+    setVersions(rows=>rows.map(v=>{
+      if (v.key===version.key) return {...v,targets:[...v.targets,...additions]};
+      if (!v.targets.some(t=>ids.has(t.integrationId))) return v;
+      return {...v,targets:v.targets.filter(t=>!ids.has(t.integrationId))};
+    }));
   };
   const write = async (path: string, method: string, body: any) => {
     const signature = JSON.stringify([path, method, body]);
@@ -586,7 +589,7 @@ export function SocialEditor({
     }
     const common = unassigned.length ? base.content : item?.common?.content || empty;
     const settings: Record<string,any> = {...common.settings};
-    if (bound.length) settings.bttyPostVersions = drafts.map(v=>v.targets.map(t=>versionTargetKey(t,v.formatKey)));
+    if (bound.length) settings.bttyPostVersions = drafts.map(v=>v.targets.map(t=>t.clientId));
     else delete settings.bttyPostVersions;
     const commonContent = {...common,settings,media:unassigned.length ? frozen.get(base.key) : common.media || []};
     const latest = await request('/content/' + owner);
@@ -627,6 +630,11 @@ export function SocialEditor({
   const pubs = (item?.publications || []).filter(
     (p: any) => !p.archived && p.kind !== 'COMMON'
   );
+  const versionNumbers = new Map(versions.flatMap((v,index)=>v.targets.map(t=>[t.id,index+1] as const)));
+  const versionLabel = (publicationId: string) => {
+    const number = versionNumbers.get(publicationId);
+    return versions.length > 1 && number ? 'Версия '+number+' · ' : '';
+  };
   async function prepare(purpose: string) {
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
     if (dirty) throw new Error('Сначала сохраните изменения.');
@@ -709,19 +717,19 @@ export function SocialEditor({
       ) : (
         <>
           {tab === 'edit' && (
-            <SocialPreviewColumns empty={!owners.size} collapsed={sideCollapsed}>
+            <SocialPreviewColumns empty={!versions.some(v=>v.targets.length)} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
-                <div ref={stack} className="b-social-compose-stack">
+                <div className="b-social-compose-stack">
                   {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={version.key}
-                    version={version} number={index+1} accounts={accounts.data||[]} owners={owners} sizes={mediaSizes}
+                    version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
                     update={change=>updateVersion(version.key,change)}
+                    selectAccounts={(selection,checked)=>selectAccounts(version,selection,checked)}
                     remove={versions.length>1?()=>setRemoving(version.key):undefined}/>)}
                   <WriteOnly><button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}
                     onClick={()=>{
                       flushAll();
                       edit();
-                      addedVersion.current=true;
                       const key=id();
                       setVersions(rows=>{
                         const source=rows[rows.length-1];
@@ -806,7 +814,7 @@ export function SocialEditor({
                         )
                       }
                     />
-                    {accounts.data?.find(
+                    {versionLabel(p.id)}{accounts.data?.find(
                       (a) => a.integrationId === p.integrationId
                     )?.name || p.platformKey}{' '}
                     · {labels[p.formatKey]} ·{' '}
@@ -864,7 +872,7 @@ export function SocialEditor({
                 <WriteOnly>
                 <div className="b-social-account-times b-stack">
                   {pubs.filter((p:any)=>!selected.length || selected.includes(p.id)).map((p:any)=><section className="b-social-plan b-stack" key={p.id}>
-                    <strong>{accounts.data?.find(a=>a.integrationId===p.integrationId)?.name || p.platformKey}</strong>
+                    <strong>{versionLabel(p.id)}{accounts.data?.find(a=>a.integrationId===p.integrationId)?.name || p.platformKey}</strong>
                     <Field label="Дата и время (пусто — сейчас)"><ScheduleTime value={individual[p.id] || ''} zone={accountZones[p.id] || zone} resolved={offsets[p.id]}
                       onChange={(wall,iso)=>{setPreview(undefined);setIndividual(v=>({...v,[p.id]:wall}));setOffsets(v=>({...v,[p.id]:iso || ''}));}} /></Field>
                     <Field label="Часовой пояс"><input list="social-zones" value={accountZones[p.id] || zone} onChange={e=>{setPreview(undefined);setAccountZones(v=>({...v,[p.id]:e.target.value}));setOffsets(v=>({...v,[p.id]:''}));}} /></Field>
@@ -992,6 +1000,7 @@ export function SocialEditor({
           <div className="b-a-dialog-body b-stack">
             {preview.members?.map((m: any) => (
               <div key={m.publicationId}>
+                {versionLabel(m.publicationId)}
                 {accounts.data?.find(
                   (a) => a.integrationId === m.snapshot?.integrationId
                 )?.name || m.snapshot?.platform}{' '}

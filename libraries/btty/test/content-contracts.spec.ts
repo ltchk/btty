@@ -43,6 +43,16 @@ describe('universal material contracts, stage 1', () => {
       expect(() => createSocialMaterialSchema.parse({ type: 'SOCIAL', format: 'post', destinations: [item, second] })).toThrow();
     }
   });
+  it('rejects a channel assigned to two post versions, including different formats', () => {
+    const first = destination({ integrationId: 'one', overrides: { body: 'Первый' } });
+    const second = destination({ integrationId: 'one', overrides: { body: 'Второй' } });
+    for (const formatKey of ['post','story']) {
+      expect(() => createSocialMaterialSchema.parse({
+        type: 'SOCIAL', format: 'post', destinations: [first, {...second, formatKey}],
+        common: { settings: { bttyPostVersions: [[first.clientId], [second.clientId]] } },
+      })).toThrow();
+    }
+  });
   it('preserves explicit overrides when shared content changes and does not mutate the source', () => {
     const overrides = { body: 'Свой текст', media: [], settings: { mode: 'custom' } };
     const common = { body: 'Общий', title: 'Заголовок', media: [{ assetVersionId: randomUUID(), cover: true }], settings: { mode: 'shared' } };

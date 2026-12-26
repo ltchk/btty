@@ -28,15 +28,17 @@ export const createSocialMaterialSchema = z.object({
 }).strict().superRefine((material, ctx) => {
   const clients = new Set<string>();
   const targets = new Set<string>();
+  const grouped = Array.isArray(material.common?.settings.bttyPostVersions);
   material.destinations.forEach((destination, index) => {
     if (clients.has(destination.clientId)) {
       ctx.addIssue({ code: 'custom', path: ['destinations', index, 'clientId'], message: 'Повтор назначения' });
     }
     clients.add(destination.clientId);
     if (destination.integrationId) {
-      const target = JSON.stringify([destination.platformKey, destination.integrationId, destination.formatKey]);
+      const target = grouped ? destination.integrationId
+        : JSON.stringify([destination.platformKey, destination.integrationId, destination.formatKey]);
       if (targets.has(target)) {
-        ctx.addIssue({ code: 'custom', path: ['destinations', index, 'integrationId'], message: 'Повтор канала и формата' });
+        ctx.addIssue({ code: 'custom', path: ['destinations', index, 'integrationId'], message: grouped ? 'Канал уже выбран в другой версии' : 'Повтор канала и формата' });
       }
       targets.add(target);
     }

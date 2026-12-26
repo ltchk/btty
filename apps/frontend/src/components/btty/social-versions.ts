@@ -32,12 +32,6 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
   };
 }
 
-// Duplicating a material replaces publication IDs. Its connected accounts
-// and their formats remain stable across both copies.
-export function versionTargetKey(target: Destination, formatKey: string) {
-  return target.integrationId ? JSON.stringify([target.integrationId,formatKey]) : target.clientId;
-}
-
 // The existing COMMON revision stores the layout only. Each standalone
 // revision still carries its own complete content, settings and media.
 export function readSocialVersions(item: any, path: (id: string) => string): SocialVersion[] {
@@ -50,7 +44,10 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
     pictures: pictures(common), targets: [],
   };
   const publications = item.publications.filter((p: any) => p.kind === 'STANDALONE' && !p.archived);
-  const remaining = new Map<string, any>(publications.map((p: any) => [versionTargetKey(p,p.formatKey), p]));
+  const remaining = new Map<string, any>(publications.map((p: any) => [p.clientId, p]));
+  // Older drafts used an account/format pair instead of the destination ID.
+  const legacyKeys = new Map<string, string>(publications.filter((p: any) => p.integrationId)
+    .map((p: any) => [JSON.stringify([p.integrationId,p.formatKey]), p.clientId]));
   const versions: SocialVersion[] = [];
   const append = (p: any, group?: SocialVersion) => {
     const {body, format, title} = p.content;
@@ -59,14 +56,15 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
       title, settings: {...p.content.settings, ...p.deliveryConfig?.providerSettings},
     };
     const media = pictures(p.content);
-    if (group && group.formatKey === p.formatKey && group.content.body === body &&
+    if (group && (!p.integrationId || !group.targets.some(t=>t.integrationId===p.integrationId)) &&
+        group.formatKey === p.formatKey && group.content.body === body &&
         group.content.format === format && group.pictures.length === media.length &&
         group.pictures.every((m, i) => m.id === media[i].id)) {
       group.targets.push(target);
     } else {
       versions.push({key: p.clientId, formatKey: p.formatKey, content: {body, format}, pictures: media, targets: [target]});
     }
-    remaining.delete(versionTargetKey(p,p.formatKey));
+    remaining.delete(p.clientId);
   };
   if (Array.isArray(bttyPostVersions)) {
     for (const ids of bttyPostVersions) {
@@ -74,7 +72,7 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
       if (!ids.length && !versions.includes(unassigned)) versions.push(unassigned);
       const start = versions.length;
       for (const key of ids) {
-        const p = remaining.get(key);
+        const p = remaining.get(legacyKeys.get(key) ?? key);
         if (p) append(p, versions[start]);
       }
     }

@@ -81,7 +81,7 @@ test('the footer and annotations follow only the channels in their editor',()=>{
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
-test('select all keeps the current order, skips channels of other versions and preserves the text',()=>{
+test('select all transfers channels into this version and clearing it does not restore old selections',()=>{
  render(<SocialEditor/>);body('Текст');pick('Новости');
  const all=version().getByRole('checkbox',{name:'Все'});
  expect(all).toHaveProperty('checked',false);
@@ -91,13 +91,16 @@ test('select all keeps the current order, skips channels of other versions and p
  pick('Редакция');add();
  fireEvent.click(version(2).getByRole('checkbox',{name:'Все'}));
  expect(version(2).getByRole('checkbox',{name:'Все'})).toHaveProperty('checked',true);
- expect(version(2).getByRole('button',{name:'Аккаунт: Новости'})).toHaveProperty('disabled',true);
+ expect(version(2).getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
+ expect([...document.querySelectorAll('.b-telegram-channel')].map(e=>e.textContent)).toEqual(['Редакция','Новости']);
+ expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('false');
  fireEvent.mouseEnter(version(2).getByRole('button',{name:'Аккаунт: Новости'}).parentElement!);
  expect(screen.getByRole('tooltip').textContent).toBe('Новости');
  fireEvent.mouseLeave(version(2).getByRole('button',{name:'Аккаунт: Новости'}).parentElement!);
  fireEvent.click(version(2).getByRole('checkbox',{name:'Все'}));
- expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(1);
- expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
+ expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(0);
+ expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('false');
+ expect(text().value).toBe('Текст');
  expect(text(2).value).toBe('Текст');
 });
 
@@ -130,20 +133,28 @@ test('one editor serves several accounts and the right column follows selection 
  expect(text()).toBe(input);
 });
 
-test('a new version copies text and media, starts without recipients and edits independently',()=>{
+test('adding a version keeps the scroll position and moving a channel preserves both drafts',()=>{
  render(<SocialEditor/>);pick('Редакция');body('Первый текст');
  fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
- add();
+ const scroll = jest.fn();
+ const previous = HTMLElement.prototype.scrollIntoView;
+ HTMLElement.prototype.scrollIntoView = scroll;
+ try { add(); } finally { HTMLElement.prototype.scrollIntoView = previous; }
+ expect(scroll).not.toHaveBeenCalled();
  expect(text(2).value).toBe('Первый текст');
  expect(version(2).getByTestId('media-count').textContent).toBe('1');
- expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'})).toHaveProperty('disabled',true);
+ expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('false');
  expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(1);
- pick('Новости',2);body('Другая версия',2);
+ pick('Редакция',2);body('Другая версия',2);
  fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
  expect(text().value).toBe('Первый текст');
  expect(version().getByTestId('media-count').textContent).toBe('1');
  expect(version(2).getByTestId('media-count').textContent).toBe('2');
- expect([...document.querySelectorAll('.b-telegram-body')].map(e=>e.textContent)).toEqual(['Первый текст','Другая версия']);
+ expect([...document.querySelectorAll('.b-telegram-body')].map(e=>e.textContent)).toEqual(['Другая версия']);
+ expect(version().getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('false');
+ pick('Редакция');
+ expect([...document.querySelectorAll('.b-telegram-body')].map(e=>e.textContent)).toEqual(['Первый текст']);
+ expect(text(2).value).toBe('Другая версия');
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
@@ -209,21 +220,52 @@ test('save and reopen keep group order, even when both editors have identical te
    return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:'post',title:'Текст',
      common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides})).reverse()};
  });
- render(<SocialEditor/>);body('Текст');pick('Новости');add();pick('Редакция',2);
+ render(<SocialEditor/>);body('Текст');pick('Новости');pick('Редакция');add();pick('Новости',2);
  fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
  await waitFor(()=>expect(saved?.destinations).toHaveLength(2));
  const rows=saved.destinations;
  expect(rows.map((d:any)=>d.overrides.body)).toEqual(['Текст','Текст']);
- expect(saved.common.settings.bttyPostVersions).toEqual([['["tg-two","post"]'],['["tg-one","post"]']]);
+ expect(rows[0].clientId).not.toBe(rows[1].clientId);
+ expect(saved.common.settings.bttyPostVersions).toEqual([[rows[0].clientId],[rows[1].clientId]]);
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  cleanup();
  mockLoaded=await mockRequest('/content/new-social');
- mockLoaded.publications.forEach((p:any,i:number)=>{p.clientId='copy-'+i;});
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(text(2).value).toBe('Текст'));
- expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
- expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version().getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('false');
+ expect(version(2).getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
  body('Только второй',2);expect(text().value).toBe('Текст');
+});
+
+test('moving the only saved channel keeps its identity and the unassigned text on reopen',async()=>{
+ mockLoaded={id:'loaded-social',type:'SOCIAL',version:1,formatKey:'post',title:'Текст',
+   common:{content:{body:'',format:'html'}},publications:[{clientId:'saved-channel',id:'p-one',
+     integrationId:'tg-one',platformKey:'telegram',formatKey:'post',kind:'STANDALONE',content:{body:'Исходный',format:'html'}}]};
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='PATCH') {
+     saved=data;
+     mockLoaded={...mockLoaded,version:2,common:{content:data.common},
+       publications:data.destinations.map((d:any)=>({...d,kind:'STANDALONE',id:'p-one',content:d.overrides}))};
+   }
+   return mockLoaded;
+ });
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text().value).toBe('Исходный'));
+ fireEvent.click(version().getByRole('checkbox',{name:/Закрепить/}));
+ add();body('Сокращённый',2);pick('Редакция',2);
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ expect(saved.destinations).toHaveLength(1);
+ expect(saved.destinations[0].clientId).toBe('saved-channel');
+ expect(saved.destinations[0].overrides.settings.pin).toBe(true);
+ expect(saved.common.settings.bttyPostVersions).toEqual([[],['saved-channel']]);
+ cleanup();
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text(2).value).toBe('Сокращённый'));
+ expect(text().value).toBe('Исходный');
+ expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(1);
 });
 
 test('cold opening waits for hydration before mounting native initial-content editor',async()=>{
@@ -301,6 +343,14 @@ test('cold opening a legacy inherited version materializes its resolved content 
   body('Новая копия',2);
   expect(text().value).toBe('Сохранённая версия');
   expect(screen.queryByRole('tab',{name:'Общий контент'})).toBeNull();
+});
+
+test('old account and format keys still restore the saved order after duplication',()=>{
+ const publications=['one','two'].map(integrationId=>({kind:'STANDALONE',clientId:'copy-'+integrationId,
+   integrationId,formatKey:'post',platformKey:'telegram',content:{body:integrationId,format:'html'}}));
+ const settings={bttyPostVersions:[['["two","post"]'],['["one","post"]']]};
+ const versions=readSocialVersions({publications,common:{content:{settings}}},id=>id);
+ expect(versions.map(v=>v.content.body)).toEqual(['two','one']);
 });
 
 test('saved groups preserve account settings and split a channel with divergent content',()=>{

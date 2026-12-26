@@ -133,3 +133,6 @@ SOCIAL Editor.js: настройки блока скрыты до наведен
 
 
 SOCIAL Editor.js inset: margin-inline-start:-12px сдвигает только текстовую поверхность и native block controls влево, сохраняя внутренний32px gutter и правую границу. По desktop замеру card219px/iconSVG225,5px/text253px: оба визуальных отступа6,5px; buttonleft224px. Account row/media toolbar и остальные controls прежние. Только14037 CSS overlay, без сборки/остановок.
+
+
+Уточнение той же inset-коррекции: padding-inline-end:20px у SOCIAL redactor даёт одинаковые поля текста34px от обоих краёв672px карточки. Левая иконка/gutter сохраняются, правая граница самого text container сужена на20px; accounts/media controls прежние.

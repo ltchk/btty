@@ -1003,7 +1003,7 @@ body.dark .btty.b-pmp .b-social-preview[data-ok="true"][data-preview-mode="deskt
 [data-preview-mode="desktop"] .b-ok-views > span { font-size:12.25px; }
 /* Keep SOCIAL controls inside its text editor, including narrow layouts. */
 .btty.b-pmp .b-social-block-editor { margin-inline-start:-12px; }
-.btty.b-pmp .b-social-block-editor .codex-editor__redactor { box-sizing:border-box; padding-inline-start:32px; }
+.btty.b-pmp .b-social-block-editor .codex-editor__redactor { box-sizing:border-box; padding-inline-start:32px; padding-inline-end:20px; }
 .btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:0; right:auto; }
 @supports (left: anchor(--b-social-text left)) and (max-width: anchor-size(--b-social-text width)) {
   .btty.b-pmp .b-social-block-editor { anchor-name:--b-social-text; anchor-scope:--b-social-text, --b-social-inline; }

@@ -464,3 +464,6 @@ Handoff наведения/вставки — завершён только14037
 
 
 Handoff12px inset SOCIAL: владелец явно разрешил≤0,05GiB, без build/stop, только14037. CSS margin-inline-start:-12px сдвинул settings и текст с равенством визуальных отступов6,5px от cardedge до SVG и от SVG до текста. Правая граница/gutter/остальные controls прежние. Nginx syntax/diff и точечный browser geometry в отдельной read-only вкладке PASS, status«Сохранено»/overflowfalse; пользовательские drafts не reload/save.9 container ID/image/StartedAt/running неизменны,14007/DB/real gates прежние. Exception закрыто: start37.078/end37.083GiB; файлы существенно меньше0,05GiB, emergency25 не достигнут.40/25/60/Docker4CPU6GiB прежние. Предпросмотр оставлен для приёмки; без новых tests/build/install/cleanup/миграций/merge. Подробнее EDITORJS_SOCIAL.md.
+
+
+Уточнение правого поля той же inset-итерации: владелец поручил равенство текстовых отступов. CSS-only14037 padding-inline-end:20px, browser left=right=34px/text604px/overflowfalse/status«Сохранено»,9 container ID/image/StartedAt/running прежние. Без build/stop/save/14007/DB updates/merge. В пределах ранее разрешённых0,05GiB на эту малую коррекцию, без нового дополнительного расхода;25GiB не достигнут,40/25/60/Docker4CPU6GiB прежние. Подробнее EDITORJS_SOCIAL.md.

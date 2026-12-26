@@ -29,6 +29,31 @@ test('Instagram flattened block breaks map to the same original nodes, without c
  expect(editorTextOffset('other','different',3)).toBeUndefined();
 });
 
+test('Instagram keeps the exact 589-character suffix after an indented HTML list',()=>{
+ const list='\n\n&nbsp;&nbsp;&nbsp;&nbsp;<li><strong>Удаление ветви.</strong> С помощью грузовой верёвки.</li>\n\n&nbsp;&nbsp;&nbsp;&nbsp;<li><strong>Санитарная обрезка.</strong> Работы завершены.</li>\n\n';
+ const text='Слово '.repeat(450).slice(0,2690);
+ const holder=editor(block('Один')+block(list,'ul')+block(text));
+ const body='<p>Один</p><ul>'+list+'</ul><p>'+text+'</p>';
+ const before=holder.innerHTML;
+ for(const platform of ['instagram','instagram-standalone']){
+  const caption=socialTextContent(body,'html',platform);
+  expect(caption.length).toBe(2789);
+  expect(socialEditorTextMap(holder,platform).text).toBe(caption);
+  const result=socialEditorLimitRange(holder,body,platform,2200)!;
+  expect(result.head.toString()).toBe(caption[2200]);
+  expect(result.range.toString()).toBe(caption.slice(2200));
+ }
+ expect(socialEditorTextMap(holder).text).toBe(socialTextContent(body));
+ expect(holder.innerHTML).toBe(before);
+});
+test('Instagram maps a break inside a list item to one space and keeps paragraph breaks',()=>{
+ const holder=editor(block('Начало','h2')+block('<li>А<br>Б</li><li>В</li>','ol')+block('Дальше'));
+ const body='<h2>Начало</h2><ol><li>А<br>Б</li><li>В</li></ol><p>Дальше</p>';
+ const caption=socialTextContent(body,'html','instagram');
+ expect(socialEditorTextMap(holder,'instagram').text).toBe(caption);
+ expect(socialEditorLimitRange(holder,body,'instagram',caption.indexOf('Б'))?.range.toString()).toBe('БВДальше');
+});
+
 const warning=(id:string,platform='threads',limit=4):SocialTextWarning=>({clientId:id,integrationId:id,platform,label:platform==='threads'?'Threads':'Telegram',accountName:id,count:10,limit,excess:10-limit,noticeId:id,message:'Лишних символов — '+(10-limit)+'.'});
 function Fixture({warnings,body='<p>abcdefghij</p>'}:{warnings:SocialTextWarning[];body?:string}){
  const holder=useRef<HTMLDivElement>(null);

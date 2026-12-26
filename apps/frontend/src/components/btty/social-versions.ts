@@ -17,6 +17,8 @@ export type Destination = {
 export type SocialVersion = {
   key: string;
   draftId?: string;
+  firstComment?: string;
+  location?: string;
   formatKey: string;
   content: Content;
   pictures: Media[];
@@ -27,6 +29,8 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
   return {
     key,
     formatKey,
+    firstComment: source?.firstComment,
+    location: source?.location,
     content: {body: source?.content.body || '', format: source?.content.format || 'html'},
     pictures: source?.pictures.map(media => ({...media})) || [],
     targets: [],
@@ -37,7 +41,7 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
 // editors have their own revisions, without a platform or a recipient.
 export function readSocialVersions(item: any, path: (id: string) => string): SocialVersion[] {
   const common = item.common?.content || {body: '', format: 'html'};
-  const {bttyPostVersions, ...settings} = common.settings || {};
+  const {bttyPostVersions, bttyEditorFields, ...settings} = common.settings || {};
   const pictures = (content: Content) => (content.media || []).map(({assetVersionId}) =>
     ({id: assetVersionId, path: path(assetVersionId), frozen: true}));
   const unassigned: SocialVersion = {
@@ -77,13 +81,18 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
     remaining.delete(p.clientId);
   };
   if (Array.isArray(bttyPostVersions)) {
-    for (const ids of bttyPostVersions) {
+    for (const [index,ids] of bttyPostVersions.entries()) {
       if (!Array.isArray(ids)) continue;
-      if (!ids.length && !versions.includes(unassigned)) versions.push(unassigned);
       const start = versions.length;
+      if (!ids.length && !versions.includes(unassigned)) versions.push(unassigned);
       for (const key of ids) {
         const p = remaining.get(legacyKeys.get(key) ?? key);
         if (p) append(p, versions[start]);
+      }
+      const fields = bttyEditorFields?.[index];
+      if (versions[start] && fields) {
+        if (typeof fields.firstComment==='string') versions[start].firstComment=fields.firstComment;
+        if (typeof fields.location==='string') versions[start].location=fields.location;
       }
     }
   }

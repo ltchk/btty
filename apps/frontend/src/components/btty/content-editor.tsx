@@ -58,6 +58,7 @@ import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
 import {newSocialVersion,readSocialVersions,type Content,type Destination,type Media,type SocialVersion} from './social-versions';
+import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount} from './social-post-tools';
 
 const labels: Record<string, string> = {
   post: 'Пост',
@@ -170,6 +171,25 @@ function AccountTooltip({anchor, name}: {anchor: HTMLElement; name: string}) {
 
 type AccountChoice = Pick<Destination, 'integrationId' | 'platformKey'>;
 
+function MediaProgress({uppy,cropTarget}: {
+  uppy: any;
+  cropTarget: React.MutableRefObject<string | undefined>;
+}) {
+  useEffect(()=>{
+    const cancel = () => { cropTarget.current=undefined; };
+    const complete = (result: {successful: unknown[]}) => {
+      if (!result.successful.length) cancel();
+    };
+    uppy.on('complete',complete);
+    uppy.on('cancel-all',cancel);
+    return ()=>{
+      uppy.off('complete',complete);
+      uppy.off('cancel-all',cancel);
+    };
+  },[uppy,cropTarget]);
+  return <SocialUploadProgress uppy={uppy}/>;
+}
+
 function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots}: {
   version: SocialVersion;
   number: number;
@@ -185,6 +205,10 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   snapshots: React.MutableRefObject<Map<string,string>>;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(true);
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [fields, setFields] = useState({firstComment: !!version.firstComment, location: !!version.location});
+  const uploadFiles = useRef<((files: File[]) => void) | undefined>(undefined);
+  const cropTarget = useRef<string | undefined>(undefined);
   const [tooltip, setTooltip] = useState<{anchor: HTMLElement; name: string}>();
   const hideTooltip = () => setTooltip(undefined);
   useEffect(() => {
@@ -210,6 +234,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   const info = (target: Destination) => socialTextInfo(body,content.format,target.platformKey,limitFor(target,version));
   const infos = targets.map(info);
   const counter = infos[0] || socialTextInfo(body,content.format,'');
+  const hashtags = hashtagCount(counter.text);
   const counts = infos.map(info=>info.count);
   const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
   const textWarnings: SocialTextWarning[] = [];
@@ -241,6 +266,25 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   };
   const changeMedia = (media: Media[]) => {
     if (!sameSocialMedia(media,pictures)) update(v=>({...v,pictures:media}));
+  };
+  const appendMedia = (media: Media[]) => {
+    const replace = cropTarget.current;
+    cropTarget.current = undefined;
+    if (replace && media.length===1) changeMedia(pictures.map(p=>p.id===replace?media[0]:p));
+    else if (!replace) changeMedia([...pictures,...media]);
+  };
+  const toggleField = (field: 'firstComment'|'location') => {
+    if (fields[field]) update(v=>({...v,[field]:undefined}));
+    setFields({...fields,[field]:!fields[field]});
+  };
+  const formatText = () => {
+    flushRef.current?.();
+    const current = snapshots.current.get(version.key) ?? content.body;
+    const next = typographPost(current);
+    if (next!==current) {
+      changeBody(next);
+      setEditorRevision(value=>value+1);
+    }
   };
   const changeSettings = (matches: (target: Destination)=>boolean, patch: Record<string,any>) => {
     update(v=>({...v,targets:v.targets.map(t=>matches(t)?{...t,settings:{...t.settings,...patch}}:t)}));
@@ -314,20 +358,35 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       value:[{content:body,image:pictures}],
     }}>
       <fieldset disabled={readOnly} className="b-social-editor" data-format={formatKey}>
-        <SocialNativeEditor informationOverride={story ? null : <SocialTextCounter {...counter} range={range}/>}
-          textEditor={({onFiles,registerCommands})=>story ? null : <SocialBlockEditor registerCommands={registerCommands} value={body}
-            limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>}
-          extraTools={hasSettings?<button type="button" className="b-social-settings-toggle"
-            aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
+        <SocialNativeEditor informationOverride={story ? null : <div className="b-social-counters">
+            <SocialTextCounter {...counter} range={range}/>
+            <span aria-label={'Хэштегов: '+hashtags} title="Хэштеги"><span aria-hidden="true">#</span>{hashtags}</span>
+          </div>}
+          textEditor={({onFiles,registerCommands})=>{
+            if (story) return null;
+            uploadFiles.current=onFiles;
+            return <SocialBlockEditor key={editorRevision} registerCommands={registerCommands} value={body}
+              limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
+          }}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
-          compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><SocialUploadProgress uppy={uppy}/>}
-          mediaActions={story ? controls=><StoryUploadBar {...controls} disabled={disabled}/>:undefined}
+          compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget}/>}
+          mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
+            <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled}
+              fields={fields} toggleField={toggleField} formatText={formatText}
+              settingsOpen={hasSettings ? settingsOpen : undefined} toggleSettings={()=>setSettingsOpen(value=>!value)}
+              crop={(media,file)=>{
+                if (!uploadFiles.current) return;
+                cropTarget.current=media.id;
+                uploadFiles.current([file]);
+              }}/>}
           disableMentions readOnly={readOnly} active totalPosts={1} value={body} editorType="normal"
           totalChars={100000} chars={{}} comments={false} selectedIntegration={[]} dummy={false}
           pictures={pictures} allValues={[{content:body,media:pictures}]} onChange={changeBody}
-          setImages={changeMedia} appendImages={media=>changeMedia([...pictures,...media])}/>
+          setImages={changeMedia} appendImages={appendMedia}/>
       </fieldset>
     </IntegrationContext.Provider>
+    {!story && <SocialDraftFields fields={fields} version={version} disabled={disabled} remove={toggleField}
+      change={(field,value)=>update(v=>({...v,[field]:value}))}/>}
     {settingsOpen && hasSettings && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
       onAccountChange={(clientId,key,value)=>changeSettings(t=>t.clientId===clientId,{[key]:value})}
       onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) && showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
@@ -639,7 +698,11 @@ export function SocialEditor({
     }
     const common = unassigned ? base.content : item?.common?.content || empty;
     const settings: Record<string,any> = {...common.settings};
-    if (bound.length) settings.bttyPostVersions = layout;
+    const fields = drafts.map(({firstComment,location})=>firstComment || location
+      ? {firstComment:firstComment||'',location:location||''} : null);
+    if (fields.some(Boolean)) settings.bttyEditorFields=fields;
+    else delete settings.bttyEditorFields;
+    if (bound.length || settings.bttyEditorFields) settings.bttyPostVersions = layout;
     else delete settings.bttyPostVersions;
     const commonContent = {...common,settings,media:unassigned ? frozen.get(base.key) : common.media || []};
     const latest = await request('/content/' + owner);

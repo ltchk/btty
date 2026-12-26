@@ -3,6 +3,7 @@ import {render, screen, fireEvent, cleanup, waitFor, within} from '@testing-libr
 import {SocialEditor} from './content-editor';
 import {sameSocialMedia} from './social-workspace';
 import {readSocialVersions} from './social-versions';
+import {hashtagCount,typographPost} from './social-post-tools';
 
 const mockAccounts = [
   {integrationId:'tg-one', platformKey:'telegram',name:'Редакция',status:'VERIFIED',formats:['post','story','short_video']},
@@ -305,10 +306,15 @@ test('Story saves its media without the original post text and restores the post
  });
  render(<SocialEditor/>);pick('Редакция');body('Текст #сад https://example.org/');
  expect(version().getByRole('region',{name:'Превью ссылки'})).toBeTruthy();
+ fireEvent.click(version().getByRole('button',{name:'Написать первый комментарий'}));
+ fireEvent.change(version().getByRole('textbox',{name:'Первый комментарий'}),{target:{value:'Комментарий'}});
+ fireEvent.click(version().getByRole('button',{name:'Добавить геопозицию'}));
+ fireEvent.change(version().getByRole('textbox',{name:'Геопозиция'}),{target:{value:'Москва'}});
  fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
  fireEvent.click(version().getByRole('button',{name:'Story'}));
  expect(version().queryByRole('textbox')).toBeNull();
  expect(version().queryByRole('region',{name:'Превью ссылки'})).toBeNull();
+ expect(version().queryByLabelText('Хэштегов: 1')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  expect(saved.destinations.map((d:any)=>[d.integrationId,d.overrides.body])).toEqual([[null,'Текст #сад https://example.org/'],['tg-one','']]);
@@ -318,6 +324,18 @@ test('Story saves its media without the original post text and restores the post
  expect(screen.queryByRole('region',{name:'Версия поста 2'})).toBeNull();
  fireEvent.click(version().getByRole('button',{name:'Post'}));
  expect(text().value).toBe('Текст #сад https://example.org/');
+ expect(version().getByRole('region',{name:'Превью ссылки'})).toBeTruthy();
+ expect(version().getByLabelText('Хэштегов: 1')).toBeTruthy();
+ expect(version().getByRole('textbox',{name:'Первый комментарий'})).toHaveProperty('value','Комментарий');
+ expect(version().getByRole('textbox',{name:'Геопозиция'})).toHaveProperty('value','Москва');
+ fireEvent.click(version().getByRole('button',{name:'Удалить поле «Первый комментарий»'}));
+ expect(version().queryByRole('textbox',{name:'Первый комментарий'})).toBeNull();
+});
+
+test('hashtags and typography preserve links and code',()=>{
+ expect(hashtagCount('#сад #дерево_1 #Tree3 https://example.org/#link #')).toBe(3);
+ expect(typographPost('<p>"Лес" - это... <code>"тест"</code> <a href="https://example.org/">"ссылка"</a></p>'))
+   .toBe('<p>«Лес» — это… <code>"тест"</code> <a href="https://example.org/">"ссылка"</a></p>');
 });
 
 test('save and reopen keep group order, even when both editors have identical text',async()=>{

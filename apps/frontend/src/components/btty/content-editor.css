@@ -716,6 +716,8 @@ body .b-social-drag-preview.b-social-media-thumb { opacity:1 !important; pointer
 .btty.b-pmp .b-social-block-editor :is(.ce-inline-tool:hover,.ce-toolbar__plus:hover,.ce-toolbar__settings-btn:hover,.ce-inline-toolbar__dropdown:hover) { background:var(--b-control); }
 .btty.b-pmp .b-social-block-editor .ce-inline-tool--active { color:var(--b-accent); }
 .btty.b-pmp .b-social-block-editor .ce-block--selected .ce-block__content { background:var(--b-control); }
+/* Match the reference's native browser text highlight in either theme. */
+.btty.b-pmp .b-social-block-editor .codex-editor ::selection { background-color:revert; }
 .btty.b-pmp .b-social-block-editor :is(.ce-inline-tool-input,.cdx-search-field) { color:var(--b-ink); background:var(--b-control); border-color:var(--b-border); }
 .btty.b-pmp .b-social-block-editor a { color:var(--b-accent); }
 .btty.b-pmp .b-social-block-editor :is(tg-spoiler,span[data-btty-spoiler]) { background:var(--b-control); border-radius:3px; }

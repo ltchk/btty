@@ -467,3 +467,6 @@ Handoff12px inset SOCIAL: владелец явно разрешил≤0,05GiB, 
 
 
 Уточнение правого поля той же inset-итерации: владелец поручил равенство текстовых отступов. CSS-only14037 padding-inline-end:20px, browser left=right=34px/text604px/overflowfalse/status«Сохранено»,9 container ID/image/StartedAt/running прежние. Без build/stop/save/14007/DB updates/merge. В пределах ранее разрешённых0,05GiB на эту малую коррекцию, без нового дополнительного расхода;25GiB не достигнут,40/25/60/Docker4CPU6GiB прежние. Подробнее EDITORJS_SOCIAL.md.
+
+
+SOCIAL selection visual correction: только14037 scoped .codex-editor ::selection background-color:revert устраняет встроенный светлый Core фон#d4ecff и наследование от оболочек, возвращая native browser/OS highlight как в открытом PMP. Обе темы/actual text selection/status«Сохранено» проверены в отдельной read-only вкладке, scripts/commands/save прежние. Nginx syntax/diff PASS,9 container ID/image/StartedAt/running прежние; нет build/stop/DB writes/merge. Продолжение малых CSS visual уточнений в рамках прежних0,05GiB,25GiB не достигнут;40/25/60/Docker4CPU6GiB/working14007 прежние. Подробности EDITORJS_SOCIAL.md, proofs .local/reports/editorjs-selection.

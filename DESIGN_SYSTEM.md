@@ -136,3 +136,6 @@ SOCIAL Editor.js inset: margin-inline-start:-12px сдвигает только 
 
 
 Уточнение той же inset-коррекции: padding-inline-end:20px у SOCIAL redactor даёт одинаковые поля текста34px от обоих краёв672px карточки. Левая иконка/gutter сохраняются, правая граница самого text container сужена на20px; accounts/media controls прежние.
+
+
+SOCIAL Editor.js selection: отменяется native Core .codex-editor ::selection background#d4ecff через scoped background-color:revert на всех потомках Core, включая оболочки блоков (highlight inheritance). Как открытый PostMyPost, используется штатное выделение текущего браузера/ОС, без фиксированной новой палитры; цвет самого текста/links остаётся прежним. Light/dark проверены, toolbar/block selection controls прежние.

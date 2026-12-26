@@ -58,7 +58,12 @@ afterEach(()=>{cleanup();mockRole='ADMIN';mockRequest.mockReset();});
 
 test('text limit notices follow each independent account version and disappear without changing recipients',()=>{
  render(<SocialEditor/>);fireEvent.change(text(),{target:{value:'а'.repeat(5000)}});pick('Редакция');pick('Новости');
- expect(screen.getAllByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toHaveLength(2);
+ const message='Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.';
+ expect(screen.getAllByText(message)).toHaveLength(1);
+ for(const name of ['Редакция','Новости']){
+  const ids=screen.getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')?.split(' ')||[];
+  expect(ids.some(id=>document.getElementById(id)?.textContent===message)).toBe(true);
+ }
  version('Редакция');fireEvent.change(text(),{target:{value:'Короткая версия'}});
  expect(screen.getAllByText('Вы превысили максимальную длину текста для Telegram. Лишних символов — 904.')).toHaveLength(1);
  version('Новости');expect(text().value).toHaveLength(5000);

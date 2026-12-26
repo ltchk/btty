@@ -52,8 +52,8 @@ import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSett
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
 import { SocialPreviewColumns } from './social-preview-columns';
-import {socialTextLimit,socialTextInfo,socialTextContent} from './social-text-limits';
-import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitBadges,SocialTextWarning} from './social-text-limit-preview';
+import {socialTextLimit,socialTextInfo,socialTextContent,socialTextCounterRange} from './social-text-limits';
+import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
 type Media = { id: string; path: string; frozen?: boolean };
 type Content = {
@@ -307,6 +307,7 @@ export function SocialEditor({
   const textLength = countLength(destination?.platformKey || '',plainText);
   const limitFor=(d:Destination)=>socialTextLimit(d.platformKey,d.formatKey,(d.pictures||[]).length,getProviderSettingsMeta(Providers.find(p=>p.identifier===d.platformKey)?.component)?.maximumCharacters);
   const activeTextInfo=socialTextInfo(effective.body||'',effective.format||'html',destination?.platformKey||'',destination?limitFor(destination):undefined);
+  const counterRange=socialTextCounterRange(effective.body||'',effective.format||'html',destinations.map(d=>({body:d.overrides.body||'',format:d.overrides.format||'html',platform:d.platformKey})));
   const textWarnings:SocialTextWarning[]=destinations.flatMap(d=>{
     const info=socialTextInfo(d.overrides.body||'',d.overrides.format||'html',d.platformKey,limitFor(d));
     if(!info.excess||info.limit===undefined)return [];
@@ -656,8 +657,8 @@ export function SocialEditor({
                   className="b-social-editor"
                 >
                   {(!contentId || item) && <SocialNativeEditor
-                    informationOverride={<SocialTextCounter {...activeTextInfo}/>}
-                    textEditor={({onFiles,registerCommands})=><><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} limitWarnings={annotationWarnings} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/><SocialTextLimitBadges warnings={textWarnings}/></>}
+                    informationOverride={<SocialTextCounter {...activeTextInfo} range={counterRange}/>}
+                    textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={effective.body||''} limitWarnings={annotationWarnings} readOnly={!writable||busy} onFiles={onFiles} flushRef={blockFlushRef} onChange={body=>{blockSnapshot.current={clientId:current,body};if(body!==effective.body)update({body,format:'html'});}}/>}
                     extraTools={destinations.some(showsSocialPlatformSettings)?<button type="button" className="b-social-settings-toggle" aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
                     selectionExtensions={socialSelectionExtensions}
                     selectionToolbar={renderSocialSelectionToolbar}
@@ -688,25 +689,6 @@ export function SocialEditor({
                     }
                   />}
                 </fieldset>
-                <SocialLinkControl body={activeFormat==='story'?'':effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
-                <div className="b-social-notices">
-                  {!destinations.length&&<SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
-                  {textWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone="danger">{w.message}</SocialNotice>)}
-                  {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
-                  {destination && activeFormat!=='story' && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
-                    Добавьте текст или медиа перед согласованием.
-                  </SocialNotice>}
-                  {textLength > 100000 && <SocialNotice help="Сократите текст до лимита редактора. Возможности конкретного аккаунта дополнительно проверяются сервером при согласовании.">
-                    Текст превышает лимит редактора: {textLength} / 100000.
-                  </SocialNotice>}
-                  {formatWarnings.map(warning=><SocialNotice key={warning.clientId} id={'b-social-format-warning-'+warning.integrationId}
-                    help="Выберите поддерживаемый тип во вкладке этого аккаунта или снимите аккаунт с публикации. Выбранный тип автоматически не меняется. Сервер не сохраняет материал с неподдерживаемым форматом у привязанного аккаунта; черновик без аккаунтов можно сохранить.">
-                    {warning.message}
-                  </SocialNotice>)}
-                  {destination && activeFormat!=='story' && !formatWarnings.some(w=>w.integrationId===destination.integrationId) && (account?.status !== 'VERIFIED' || account?.unverifiedFormats?.includes(destination.formatKey)) && <SocialNotice help={<span>Проверьте подключение и возможности аккаунта в разделе <Link href="/btty/channels">«Каналы»</Link>. Пока формат не подтверждён, можно сохранить черновик.</span>}>
-                    Возможности аккаунта требуют проверки. Отправка неподтверждённого формата запрещена.
-                  </SocialNotice>}
-                </div>
                 {settingsOpen && <SocialPlatformSettings targets={destinations.map(d=>({platformKey:d.platformKey,formatKey:d.formatKey,settings:d.overrides?.settings}))} disabled={!writable || busy || uploading} onClose={()=>setSettingsOpen(false)} onChange={(key,platforms,value)=>{
                   if(!writable || busy || uploading)return;
                   edit();
@@ -718,6 +700,22 @@ export function SocialEditor({
                     if (JSON.stringify(merged) !== JSON.stringify(effective.settings)) update({settings:merged});
                   }}>{null}</ProviderFields>
                 </details>}
+                <SocialLinkControl body={activeFormat==='story'?'':effective.body || ''} settings={effective.settings} disabled={!writable || busy || uploading} onChange={settings=>update({settings})}/>
+                <div className="b-social-notices">
+                  {!destinations.length&&<SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
+                  <SocialTextLimitMessages warnings={textWarnings}/>
+                  {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
+                  {destination && activeFormat!=='story' && !plainText.trim() && !shownPictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео через кнопку медиатеки. Пустой черновик можно сохранить; перед согласованием нужен контент.">
+                    Добавьте текст или медиа перед согласованием.
+                  </SocialNotice>}
+                  {textLength > 100000 && <SocialNotice help="Сократите текст до лимита редактора. Возможности конкретного аккаунта дополнительно проверяются сервером при согласовании.">
+                    Текст превышает лимит редактора: {textLength} / 100000.
+                  </SocialNotice>}
+                  {formatWarnings.map(warning=><SocialNotice key={warning.clientId} id={'b-social-format-warning-'+warning.integrationId}
+                    help="Выберите поддерживаемый тип во вкладке этого аккаунта или снимите аккаунт с публикации. Выбранный тип автоматически не меняется. Сервер не сохраняет материал с неподдерживаемым форматом у привязанного аккаунта; черновик без аккаунтов можно сохранить.">
+                    {warning.message}
+                  </SocialNotice>)}
+                </div>
               </div>
                 <footer className="b-social-savebar">
                   <div className="b-social-draft-group b-social-split-action">

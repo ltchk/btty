@@ -1,8 +1,8 @@
 import React from 'react';
 import {render,cleanup,screen} from '@testing-library/react';
-import {socialTextLimit,socialTextInfo,splitSocialText} from './social-text-limits';
+import {socialTextLimit,socialTextInfo,splitSocialText,socialTextCounterRange} from './social-text-limits';
 import {RichPreview} from './content';
-import {SocialTextBudgetContext,LimitedPreviewText,SocialTextCounter,SocialTextLimitBadges} from './social-text-limit-preview';
+import {SocialTextBudgetContext,LimitedPreviewText,SocialTextCounter,SocialTextLimitMessages} from './social-text-limit-preview';
 afterEach(cleanup);
 test('native limits and settings functions are reused; unknown limits and eligibility are never invented',()=>{
  expect(socialTextLimit('vk','post',0,2048)).toBe(2048);
@@ -59,8 +59,23 @@ test('dangerous rich content is never rendered or counted into a hidden overflow
  expect(container.querySelector('script,svg,[href^="javascript:"]')).toBeNull();expect(container.textContent).toBe('АБ');
  expect(container.querySelector('.b-social-text-overflow')?.textContent).toBe('Б');
 });
-test('feedback discloses the excess and account without truncation or a publishing action',()=>{
+test('one notice groups identical messages while every account keeps its accessible description',()=>{
  const message='Вы превысили максимальную длину текста для Threads. Лишних символов — 10.';
- render(<><SocialTextCounter count={510} limit={500} excess={10}/><SocialTextLimitBadges warnings={[{clientId:'a',integrationId:'b',platform:'threads',label:'Threads',accountName:'Редакция',count:510,limit:500,excess:10,noticeId:'notice',message}]}/></>);
- expect(screen.getByLabelText('Символов: 510 из 500')).toBeTruthy();expect(screen.getByText('Threads +10')).toBeTruthy();expect(screen.getByText(message)).toBeTruthy();expect(screen.queryByRole('button')).toBeNull();
+ const warning={clientId:'a',integrationId:'b',platform:'threads',label:'Threads',accountName:'Редакция',count:510,limit:500,excess:10,noticeId:'notice',message};
+ const {container}=render(<><SocialTextCounter count={510} limit={500} excess={10}/><SocialTextLimitMessages warnings={[warning,{...warning,clientId:'c',noticeId:'notice-c'},{...warning,clientId:'d',noticeId:'notice-d',excess:20,message:'Другая независимая версия: 20.'}]}/></>);
+ expect(screen.getByLabelText('Символов: 510 из 500').textContent).toBe('A 510');
+ expect(screen.getAllByRole('alert')).toHaveLength(1);expect(container.querySelectorAll('section > p')).toHaveLength(2);
+ expect(container.querySelector('#notice')?.textContent).toBe(message);expect(container.querySelector('#notice-c')?.textContent).toBe(message);
+ expect(screen.queryByText('Threads +10')).toBeNull();expect(screen.queryByRole('button')).toBeNull();
+});
+test('counter uses platform conversions for equivalent text, excluding unrelated independent versions',()=>{
+ const body='<h2>Заголовок</h2><p>😀 Текст</p>';
+ const versions=['telegram','instagram','threads'].map(platform=>({body,format:'html',platform}));
+ const counts=versions.map(v=>socialTextInfo(v.body,v.format,v.platform).count);
+ const range:[number,number]=[Math.min(...counts),Math.max(...counts)];
+ expect(range[0]).toBeLessThan(range[1]);
+ expect(socialTextCounterRange(body,'html',[...versions,{body:'Иная версия','format':'plain',platform:'telegram'}])).toEqual(range);
+ expect(socialTextCounterRange('Иная версия','plain',versions)).toBeUndefined();
+ const {container}=render(<SocialTextCounter count={counts[0]} limit={2} excess={20} range={range}/>);
+ expect(container.textContent).toBe('A '+range.join(' — '));expect(container.querySelector('[data-exceeded]')).toBeNull();
 });

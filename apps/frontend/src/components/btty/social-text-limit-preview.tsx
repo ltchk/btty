@@ -26,13 +26,15 @@ export function richSocialTextBudget(budget:SocialTextBudget|null){
 }
 
 export type SocialTextWarning={clientId:string;integrationId:string;platform:string;label:string;accountName:string;count:number;limit:number;excess:number;noticeId:string;message:string};
-export function SocialTextLimitBadges({warnings}:{warnings:SocialTextWarning[]}){
+export function SocialTextLimitMessages({warnings}:{warnings:SocialTextWarning[]}){
  if(!warnings.length)return null;
- return <div className="b-social-text-limit-badges" aria-label="Превышение длины по аккаунтам">{warnings.map(w=><details key={w.clientId}>
-  <summary title={w.accountName} aria-label={w.label+': '+w.accountName+', лишних символов '+w.excess}>{w.label} +{w.excess}</summary>
-  <p>{w.message}</p>
- </details>)}</div>;
+ const groups=new Map<string,SocialTextWarning[]>();
+ for(const warning of warnings)groups.set(warning.message,[...(groups.get(warning.message)||[]),warning]);
+ return <section className="b-social-notice b-social-text-limit-messages" data-tone="danger" role="alert" aria-label="Ограничения длины текста">{[...groups].map(([message,accounts])=>
+  <p key={accounts[0].clientId}>{accounts.reduceRight<React.ReactNode>((text,w)=><span key={w.clientId} id={w.noticeId}>{text}</span>,message)}</p>
+ )}</section>;
 }
-export function SocialTextCounter({count,limit,excess}:{count:number;limit?:number;excess:number}){
- return <span className="b-social-text-counter" data-exceeded={excess>0||undefined} aria-label={'Символов: '+count+(limit===undefined?'':' из '+limit)}><span aria-hidden="true">A</span> {count}{limit!==undefined&&<> / {limit}</>}</span>;
+export function SocialTextCounter({count,limit,range}:{count:number;limit?:number;excess:number;range?:[number,number]}){
+ const interval=range&&range[0]!==range[1]?range.join(' — '):undefined;
+ return <span className="b-social-text-counter" aria-label={'Символов: '+count+(limit===undefined?'':' из '+limit)+(interval?'. В совпадающих версиях: '+interval:'')}><span aria-hidden="true">A</span> {interval||count}</span>;
 }

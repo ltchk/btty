@@ -37,3 +37,8 @@ export function socialTextInfo(body:string,format:string,platform:string,limit?:
  const text=socialTextContent(body,format,platform),count=socialTextCount(text,platform);
  return {text,count,limit,excess:limit===undefined?0:Math.max(0,count-limit)};
 }
+export function socialTextCounterRange(body:string,format:string,versions:{body:string;format:string;platform:string}[]):[number,number]|undefined{
+ const text=socialTextContent(body,format);
+ const counts=versions.filter(v=>socialTextContent(v.body,v.format)===text).map(v=>socialTextInfo(v.body,v.format,v.platform).count);
+ return counts.length?[Math.min(...counts),Math.max(...counts)]:undefined;
+}

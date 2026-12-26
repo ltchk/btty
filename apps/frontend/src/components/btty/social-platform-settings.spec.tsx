@@ -2,6 +2,27 @@ import React from 'react';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import {SocialPlatformSettings,socialPlatformDefaults,showsSocialPlatformSettings} from './social-platform-settings';
 afterEach(cleanup);
+test('Threads and WordPress use one settings panel and only the selected blog receives its fields',()=>{
+ const onChange=jest.fn(),onAccountChange=jest.fn();
+ const targets=[{platformKey:'youtube',settings:{made_with_ai:true}},{platformKey:'threads',settings:{}},
+   {platformKey:'wordpress',name:'Блог',clientId:'blog',settings:{title:'Пост',type:'posts',status:'draft',tags:[1]}}];
+ const {rerender}=render(<SocialPlatformSettings targets={targets} onChange={onChange} onAccountChange={onAccountChange} onClose={()=>{}}/>);
+ const panel=screen.getByRole('region',{name:'Настройки публикации'});
+ const ai=screen.getByRole('checkbox',{name:/Отметить как созданное ИИ/});
+ expect(ai.getAttribute('aria-checked')).toBe('mixed');
+ fireEvent.click(ai);
+ expect(onChange).toHaveBeenLastCalledWith('made_with_ai',['youtube','threads'],true);
+ const title=screen.getByRole('textbox',{name:'Заголовок'});
+ expect(panel.contains(title)).toBe(true);
+ fireEvent.change(title,{target:{value:'Новый заголовок'}});
+ expect(onAccountChange).toHaveBeenLastCalledWith('blog','title','Новый заголовок');
+ fireEvent.change(screen.getByRole('combobox',{name:'Статус'}),{target:{value:'private'}});
+ expect(onAccountChange).toHaveBeenLastCalledWith('blog','status','private');
+ rerender(<SocialPlatformSettings targets={[targets[1]]} onChange={onChange} onClose={()=>{}}/>);
+ fireEvent.click(screen.getByRole('checkbox',{name:/Отметить как созданное ИИ/}));
+ expect(onChange).toHaveBeenLastCalledWith('made_with_ai',['threads'],true);
+ expect(screen.queryByRole('textbox',{name:'Заголовок'})).toBeNull();
+});
 test('selected networks contribute a deduplicated union; shared changes target only compatible revisions',()=>{
  const onChange=jest.fn(),onClose=jest.fn();
  const targets=[{platformKey:'vk',settings:{pin:false}},{platformKey:'telegram',settings:{pin:true}},{platformKey:'telegram',settings:{pin:true}},{platformKey:'instagram',settings:{}}];

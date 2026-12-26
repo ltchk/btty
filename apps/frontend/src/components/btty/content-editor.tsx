@@ -225,7 +225,11 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       noticeId:'b-social-text-warning-'+target.clientId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+excess+'.'});
   }
   const thumbnailRatios = Object.fromEntries(Object.entries(sizes).map(([path,size])=>[path,size.width/size.height]));
-  const settingsTargets = targets.map(target=>({...target,formatKey}));
+  const settingsTargets = targets.map(target=>({...target,formatKey,name:accountFor(target)?.name}));
+  const nativeTargets = targets.filter(t=>!hasSocialPlatformSettings(t.platformKey) &&
+    !['max','ok','odnoklassniki'].includes(t.platformKey) &&
+    getProviderSettingsMeta(Providers.find(p=>p.identifier===t.platformKey)?.component)?.SettingsComponent);
+  const hasSettings = settingsTargets.some(showsSocialPlatformSettings) || nativeTargets.length>0;
   const youtube = targets.find(t=>t.platformKey==='youtube');
   const settings = targets[0]?.settings || content.settings;
   const changeBody = (body: string) => {
@@ -307,7 +311,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
         <SocialNativeEditor informationOverride={<SocialTextCounter {...counter} range={range}/>}
           textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={content.body}
             limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>}
-          extraTools={settingsTargets.some(showsSocialPlatformSettings)?<button type="button" className="b-social-settings-toggle"
+          extraTools={hasSettings?<button type="button" className="b-social-settings-toggle"
             aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><SocialUploadProgress uppy={uppy}/>}
@@ -318,16 +322,17 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           setImages={changeMedia} appendImages={media=>changeMedia([...pictures,...media])}/>
       </fieldset>
     </IntegrationContext.Provider>
-    {settingsOpen && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
-      onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) && showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}/>}
-    {targets.filter(t=>!hasSocialPlatformSettings(t.platformKey)&&!['max','ok','odnoklassniki'].includes(t.platformKey)).map(t=>
-      <details className="b-social-settings" key={t.clientId}>
-        <summary>Настройки площадки · {accountFor(t)?.name || t.platformKey}</summary>
+    {settingsOpen && hasSettings && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
+      onAccountChange={(clientId,key,value)=>changeSettings(t=>t.clientId===clientId,{[key]:value})}
+      onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) && showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
+      {nativeTargets.map(t=><div key={t.clientId}>
+        <strong>{accountFor(t)?.name || t.platformKey}</strong>
         <ProviderFields platform={t.platformKey} readOnly={disabled} settings={t.settings} onChange={changes=>{
           const merged = {...changes,...(t.settings.bttyLinkPreview?{bttyLinkPreview:t.settings.bttyLinkPreview}:{})};
           if (JSON.stringify(merged)!==JSON.stringify(t.settings)) changeSettings(row=>row.clientId===t.clientId,merged);
         }}>{null}</ProviderFields>
-      </details>)}
+      </div>)}
+    </SocialPlatformSettings>}
     <SocialLinkControl body={formatKey==='story'?'':content.body} settings={settings} disabled={disabled} onChange={next=>{
       if (targets.length) changeSettings(()=>true,{bttyLinkPreview:next.bttyLinkPreview});
       else update(v=>({...v,content:{...v.content,settings:next}}));

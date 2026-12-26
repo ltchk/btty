@@ -113,12 +113,13 @@ body:not(.dark) .b-social-account-tip[data-above="false"]::after { border-bottom
 .b-social-preview-item .b-social-preview-frame { flex-shrink:0; }
 .b-social-preview-panel .b-social-preview-item .b-social-preview-frame > [class$="-stage"] { min-height:0; }
 .b-social-version-tools { display:flex; justify-content:space-between; align-items:flex-start; gap:7px; }
-.btty.b-pmp .b-social-version-tools .b-social-remove-version { display:grid; place-items:center; min-width:28px; min-height:28px; padding:4px; background:none; color:var(--b-muted); border:0; border-radius:7px; }
-.b-social-remove-version svg, .b-social-add-version svg { width:18px; height:18px; }
-.btty.b-pmp .b-social-version-tools .b-social-remove-version:hover { background:var(--b-hover); color:var(--b-nav); }
+.b-social-version-actions { display:flex; gap:4px; flex:none; }
+.btty.b-pmp .b-social-version-actions button { display:grid; place-items:center; min-width:28px; min-height:28px; padding:4px; background:none; color:var(--b-muted); border:0; border-radius:7px; }
+.b-social-version-actions svg, .b-social-add-version svg { width:18px; height:18px; }
+.btty.b-pmp .b-social-version-actions button:hover { background:var(--b-hover); color:var(--b-nav); }
 .btty.b-pmp .b-social-compose-stack .b-social-add-version { align-self:flex-start; display:inline-flex; align-items:center; gap:7px; padding:0 14px; min-height:36.75px; font:400 14px/19.6px var(--b-font); color:var(--b-nav); border:0; border-radius:8.75px; background:var(--b-control); }
 .btty.b-pmp .b-social-compose-stack .b-social-add-version:hover { background:var(--b-hover); }
-.b-social-add-version:disabled,.b-social-remove-version:disabled { opacity:.5; cursor:not-allowed; }
+.b-social-add-version:disabled,.b-social-version-actions button:disabled { opacity:.5; cursor:not-allowed; }
 .b-social-preview-content { min-width:0; }
 .b-social-preview-head { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
 .btty.b-pmp .b-social-preview-panel h2 { font-size:14px !important; font-weight:600; }

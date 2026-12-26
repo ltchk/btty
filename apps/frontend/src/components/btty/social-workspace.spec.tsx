@@ -170,14 +170,38 @@ test('format and settings are scoped to a version',()=>{
  expect([...document.querySelectorAll('.b-social-preview-frame')].map(e=>e.getAttribute('data-format'))).toEqual(['story','post']);
 });
 
-test('removing a version requires confirmation and leaves the other editor mounted',()=>{
+test('duplicate inserts an independent copy of the chosen version below it without moving channels',()=>{
+ render(<SocialEditor/>);pick('Редакция');body('Первый текст');
+ expect(screen.queryByRole('button',{name:'Дублировать версию 1'})).toBeNull();
+ fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ add();pick('Новости',2);body('История',2);
+ fireEvent.click(version(2).getByRole('button',{name:/Story/}));
+ const story=text(2);
+ fireEvent.click(version().getByRole('button',{name:'Дублировать версию 1'}));
+ expect(text(2).value).toBe('Первый текст');
+ expect(text(3)).toBe(story);
+ expect(version(2).getByRole('button',{name:'Post'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version(2).getByTestId('media-count').textContent).toBe('1');
+ expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('false');
+ expect(version().getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
+ body('Копия',2);
+ fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
+ expect(text().value).toBe('Первый текст');
+ expect(version().getByTestId('media-count').textContent).toBe('1');
+ expect(text(3).value).toBe('История');
+ expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(2);
+ fireEvent.click(version(3).getByRole('button',{name:'Дублировать версию 3'}));
+ expect(text(4).value).toBe('История');
+ expect(version(4).getByRole('button',{name:'Story'}).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('removing a version is immediate and leaves the other editor mounted',()=>{
  render(<SocialEditor/>);pick('Редакция');body('Первый');add();pick('Новости',2);body('Второй',2);
  const second=text(2);
  fireEvent.click(version().getByRole('button',{name:'Удалить версию 1'}));
- fireEvent.click(screen.getByRole('button',{name:'Отмена'}));
- expect(text().value).toBe('Первый');
- fireEvent.click(version().getByRole('button',{name:'Удалить версию 1'}));
- fireEvent.click(screen.getByRole('button',{name:'Удалить версию',exact:true}));
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Удалить версию 1'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Дублировать версию 1'})).toBeNull();
  expect(text()).toBe(second);
  expect(text().value).toBe('Второй');
  expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(1);

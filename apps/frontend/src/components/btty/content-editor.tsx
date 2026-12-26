@@ -170,7 +170,7 @@ function AccountTooltip({anchor, name}: {anchor: HTMLElement; name: string}) {
 
 type AccountChoice = Pick<Destination, 'integrationId' | 'platformKey'>;
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, remove, flushers, snapshots}: {
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots}: {
   version: SocialVersion;
   number: number;
   accounts: any[];
@@ -179,6 +179,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   readOnly: boolean;
   update: (change: (version: SocialVersion) => SocialVersion) => void;
   selectAccounts: (selection: AccountChoice[], checked: boolean) => void;
+  duplicate?: () => void;
   remove?: () => void;
   flushers: React.MutableRefObject<Set<() => void>>;
   snapshots: React.MutableRefObject<Map<string,string>>;
@@ -249,11 +250,18 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     <div className="b-social-version-tools">
       <SocialFormatPicker value={formatKey} accounts={targets.map(accountFor)}
         disabled={disabled} onChange={next=>update(v=>({...v,formatKey:next}))}/>
-      {remove && <button className="b-social-remove-version" type="button" aria-label={'Удалить версию '+number} title="Удалить версию" disabled={disabled} onClick={remove}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
-        </svg>
-      </button>}
+      {duplicate && remove && <div className="b-social-version-actions">
+        <button type="button" aria-label={'Дублировать версию '+number} title="Дублировать версию" disabled={disabled} onClick={duplicate}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/>
+          </svg>
+        </button>
+        <button className="b-social-remove-version" type="button" aria-label={'Удалить версию '+number} title="Удалить версию" disabled={disabled} onClick={remove}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
+          </svg>
+        </button>
+      </div>}
     </div>
     <div className="b-social-account-section">
       <div className="b-social-accounts" role="group" aria-label="Аккаунты">
@@ -422,7 +430,6 @@ export function SocialEditor({
   const [item, setItem] = useState<any>(),
     [title, setTitle] = useState(''),
     [versions,setVersions] = useState(()=>[newSocialVersion('initial',labels[initialFormat] ? initialFormat : 'post')]),
-    [removing,setRemoving] = useState<string>(),
     [dirty, setDirty] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
@@ -488,6 +495,23 @@ export function SocialEditor({
   const updateVersion = (key:string, change:(version:SocialVersion)=>SocialVersion) => {
     edit();
     setVersions(rows=>rows.map(v=>v.key===key?change(v):v));
+  };
+  const duplicateVersion = (sourceKey: string) => {
+    flushAll();
+    edit();
+    const key=id();
+    setVersions(rows=>{
+      const index=rows.findIndex(v=>v.key===sourceKey);
+      if (index<0) return rows;
+      const source=rows[index];
+      const copy=newSocialVersion(key,source.formatKey,source);
+      return [...rows.slice(0,index+1),copy,...rows.slice(index+1)];
+    });
+  };
+  const removeVersion = (key: string) => {
+    edit();
+    setVersions(rows=>rows.length>1 ? rows.filter(v=>v.key!==key) : rows);
+    snapshots.current.delete(key);
   };
   const selectAccounts = (version: SocialVersion, selection: AccountChoice[], checked: boolean) => {
     const ids = new Set(selection.map(a=>a.integrationId));
@@ -725,17 +749,10 @@ export function SocialEditor({
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
                     update={change=>updateVersion(version.key,change)}
                     selectAccounts={(selection,checked)=>selectAccounts(version,selection,checked)}
-                    remove={versions.length>1?()=>setRemoving(version.key):undefined}/>)}
+                    duplicate={versions.length>1?()=>duplicateVersion(version.key):undefined}
+                    remove={versions.length>1?()=>removeVersion(version.key):undefined}/>)}
                   <WriteOnly><button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}
-                    onClick={()=>{
-                      flushAll();
-                      edit();
-                      const key=id();
-                      setVersions(rows=>{
-                        const source=rows[rows.length-1];
-                        return [...rows,newSocialVersion(key,source.formatKey,source)];
-                      });
-                    }}>
+                    onClick={()=>duplicateVersion(versions[versions.length-1].key)}>
                     <BttyIcon name="plus"/>Версия поста
                   </button></WriteOnly>
                 <footer className="b-social-savebar">
@@ -973,20 +990,6 @@ export function SocialEditor({
           )}
         </>
       )}
-      {removing && <Dialog title="Удалить версию поста?" busy={busy} close={()=>setRemoving(undefined)}>
-        <div className="b-a-dialog-body b-stack">
-          <p>Текст, медиа и выбранные каналы этой версии будут удалены из черновика.</p>
-          <div className="b-actions">
-            <Action secondary onClick={()=>setRemoving(undefined)}>Отмена</Action>
-            <Action disabled={!writable||busy||uploading} onClick={()=>{
-              edit();
-              setVersions(rows=>rows.filter(v=>v.key!==removing));
-              snapshots.current.delete(removing);
-              setRemoving(undefined);
-            }}>Удалить версию</Action>
-          </div>
-        </div>
-      </Dialog>}
       {preview && (
         <Dialog
           title={

@@ -124,10 +124,30 @@ export class BttyContentService {
    return this.result(tx,org,id);
   });
  }
- async get(org:string,actor:string,id:string){return this.db.$transaction(async tx=>{await assertContentMember(tx,org,actor);return this.view(tx,org,id);},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});}
+ async get(org:string,actor:string,id:string){
+  return this.db.$transaction(async tx=>{
+   await assertContentMember(tx,org,actor);
+   return this.view(tx,org,id);
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+ }
  private async view(tx:Tx,org:string,id:string){
-  const item=await this.item(tx,org,id),pubs=await tx.bttyPublication.findMany({where:{organizationId:org,contentItemId:id},orderBy:{id:'asc'}}),rows=[];
-  for(const p of pubs){const head=await this.head(tx,org,p);rows.push({id:p.id,clientId:p.variantKey,kind:p.kind,archived:p.archived,version:p.version,platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides:p.contentOverrides,editorialStatus:p.editorialStatus,activeApprovalId:p.activeApprovalId,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,deliveryConfig:p.deliveryConfig,plannedAt:p.plannedAt,revisionId:head.id,content:revisionContent(head)});}
+  const item=await this.item(tx,org,id);
+  const pubs=await tx.bttyPublication.findMany({where:{organizationId:org,contentItemId:id},orderBy:{id:'asc'}});
+  // Read only the pinned heads in the same snapshot, with one round trip for all channels.
+  const heads=pubs.length ? await tx.bttyRevision.findMany({
+   where:{organizationId:org,contentItemId:id,OR:pubs.map(p=>({publicationId:p.id,number:p.version}))},
+   select:{id:true,publicationId:true,number:true,title:true,body:true,format:true,content:true},
+  }) : [];
+  const byPublication=new Map(heads.map(head=>[head.publicationId,head]));
+  const rows=pubs.map(p=>{
+   const head=byPublication.get(p.id);
+   if(!head || head.number!==p.version)throw new NotFoundException();
+   return {id:p.id,clientId:p.variantKey,kind:p.kind,archived:p.archived,version:p.version,
+    platformKey:p.platformKey,formatKey:p.formatKey,integrationId:p.integrationId,overrides:p.contentOverrides,
+    editorialStatus:p.editorialStatus,activeApprovalId:p.activeApprovalId,reviewVersion:p.reviewVersion,
+    deliveryVersion:p.deliveryVersion,deliveryConfig:p.deliveryConfig,plannedAt:p.plannedAt,
+    revisionId:head.id,content:revisionContent(head)};
+  });
   const c=item.type==='ARTICLE'?await tx.bttyCase.findFirst({where:{organizationId:org,contentItemId:id},select:{id:true}}):null;
   return {...item,caseId:c?.id||null,common:rows.find(p=>p.kind==='COMMON')||null,publications:rows};
  }

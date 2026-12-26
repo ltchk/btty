@@ -1,5 +1,5 @@
 import EditorJS from '@editorjs/editorjs';
-import {blockTool,markTool} from './editorjs-tools';
+import {blockTool,markTool,socialBlockTools} from './editorjs-tools';
 import {htmlToSocialBlocks,socialBlocksToHtml} from './editorjs-content';
 test('real Editor.js saver keeps the existing BTTY HTML semantics rather than stripping block/inline formatting',async()=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
@@ -28,5 +28,42 @@ test('inline block formats replace only selected real Core blocks synchronously,
   const code=tool('pre');code.surround(select(0));expect(roots()[0].dataset.bttyTag).toBe('pre');expect(roots()[0].textContent).toBe('Первый ссылка спойлер');expect(roots()[0].querySelector('b,a,tg-spoiler')).toBeNull();code.surround(select(0));expect(roots()[0].dataset.bttyTag).toBe('p');
   expect([0,1,2].map(i=>editor.blocks.getBlockByIndex(i)!.id)).toEqual(ids);expect(roots()[2].textContent).toBe('Не затрагивать');
   editable=false;const before=socialBlocksToHtml((await editor.save()).blocks as any),count=changed.mock.calls.length;bullet.surround(select(0));expect(changed).toHaveBeenCalledTimes(count);expect(socialBlocksToHtml((await editor.save()).blocks as any)).toBe(before);
+ }finally{editor.destroy();holder.remove();}
+},15000);
+
+test('one block menu converts in place, moves the target and requires confirmation to delete',async()=>{
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const holder=document.createElement('div');document.body.append(holder);
+ const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const changed=jest.fn();
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks('<p><b>Первый</b></p><p>Второй</p>')},
+  tools:socialBlockTools({roots,canEdit:()=>true,changed})} as any);
+ const open=async(index:number)=>{
+  editor.caret.setToBlock(index,'end');
+  editor.toolbar.toggleBlockSettings(true);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  return Array.from(holder.querySelectorAll<HTMLElement>('.ce-settings .ce-popover-item'));
+ };
+ try{
+  await editor.isReady;
+  const first=editor.blocks.getBlockByIndex(0)!.id;
+  const menu=await open(0);
+  expect(menu.map(item=>item.textContent)).toEqual(['Заголовок','Маркированный список','Нумерованный список','Цитата','Блок кода','Переместить вверх','Переместить вниз','Удалить блок']);
+  expect(menu[5].classList.contains('ce-popover-item--disabled')).toBe(true);
+  menu[0].click();
+  expect(roots()[0].tagName).toBe('H3');
+  expect(roots()[0].innerHTML).toBe('<b>Первый</b>');
+  expect(editor.blocks.getBlockByIndex(0)!.id).toBe(first);
+  (await open(0)).find(item=>item.textContent==='Переместить вниз')!.click();
+  expect(editor.blocks.getBlockByIndex(1)!.id).toBe(first);
+  const last=await open(1);
+  expect(last[6].classList.contains('ce-popover-item--disabled')).toBe(true);
+  last[7].click();
+  expect(roots()).toHaveLength(2);
+  expect(last[7].textContent).toBe('Подтвердить удаление');
+  last[7].click();
+  expect(roots().map(root=>root.textContent)).toEqual(['Второй']);
+  expect(changed).toHaveBeenCalledTimes(3);
  }finally{editor.destroy();holder.remove();}
 },15000);

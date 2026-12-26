@@ -1,7 +1,7 @@
 'use client';
 import React,{useEffect,useRef,useState} from 'react';
 import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,SocialBlock} from './editorjs-content';
-import {blockTool,blockFormatTool,markTool,decorateEditorJsUi,positionSocialInlineToolbar} from './editorjs-tools';
+import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSocialBlockMenu,positionSocialInlineToolbar} from './editorjs-tools';
 import {socialClipboardHtml,pasteSocialBlocks} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
@@ -21,7 +21,14 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   flushRef.current=publish;
   let savedRange:Range|undefined;
   let positionFrame=0;
-  const queuePosition=()=>{cancelAnimationFrame(positionFrame);positionFrame=requestAnimationFrame(()=>{if(!disposed)positionSocialInlineToolbar(target,savedRange);});};
+  const queuePosition=()=>{
+   cancelAnimationFrame(positionFrame);
+   positionFrame=requestAnimationFrame(()=>{
+    if(disposed)return;
+    positionSocialBlockMenu(target);
+    positionSocialInlineToolbar(target,savedRange);
+   });
+  };
   const selection=()=>{const current=window.getSelection();if(current?.rangeCount){const range=current.getRangeAt(0),start=range.startContainer instanceof Element?range.startContainer:range.startContainer.parentElement;if(target.contains(range.commonAncestorContainer)&&start?.closest('.b-editorjs-block'))savedRange=range.cloneRange();}queuePosition();};
   document.addEventListener('selectionchange',selection);
   window.addEventListener('resize',queuePosition);window.addEventListener('scroll',queuePosition,true);
@@ -57,12 +64,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    if(disposed)return;
    const blockControls={roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
    const tools:any={
-    paragraph:{class:blockTool('p','Текст'),inlineToolbar:true},
-    heading:{class:blockTool('h3','Заголовок'),inlineToolbar:true},
-    bulletList:{class:blockTool('ul','Маркированный список','<li></li>'),inlineToolbar:true},
-    numberList:{class:blockTool('ol','Нумерованный список','<li></li>'),inlineToolbar:true},
-    quote:{class:blockTool('blockquote','Цитата'),inlineToolbar:true},
-    codeBlock:{class:blockTool('pre','Блок кода'),inlineToolbar:['listBullet','listNumber','quoteBlock','preBlock']},
+    ...socialBlockTools(blockControls),
     listBullet:blockFormatTool('ul','Маркированный список','bullet',blockControls),
     listNumber:blockFormatTool('ol','Нумерованный список','ordered',blockControls),
     quoteBlock:blockFormatTool('blockquote','Цитата','quote',blockControls),
@@ -73,7 +75,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    editor=new EditorJS({holder:target,tools,defaultBlock:'paragraph',minHeight:180,autofocus:false,readOnly:!!latest.current.readOnly,
     inlineToolbar:['listBullet','listNumber','bold','italic','underline','strike','link','quoteBlock','spoiler','inlineCode','preBlock'],
     data:{blocks:htmlToSocialBlocks(value)},onChange:publish,
-    i18n:{messages:{ui:{blockTunes:{toggler:{'Click to tune':'Настройки блока','or drag to move':'или перетащите'}},inlineToolbar:{converter:{'Convert to':'Преобразовать'}},toolbar:{toolbox:{Add:'Добавить блок'}}},toolNames:{Text:'Текст',Heading:'Заголовок',List:'Список',Quote:'Цитата',Code:'Код',Link:'Ссылка',Bold:'Жирный',Italic:'Курсив'},tools:{link:{'Add a link':'Вставьте ссылку'}},blockTunes:{delete:{Delete:'Удалить','Click to delete':'Нажмите для удаления'},moveUp:{'Move up':'Выше'},moveDown:{'Move down':'Ниже'}}}},
+    i18n:{messages:{ui:{blockTunes:{toggler:{'Click to tune':'Настройки блока','or drag to move':'или перетащите'}},inlineToolbar:{converter:{'Convert to':'Преобразовать'}},toolbar:{toolbox:{Add:'Добавить блок'}}},toolNames:{Text:'Текст',Heading:'Заголовок',List:'Список',Quote:'Цитата',Code:'Код',Link:'Ссылка',Bold:'Жирный',Italic:'Курсив'},tools:{link:{'Add a link':'Вставьте ссылку'}}}},
    } as any);
    instance.current=editor;await editor.isReady;
    if(disposed){editor.destroy?.();return;}

@@ -726,13 +726,59 @@ body .b-social-drag-preview.b-social-media-thumb { opacity:1 !important; pointer
 .btty.b-pmp .b-social-block-editor .ce-block--selected .ce-block__content { background:var(--b-control); }
 /* Match the reference's native browser text highlight in either theme. */
 .btty.b-pmp .b-social-block-editor .codex-editor ::selection { background-color:revert; }
-.btty.b-pmp .b-social-block-editor :is(.ce-inline-tool-input,.cdx-search-field) { color:var(--b-ink); background:var(--b-control); border-color:var(--b-border); }
+.btty.b-pmp .b-social-block-editor .ce-inline-tool-input { color:var(--b-ink); background:var(--b-control); border-color:var(--b-border); }
 .btty.b-pmp .b-social-block-editor a { color:var(--b-accent); }
 .btty.b-pmp .b-social-block-editor :is(tg-spoiler,span[data-btty-spoiler]) { background:var(--b-control); border-radius:3px; }
 .btty.b-pmp .b-social-block-editor .ce-toolbar__actions { left:-32px; right:auto; width:28px; flex-direction:column; gap:2px; }
 
-/* Editor.js inline formatting: geometry and local colours measured in PostMyPost.
-   Keep native selection/commands and the block toolbox outside this scope. */
+/* Editor.js creates a search field in every settings popover. The short
+   SOCIAL menu has no filter, including when it opens from the keyboard. */
+.btty.b-pmp .b-social-block-editor .ce-settings .cdx-search-field { display:none; }
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover {
+  --width:min(252px, calc(100vw - 24px));
+  --max-height:min(350px, calc(100dvh - 26px));
+  --border-radius:10px;
+  --padding:6px;
+  --color-background-item-focus:var(--b-control);
+  --color-shadow-item-focus:transparent;
+  --color-background-icon-active:var(--b-control);
+  --color-shadow:rgba(0,0,0,.24);
+}
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item {
+  min-height:36px;
+  padding:4px 8px;
+  gap:8px;
+  border-radius:7px;
+  cursor:pointer;
+}
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item__icon {
+  flex:none;
+  width:22px;
+  height:22px;
+  margin:0;
+  background:transparent;
+  box-shadow:none;
+  color:inherit;
+}
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item__title {
+  font:500 14px/19.6px var(--b-font);
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item--disabled { cursor:default; opacity:.55; }
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item--confirmation { color:white; }
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item-separator { padding:5px 3px; }
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item-separator:last-child { display:none; }
+.btty.b-pmp .b-social-block-editor .ce-settings .ce-popover-item-separator__line { background:var(--b-border); }
+@media (min-width:651px) {
+  .btty.b-pmp .b-social-block-editor .ce-settings .ce-popover--opened > .ce-popover__container {
+    position:fixed;
+    left:var(--b-settings-left,8px);
+    top:var(--b-settings-top,8px);
+  }
+}
+
+/* Editor.js inline formatting: geometry and local colours measured in PostMyPost. */
 .btty.b-pmp .b-social-block-editor .ce-popover--inline {
   --b-format-paper:#fff; --b-format-ink:hsl(0,0%,35%); --b-format-hover:hsl(0,0%,90%);
   --b-format-split:hsl(0,0%,90%); --b-format-shadow:rgba(0,0,0,.2);

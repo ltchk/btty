@@ -1,4 +1,22 @@
-import {positionSocialInlineToolbar,formattedBlockData} from './editorjs-tools';
+import {positionSocialBlockMenu,positionSocialInlineToolbar,formattedBlockData} from './editorjs-tools';
+
+test('block settings stay inside a short viewport when neither side has enough room',()=>{
+ const holder=document.createElement('div');
+ holder.innerHTML='<span class="ce-toolbar__settings-btn"></span><div class="ce-settings"><div class="ce-popover--opened"><div class="ce-popover__container"></div></div></div>';
+ const button=holder.querySelector<HTMLElement>('.ce-toolbar__settings-btn')!;
+ const panel=holder.querySelector<HTMLElement>('.ce-popover__container')!;
+ Object.defineProperties(panel,{offsetWidth:{value:252},offsetHeight:{value:332}});
+ const height=window.innerHeight;
+ Object.defineProperty(window,'innerHeight',{configurable:true,value:480});
+ try{
+  button.getBoundingClientRect=()=>({left:60,top:320,bottom:346} as DOMRect);
+  positionSocialBlockMenu(holder);
+  expect(panel.style.getPropertyValue('--b-settings-top')).toBe('8px');
+  button.getBoundingClientRect=()=>({left:60,top:60,bottom:86} as DOMRect);
+  positionSocialBlockMenu(holder);
+  expect(panel.style.getPropertyValue('--b-settings-top')).toBe('92px');
+ }finally{Object.defineProperty(window,'innerHeight',{configurable:true,value:height});}
+});
 
 test('the inline toolbar sits above the selection and remains within viewport edges',()=>{
  const holder=document.createElement('div');holder.innerHTML='<div class="b-editorjs-block">Текст</div><div class="ce-popover--inline ce-popover--opened"><div class="ce-popover__container"></div></div>';document.body.append(holder);

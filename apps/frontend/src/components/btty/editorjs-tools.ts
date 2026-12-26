@@ -1,9 +1,10 @@
 import {cleanBlockHtml,SocialBlock,editorJsHtmlRules} from './editorjs-content';
 import {referenceIcons} from './reference-icons';
-import type {API} from '@editorjs/editorjs';
+import type {API,BlockAPI} from '@editorjs/editorjs';
 const icon=(name:keyof typeof referenceIcons)=>{const i=referenceIcons[name];return `<svg viewBox="${i.viewBox}" fill="${i.fill}" width="20" height="20">${i.body}</svg>`;};
+type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void};
 // Tools retain BTTY HTML semantics; Editor.js owns block ordering and selection.
-export function blockTool(tag:string,title:string,defaultText=''){
+export function blockTool(tag:string,title:string,defaultText='',controls?:BlockControls){
  return class {
   static get toolbox(){return {title,icon:tag==='pre'?icon('inlineCode'):tag==='blockquote'?icon('quote'):tag==='ul'?icon('bullet'):tag==='ol'?icon('ordered'):icon('doc')};}
   static get isReadOnlySupported(){return true;}
@@ -11,7 +12,11 @@ export function blockTool(tag:string,title:string,defaultText=''){
   static get sanitize(){return {text:editorJsHtmlRules,tag:false,start:false};}
   static get conversionConfig(){return {export:(data:SocialBlock['data'])=>['ul','ol'].includes(tag)?Array.from(new DOMParser().parseFromString(data.text,'text/html').querySelectorAll('li')).map(li=>li.innerHTML).join('<br>'):data.text,import:'text'};}
   element!:HTMLElement;data:SocialBlock['data'];readOnly:boolean;
-  constructor({data,readOnly}:{data:SocialBlock['data'];readOnly:boolean}){this.data=data||{text:''};this.readOnly=readOnly;}
+  constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
+   this.data=data||{text:''};this.readOnly=readOnly;
+   if(controls)this.renderSettings=()=>blockSettings(api,block,this.element,controls);
+  }
+  renderSettings?:()=>ReturnType<typeof blockSettings>;
   render(){
    const actual=/^h[1-6]$/.test(this.data.tag||'')?this.data.tag!:tag;
    const el=document.createElement(actual==='p'?'div':actual);this.element=el;
@@ -30,7 +35,8 @@ export function blockTool(tag:string,title:string,defaultText=''){
 }
 
 type BlockFormat='ul'|'ol'|'blockquote'|'pre';
-const blockNames:Record<BlockFormat,string>={ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'};
+type BlockTag=BlockFormat|'p'|'h3';
+const blockNames:Record<BlockTag,string>={p:'paragraph',h3:'heading',ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'};
 
 function plainBlockText(root:HTMLElement){
  const copy=root.cloneNode(true) as HTMLElement;
@@ -40,23 +46,78 @@ function plainBlockText(root:HTMLElement){
  return copy.lastElementChild?.matches('p,li,div,blockquote,h1,h2,h3,h4,h5,h6')?text.replace(/\n$/,''):text;
 }
 
-export function formattedBlockData(root:HTMLElement,tag:BlockFormat|'p'):SocialBlock['data']{
+export function formattedBlockData(root:HTMLElement,tag:BlockTag):SocialBlock['data']{
  const source=root.dataset.bttyTag;
  let text=cleanBlockHtml(root.innerHTML);
  if(tag==='pre'||source==='pre'){
   const escaped=document.createElement('div');escaped.textContent=plainBlockText(root);text=escaped.innerHTML;
  }else if(source==='ul'||source==='ol'){
-  if(tag==='p')text=Array.from(root.children).map(li=>cleanBlockHtml(li.innerHTML)).join('<br>');
+  if(tag==='p'||tag==='h3')text=Array.from(root.children).map(li=>cleanBlockHtml(li.innerHTML)).join('<br>');
   else if(tag==='blockquote')text=`<${source}>${text}</${source}>`;
  }
  if((tag==='ul'||tag==='ol')&&source!=='ul'&&source!=='ol')text=`<li>${text}</li>`;
  return {text,tag,...(tag==='ol'&&source==='ol'&&root.hasAttribute('start')?{start:root.getAttribute('start')!}:{})};
 }
 
+const menuIcon=(path:string)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const formats:{tag:BlockTag;title:string;icon:string}[]=[
+ {tag:'h3',title:'Заголовок',icon:menuIcon('M5 4v16M19 4v16M5 12h14')},
+ {tag:'ul',title:'Маркированный список',icon:icon('bullet')},
+ {tag:'ol',title:'Нумерованный список',icon:icon('ordered')},
+ {tag:'blockquote',title:'Цитата',icon:icon('quote')},
+ {tag:'pre',title:'Блок кода',icon:icon('inlineCode')},
+ {tag:'p',title:'Текст',icon:icon('menu')},
+];
+
+export function socialBlockTools(controls:BlockControls){
+ // The complete menu comes from renderSettings. Suppress the built-in
+ // conversion submenu and duplicate move/delete commands on these tools.
+ return Object.fromEntries(formats.map(({tag,title})=>[blockNames[tag],{
+  class:blockTool(tag,title,tag==='ul'||tag==='ol'?'<li></li>':'',controls),
+  toolbox:false,tunes:false,
+  inlineToolbar:tag==='pre'?['listBullet','listNumber','quoteBlock','preBlock']:true,
+ }]));
+}
+
+function blockSettings(api:API,block:BlockAPI,root:HTMLElement,controls:BlockControls){
+ const current=/^h[1-6]$/.test(root.dataset.bttyTag||'')?'h3':root.dataset.bttyTag;
+ const index=api.blocks.getBlockIndex(block.id);
+ const run=(action:(index:number)=>void)=>{
+  const at=api.blocks.getBlockIndex(block.id);
+  if(!controls.canEdit()||at<0||!root.isConnected)return;
+  api.toolbar.close();
+  action(at);
+  controls.changed();
+ };
+ const change=(tag:BlockTag)=>run(at=>{
+  const data=formattedBlockData(root,tag);
+  const next=api.blocks.insert(blockNames[tag],data,undefined,at,false,true,block.id);
+  next.stretched=block.stretched;
+  api.caret.setToBlock(next,'end');
+ });
+ const move=(offset:number)=>run(at=>{
+  const target=at+offset;
+  if(target<0||target>=api.blocks.getBlocksCount())return;
+  api.blocks.move(target,at);
+  api.caret.setToBlock(block,'end');
+ });
+ const items=formats.filter(({tag})=>tag!==current).map(({tag,title,icon})=>({
+  name:blockNames[tag],title,icon,onActivate:()=>change(tag),
+ }));
+ return [
+  ...items,
+  {type:'separator' as const},
+  {name:'move-up',title:'Переместить вверх',icon:menuIcon('M12 20V4m-7 7 7-7 7 7'),isDisabled:index<=0,onActivate:()=>move(-1)},
+  {name:'move-down',title:'Переместить вниз',icon:menuIcon('M12 4v16m-7-7 7 7 7-7'),isDisabled:index>=api.blocks.getBlocksCount()-1,onActivate:()=>move(1)},
+  {name:'delete',title:'Удалить блок',icon:menuIcon('M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'),
+   confirmation:{title:'Подтвердить удаление',onActivate:()=>run(at=>api.blocks.delete(at))}},
+ ];
+}
+
 // Inline controls use the public synchronous replacement API. Publishing the
 // result in the same event keeps a following Save/account switch from racing
 // an asynchronous conversion. Other blocks and their identifiers stay intact.
-export function blockFormatTool(tag:BlockFormat,title:string,name:keyof typeof referenceIcons,controls:{roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void}){
+export function blockFormatTool(tag:BlockFormat,title:string,name:keyof typeof referenceIcons,controls:BlockControls){
  return class {
   static get isInline(){return true;}
   static get title(){return title;}
@@ -73,7 +134,7 @@ export function blockFormatTool(tag:BlockFormat,title:string,name:keyof typeof r
    for(const {block,data} of rows){
     if(!block||!controls.canEdit())return;
     const index=this.api.blocks.getBlockIndex(block.id),stretched=block.stretched;
-    const next=this.api.blocks.insert(target==='p'?'paragraph':blockNames[target],data,undefined,index,false,true,block.id);
+    const next=this.api.blocks.insert(blockNames[target],data,undefined,index,false,true,block.id);
     next.stretched=stretched;
     const root=next.holder.querySelector<HTMLElement>('.b-editorjs-block');if(root)replaced.push(root);
    }
@@ -91,6 +152,20 @@ export function blockFormatTool(tag:BlockFormat,title:string,name:keyof typeof r
    this.button?.classList.toggle('ce-inline-tool--active',active);this.button?.setAttribute('aria-pressed',String(active));return active;
   }
  };
+}
+
+export function positionSocialBlockMenu(holder:HTMLElement){
+ const panel=holder.querySelector<HTMLElement>('.ce-settings .ce-popover--opened > .ce-popover__container');
+ const button=holder.querySelector<HTMLElement>('.ce-toolbar__settings-btn');
+ if(!panel||!button||window.innerWidth<=650)return;
+ const anchor=button.getBoundingClientRect();
+ const width=panel.offsetWidth,height=panel.offsetHeight;
+ if(!width||!height)return;
+ const left=Math.max(8,Math.min(anchor.left,window.innerWidth-width-8));
+ const below=anchor.bottom+6;
+ const top=below+height<=window.innerHeight-8?below:Math.max(8,anchor.top-height-6);
+ panel.style.setProperty('--b-settings-left',left+'px');
+ panel.style.setProperty('--b-settings-top',top+'px');
 }
 
 export function positionSocialInlineToolbar(holder:HTMLElement,range?:Range){
@@ -129,7 +204,15 @@ export function decorateEditorJsUi(holder:HTMLElement){
   button.setAttribute('aria-label',label);button.setAttribute('title',label);
   const svg=button.querySelector('svg');if(svg&&svg.getAttribute('data-btty-reference')!==name)svg.outerHTML=icon(name).replace('<svg ',`<svg data-btty-reference="${name}" aria-hidden="true" `);
  }
- for(const input of Array.from(holder.querySelectorAll<HTMLInputElement>('input.ce-inline-tool-input,input.cdx-search-field__input'))){
-  const label=input.classList.contains('ce-inline-tool-input')?'Ссылка':'Поиск блока';input.setAttribute('aria-label',label);input.placeholder=label==='Ссылка'?'Вставьте ссылку':label;
+ for(const input of Array.from(holder.querySelectorAll<HTMLInputElement>('input.ce-inline-tool-input'))){
+  input.setAttribute('aria-label','Ссылка');input.placeholder='Вставьте ссылку';
+ }
+ for(const menu of Array.from(holder.querySelectorAll<HTMLElement>('.ce-settings .ce-popover__items'))){
+  menu.setAttribute('role','menu');
+  menu.setAttribute('aria-label','Настройки блока');
+ }
+ for(const item of Array.from(holder.querySelectorAll<HTMLElement>('.ce-settings .ce-popover-item'))){
+  item.setAttribute('role','menuitem');
+  item.setAttribute('aria-disabled',String(item.classList.contains('ce-popover-item--disabled')));
  }
 }

@@ -151,6 +151,23 @@ function limitFor(target: Destination, version: SocialVersion) {
   return socialTextLimit(target.platformKey, version.formatKey, version.pictures.length, meta?.maximumCharacters);
 }
 
+function AccountTooltip({anchor, name}: {anchor: HTMLElement; name: string}) {
+  const tip = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const element = tip.current!;
+    const rect = anchor.getBoundingClientRect();
+    const {width, height} = element.getBoundingClientRect();
+    const center = rect.left + rect.width / 2;
+    const left = Math.max(8, Math.min(center - width / 2, window.innerWidth - width - 8));
+    const above = rect.top >= height + 12;
+    element.style.left = left + 'px';
+    element.style.top = (above ? rect.top - height - 6 : rect.bottom + 6) + 'px';
+    element.style.setProperty('--arrow-x', (center - left) + 'px');
+    element.dataset.above = String(above);
+  }, [anchor, name]);
+  return createPortal(<span ref={tip} role="tooltip" className="b-social-account-tip">{name}</span>, document.body);
+}
+
 function SocialVersionEditor({version, number, accounts, owners, sizes, disabled, readOnly, update, remove, flushers, snapshots}: {
   version: SocialVersion;
   number: number;
@@ -165,6 +182,17 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
   snapshots: React.MutableRefObject<Map<string,string>>;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(true);
+  const [tooltip, setTooltip] = useState<{anchor: HTMLElement; name: string}>();
+  const hideTooltip = () => setTooltip(undefined);
+  useEffect(() => {
+    if (!tooltip) return;
+    window.addEventListener('scroll', hideTooltip, true);
+    window.addEventListener('resize', hideTooltip);
+    return () => {
+      window.removeEventListener('scroll', hideTooltip, true);
+      window.removeEventListener('resize', hideTooltip);
+    };
+  }, [tooltip]);
   const flushRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     const flush = () => flushRef.current?.();
@@ -208,17 +236,20 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
   const changeSettings = (matches: (target: Destination)=>boolean, patch: Record<string,any>) => {
     update(v=>({...v,targets:v.targets.map(t=>matches(t)?{...t,settings:{...t.settings,...patch}}:t)}));
   };
-  const toggleAccount = (account: any) => {
-    const existing = targets.find(t=>t.integrationId===account.integrationId);
-    if (existing) {
-      update(v=>({...v,targets:v.targets.filter(t=>t.clientId!==existing.clientId)}));
+  const chosenIds = new Set(targets.map(t=>t.integrationId));
+  const available = accounts.filter(a=>!owners.has(a.integrationId) || chosenIds.has(a.integrationId));
+  const allSelected = available.length > 0 && available.every(a=>chosenIds.has(a.integrationId));
+  const changeAccounts = (selection: typeof accounts, checked: boolean) => {
+    if (!checked) {
+      const removed = new Set(selection.map(a=>a.integrationId));
+      update(v=>({...v,targets:v.targets.filter(t=>!removed.has(t.integrationId))}));
       return;
     }
-    const target = {
+    const additions = selection.filter(a=>!chosenIds.has(a.integrationId)).map(account=>({
       clientId: id(), integrationId: account.integrationId, platformKey: account.platformKey,
       settings: {...socialPlatformDefaults(account.platformKey),...(settings?.bttyLinkPreview ? {bttyLinkPreview:settings.bttyLinkPreview} : {})},
-    };
-    update(v=>({...v,targets:[...v.targets,target]}));
+    }));
+    update(v=>({...v,targets:[...v.targets,...additions]}));
   };
   const integration: any = {
     id:targets[0]?.integrationId || 'common', name:targets[0] ? accountFor(targets[0])?.name || targets[0].platformKey : 'Публикация',
@@ -238,25 +269,34 @@ function SocialVersionEditor({version, number, accounts, owners, sizes, disabled
     <div className="b-social-account-section">
       <div className="b-social-accounts" role="group" aria-label="Аккаунты">
         {accounts.map(account=>{
-          const owner = owners.get(account.integrationId);
-          const chosen = targets.some(t=>t.integrationId===account.integrationId);
-          const taken = owner!==undefined && !chosen;
+          const chosen = chosenIds.has(account.integrationId);
+          const name = account.name || account.platformKey;
+          const showTooltip = (event: React.SyntheticEvent<HTMLElement>)=>setTooltip({anchor:event.currentTarget,name});
+          const taken = owners.has(account.integrationId) && !chosen;
           const format = formatWarnings.find(w=>w.integrationId===account.integrationId);
           const media = mediaWarnings.find(w=>w.integrationId===account.integrationId);
           const text = textWarnings.find(w=>w.integrationId===account.integrationId);
           const warning = format || media || text;
-          return <button key={account.integrationId} type="button" className="b-social-account"
-            aria-pressed={chosen} aria-label={'Аккаунт: '+(account.name||account.platformKey)}
-            title={taken?'Выбран в версии '+owner:warning?.message||account.name}
-            aria-describedby={[format&&'b-social-format-warning-'+format.clientId,media?.noticeId,text?.noticeId].filter(Boolean).join(' ')||undefined}
-            disabled={disabled||taken} onClick={()=>toggleAccount(account)}>
-            <AccountAvatar name={account.name||account.platformKey} picture={account.picture} platform={account.platformKey} warning={warning?.message}/>
-            <span>{account.name||account.platformKey}</span>
-            <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>
-          </button>;
+          return <span key={account.integrationId} className="b-social-account-anchor" onMouseEnter={showTooltip} onMouseLeave={hideTooltip}>
+            <button type="button" className="b-social-account" aria-pressed={chosen} aria-label={'Аккаунт: '+name}
+              onFocus={showTooltip} onBlur={hideTooltip} onKeyDown={event=>{if(event.key==='Escape')hideTooltip();}}
+              aria-describedby={[format&&'b-social-format-warning-'+format.clientId,media?.noticeId,text?.noticeId].filter(Boolean).join(' ')||undefined}
+              disabled={disabled||taken} onClick={()=>changeAccounts([account],!chosen)}>
+              <AccountAvatar name={name} picture={account.picture} platform={account.platformKey} warning={warning?.message}/>
+              <span>{name}</span>
+              <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>
+            </button>
+          </span>;
         })}
+        {accounts.length > 0 && <label className="b-social-setting-row b-social-select-all">
+          <input type="checkbox" checked={allSelected} disabled={disabled||!available.length}
+            onChange={event=>changeAccounts(available,event.target.checked)}/>
+          <span className="b-social-setting-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg></span>
+          <span>Все</span>
+        </label>}
         <WriteOnly><Link className="b-social-add-account" href="/btty/channels" aria-label="Добавить аккаунт" title="Добавить аккаунт"><BttyIcon name="plus"/></Link></WriteOnly>
       </div>
+      {tooltip && <AccountTooltip {...tooltip}/>}
       {textWarnings.map(w=><span key={w.clientId} className="sr-only" id={w.noticeId}>{w.message}</span>)}
     </div>
     {youtube && formatKey!=='story' && <label className="b-youtube-editor-title"><span>Заголовок</span>
@@ -723,7 +763,7 @@ export function SocialEditor({
               </div>
               <aside className="b-social-preview-panel b-stack" id="b-social-right-panel"
                 aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode}>
-                <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>
+                <div className="b-social-preview-content" hidden={sideMode!=='preview'}>
                   <header className="b-social-preview-head"><h2>Предпросмотр</h2>
                     <div role="group" aria-label="Режим предпросмотра">
                       <button type="button" aria-pressed={previewMode==='mobile'} onClick={()=>setPreviewMode('mobile')}>Мобильный</button>

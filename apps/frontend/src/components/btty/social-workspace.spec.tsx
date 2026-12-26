@@ -81,6 +81,40 @@ test('the footer and annotations follow only the channels in their editor',()=>{
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
+test('select all keeps the current order, skips channels of other versions and preserves the text',()=>{
+ render(<SocialEditor/>);body('Текст');pick('Новости');
+ const all=version().getByRole('checkbox',{name:'Все'});
+ expect(all).toHaveProperty('checked',false);
+ fireEvent.click(all);
+ expect(all).toHaveProperty('checked',true);
+ expect([...document.querySelectorAll('.b-telegram-channel')].map(e=>e.textContent)).toEqual(['Новости','Редакция']);
+ pick('Редакция');add();
+ fireEvent.click(version(2).getByRole('checkbox',{name:'Все'}));
+ expect(version(2).getByRole('checkbox',{name:'Все'})).toHaveProperty('checked',true);
+ expect(version(2).getByRole('button',{name:'Аккаунт: Новости'})).toHaveProperty('disabled',true);
+ fireEvent.mouseEnter(version(2).getByRole('button',{name:'Аккаунт: Новости'}).parentElement!);
+ expect(screen.getByRole('tooltip').textContent).toBe('Новости');
+ fireEvent.mouseLeave(version(2).getByRole('button',{name:'Аккаунт: Новости'}).parentElement!);
+ fireEvent.click(version(2).getByRole('checkbox',{name:'Все'}));
+ expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(1);
+ expect(version().getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
+ expect(text(2).value).toBe('Текст');
+});
+
+test('the account tooltip shows only its full name even when it has a warning',()=>{
+ render(<SocialEditor/>);body('а'.repeat(5000));pick('Новости');
+ const account=version().getByRole('button',{name:'Аккаунт: Новости'});
+ fireEvent.mouseEnter(account);
+ expect(screen.getByRole('tooltip').textContent).toBe('Новости');
+ expect(accountDescription('Новости')[0]).toContain('904');
+ fireEvent.mouseLeave(account);
+ expect(screen.queryByRole('tooltip')).toBeNull();
+ fireEvent.focus(account);
+ expect(screen.getByRole('tooltip').textContent).toBe('Новости');
+ fireEvent.keyDown(account,{key:'Escape'});
+ expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
 test('one editor serves several accounts and the right column follows selection order',()=>{
  render(<SocialEditor/>);
  const input=text();body('Общий текст');pick('Новости');pick('Редакция');
@@ -141,6 +175,7 @@ test('removing a version requires confirmation and leaves the other editor mount
 
 test('read-only role can inspect versions but cannot alter recipients/content/formats',()=>{
   mockRole='USER';render(<SocialEditor/>);
+  expect(version().getByRole('checkbox',{name:'Все'})).toHaveProperty('disabled',true);
   expect((screen.getByRole('button',{name:'Аккаунт: Редакция'}) as HTMLButtonElement).disabled).toBe(true);
   expect(text().readOnly).toBe(true);
   expect((screen.getByRole('button',{name:'Post',exact:true}) as HTMLButtonElement).disabled).toBe(true);

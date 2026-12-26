@@ -44,6 +44,7 @@ import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
 import { ThreadsPreview } from './threads-preview';
 import { YoutubeFeedPreview, YoutubeShortsPreview, youtubeMediaIssues } from './youtube-preview';
+import { OdnoklassnikiPreview } from './odnoklassniki-preview';
 import { TiktokPreview } from './tiktok-preview';
 import { StoryPreview } from './story-preview';
 import {SocialBlockEditor} from './social-block-editor';
@@ -287,6 +288,10 @@ export function SocialEditor({
   });
   const thumbnailRatios=Object.fromEntries(Object.entries(mediaSizes).map(([path,size])=>[path,size.width/size.height]));
   const formatWarnings = destinations.flatMap(d=>{
+    if(['ok','odnoklassniki'].includes(d.platformKey)&&d.formatKey==='short_video'){
+      const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
+      return [{...d,account:targetAccount,message:'Аккаунт «'+(targetAccount?.name || 'Одноклассники')+'» не поддерживает Reels/Shorts/Clips.'}];
+    }
     if(d.formatKey==='story'){
       if(!['tiktok','tiktok-business'].includes(d.platformKey))return [];
       const targetAccount=accounts.data?.find(a=>a.integrationId===d.integrationId);
@@ -567,6 +572,7 @@ export function SocialEditor({
   const threadsPreview = destination?.platformKey==='threads' && activeFormat==='post';
   const youtubePreview = destination?.platformKey==='youtube';
   const tiktokPreview = ['tiktok','tiktok-business'].includes(destination?.platformKey || '');
+  const okPreview = ['ok','odnoklassniki'].includes(destination?.platformKey || '');
   const storyPreview = activeFormat==='story' && ['instagram','instagram-standalone','vk','telegram'].includes(destination?.platformKey || '');
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
@@ -690,7 +696,7 @@ export function SocialEditor({
                   edit();
                   setDestinations(rows=>rows.map(d=>platforms.includes(d.platformKey)&&showsSocialPlatformSettings(d)?{...d,overrides:{...d.overrides,settings:{...socialPlatformDefaults(d.platformKey),...d.overrides?.settings,[key]:value}}}:d));
                 }}/>}
-                {destination && !hasSocialPlatformSettings(destination.platformKey) && destination.platformKey!=='max' && <details className="b-social-settings"><summary>Настройки площадки</summary>
+                {destination && !hasSocialPlatformSettings(destination.platformKey) && destination.platformKey!=='max' && !okPreview && <details className="b-social-settings"><summary>Настройки площадки</summary>
                   <ProviderFields key={current} platform={destination.platformKey} readOnly={!writable || busy} settings={effective.settings} onChange={settings => {
                     const merged={...settings,...(effective.settings?.bttyLinkPreview ? {bttyLinkPreview:effective.settings.bttyLinkPreview} : {})};
                     if (JSON.stringify(merged) !== JSON.stringify(effective.settings)) update({settings:merged});
@@ -728,7 +734,7 @@ export function SocialEditor({
                 </footer>
               </div>
               </div>
-              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode} data-telegram={telegramPreview || undefined} data-max={maxPreview || undefined} data-vk={vkPreview || undefined} data-instagram={instagramPreview || undefined} data-threads={threadsPreview || undefined} data-youtube={youtubePreview || undefined} data-tiktok={tiktokPreview || undefined} data-story={storyPreview ? destination?.platformKey : undefined}>
+              <aside className="b-social-preview b-stack" id="b-social-right-panel" aria-label={sideMode==='discussion'?'Обсуждение':'Предпросмотр публикации'} data-preview-mode={previewMode} data-telegram={telegramPreview || undefined} data-max={maxPreview || undefined} data-vk={vkPreview || undefined} data-instagram={instagramPreview || undefined} data-threads={threadsPreview || undefined} data-youtube={youtubePreview || undefined} data-tiktok={tiktokPreview || undefined} data-ok={okPreview || undefined} data-story={storyPreview ? destination?.platformKey : undefined}>
                 <div className="b-social-preview-content b-stack" hidden={sideMode!=='preview'}>
                 <header className="b-social-preview-head"><h2>Предпросмотр</h2>
                   <div role="group" aria-label="Режим предпросмотра">
@@ -736,10 +742,10 @@ export function SocialEditor({
                     <button type="button" aria-pressed={previewMode === 'desktop'} onClick={() => setPreviewMode('desktop')}>Настольный</button>
                   </div>
                 </header>
-                <p className="b-social-preview-channel" hidden={!destination || telegramPreview || maxPreview || vkPreview || instagramPreview || threadsPreview || youtubePreview || tiktokPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
+                <p className="b-social-preview-channel" hidden={!destination || telegramPreview || maxPreview || vkPreview || instagramPreview || threadsPreview || youtubePreview || tiktokPreview || okPreview || storyPreview}>{destination ? (platforms[destination.platformKey] || destination.platformKey) : 'Публикация'} · {labels[destination?.formatKey || format]}</p>
 
                     {destination && <div className="b-social-preview-frame" data-format={destination?.formatKey || format}>
-                      {tiktokPreview ? <TiktokPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : youtubePreview && activeFormat==='short_video' ? <YoutubeShortsPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : youtubePreview ? <YoutubeFeedPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : threadsPreview ? <ThreadsPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
+                      {okPreview ? <OdnoklassnikiPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} formatKey={activeFormat} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : tiktokPreview ? <TiktokPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : storyPreview ? <StoryPreview key={current+shownPictures.map(m=>m.id || m.path).join('|')} platform={destination!.platformKey} name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : youtubePreview && activeFormat==='short_video' ? <YoutubeShortsPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : youtubePreview ? <YoutubeFeedPreview name={integration.name} picture={account?.picture} title={effective.settings?.title} body={effective.body || ''} format={effective.format} media={shownPictures}/> : threadsPreview ? <ThreadsPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures}/> : instagramPreview ? <InstagramFeedPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} timestamp={item?.createdAt}/> : vkPreview ? <VkPreview name={integration.name} picture={account?.picture} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt}/> : maxPreview ? <MaxPreview body={effective.body || ''} format={effective.format} media={shownPictures}/> : telegramPreview ? <TelegramPreview name={integration.name} body={effective.body || ''} format={effective.format} media={shownPictures} settings={effective.settings} timestamp={item?.createdAt} device={previewMode}/> : <PreviewForm settings={effective.settings}>
                         <SocialPreview format={destination?.formatKey || format} name={integration.name} platform={integration.identifier} picture={account?.picture} body={effective.body} media={shownPictures}>
                           {effective.body || shownPictures.length ? <Preview /> : <div className="b-social-preview-empty"><BttyIcon name="eye" /><p>Здесь появится ваша публикация</p></div>}
                         </SocialPreview>

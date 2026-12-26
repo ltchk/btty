@@ -1,0 +1,35 @@
+# Предпросмотр Одноклассников
+
+Только изолированный localhost:14037. ARTICLE, главная, рабочая версия/БД14007, capability catalog, native validation, approval/review/dispatch и запрет реальных отправок не изменяются. Новых внешних интеграций/зависимостей/миграций/merge нет.
+
+## Референс
+
+В собственной временной Chrome-вкладке изучен подключённый аккаунт Одноклассников. Исходные пользовательские PMP/BTTY drafts не reload/save. Отдельно проверены пустой composer и существующий пример с пятью вложениями, без Save/approval/publish. Временные вкладки закрыты, тёмная тема возвращена.
+
+Post — feed card472,5px/max100%, padding14px. Stage73,5×14px, оранжевый label Odnoklassniki #ec8209. Light stage#f8f4f2/cardwhite/ink#2e2f33; dark stage mobile#0e0e0f/desktop#101010, card#1a1a1c/inkwhite. Mobile radius17,5px/avatar31,5px с точкой/имя13,125px/date9,625px/body13,125/16,40625px, footer icons14px в28px pills без подписей. Desktop radius14/avatar28/name12,25/date10,5/body12,25/18,375; короткий текст без вложений увеличивается, footer labels Комментировать/Класс видны. BTTY font/weight500 сохранены.
+
+Фото mobile до280px high с contain/blur backdrop; desktop сохраняет отношение сторон. Видео mobile1,778:1/crop/radius14px, desktop portrait square max350px, landscape по фактическому ratio. Длительность из локальной media metadata, при смене вложения сбрасывается. Название — доступное имя вложения либо «Видео публикации», без подстановки технического UUID в интерфейс. Первое вложение показано сразу; «Показать еще» раскрывает остальные в исходном порядке, не меняет материал.
+
+Story и Reels/Shorts/Clips в референсе не имеют feed/media player: показывают standalone body, при отсутствии текста — «Предпросмотр недоступен!». Вложения сохраняются в версии. У Shorts предупреждение на аватаре/под редактором; обещание автоматической публикации в ленту из референса не переносится. Формат не меняется автоматически. Story не получает выдуманное сообщение о подтверждённой поддержке или разрешение отправки.
+
+## Настройки и интеграция
+
+При выборе только Одноклассников в референсе дополнительных настроек нет. Бэтти скрывает пустой native ProviderFields блок для ok/odnoklassniki; при совместном выборе других площадок их прежний union настроек остаётся. Сохранённые settings OK не стираются; чужие preferences не записываются в OK-версию. Новые поля/фиктивный адаптер/подтверждённые форматы не создаются.
+
+`odnoklassniki-preview.tsx` читает активную индивидуальную SOCIAL-версию, использует native VideoOrImage, PreviewPhoto, безопасный RichPreview/parse5 и существующий защищённый link metadata flow. Удаление link card не удаляет URL из текста. Новых SSRF/network boundaries нет; картинки сайта только из tenant-scoped local cache прежнего API. Реакции/счётчики — явно обозначенный пример, не реальные показатели. Видео paused/muted; музыка не загружается.
+
+Локальные observed icons только в btty-preview/odnoklassniki; PlatformIcon разрешает путь для существующего ключа ok и aliasodnoklassniki. Синтетический аккаунт создаётся идемпотентным `infra/local/odnoklassniki-preview-fixture.cjs` после assertions stage5 database и FRONTEND_URL14037. UNKNOWN/scopes[], без настоящего коннектора/учётных данных. Draft save не доказывает возможность real publishing.
+
+## Проверки и ресурсы
+
+7 целевых tests/1 suite PASS за13,239с. Одна frontend compilation PASS6,4мин, TypeScript2,6мин, prerender/export/readiness/CSS PASS; monitor exit0. Проверены standalone text safety/форматные переключения без изменения источника, раскрытие media в исходном порядке, duration/metadata reset/muted/no autoplay, link preference без удаления URL, settings union и локальный platform icon. Прежние независимые suites не повторялись.
+
+Браузер:12 состояний3 formats×2device×2themes с ранее загруженным вертикальным фото. Post472,5px, mobile photo280px/radius17,5/avatar31,5/body13,125; desktop radius14/avatar28/body12,25, natural photo ratio; тёплый light stage и разные dark stage mobile/desktop совпали с замерами. Story/Shorts standalone body, отсутствие feed/media card, сохранность вложения и warning badge Shorts проверены. Отдельно3 пустых состояния. Во всех12 documentOverflowfalse. Короткий no-media текст проверен отдельно: desktop15,75/20,475, mobile13,125/16,40625; точная граница переключения размера в PMP не измерялась, локальное условие — меньше140 символов.
+
+Найден общий стиль Бэтти, увеличивавший action SVG до21px: исправлен только scoped OK CSS; повторное измерение подтвердило все5 header/footer icons14×14px. Стили обновлены после одной сборки через прежний nginx CSS overlay, без новой сборки или остановки сервисов.
+
+Проверены2 вложения: сначала1, после «Показать еще»2 в исходном порядке. Совместный выбор Telegram добавляет только его3 preferences; после снятия Telegram OK остаётся без выдуманных полей. Дополнительные settings OK в reference отсутствуют, это воспроизведено. После фото в собственной тестовой версии выбрано ранее загруженное локальное видео736×554/5с;4 device/theme состояния PASS, mobile472,5×265,742/radius14, desktop448×337,211/radius0. Video pausedtrue/mutedtrue, duration00:05 из actual metadata. Story/Shorts с видео также сохраняют1 thumbnail и показывают только body. Portrait video geometry сверена по reference и логике metadata; отдельного нового portrait-video browser fixture не создавалось. Upload/внешние metadata requests в этой browser приёмке не выполнялись.
+
+Два protected UI save/reload цикла собственного fixture3b54cf61-8643-46bf-ac65-cb15a0237b31 (фото, затем видео) прошли. Отдельный authenticated Content GET подтвердил Post/body/media1/settings{}, statusUNKNOWN/formats[]. Сохранение не подтверждает разрешение реальной отправки; approval/schedule/send не выполнялись. Итоговая вкладка оставлена Post/mobile/dark с сохранённым видео. Пользовательские исходные BTTY/PMP drafts не reload/save. Приватные reference.json/acceptance.json/api-proof.json/completion.json и снимки post-mobile-light.jpg/video-desktop-dark.jpg не входят в Git.
+
+Владелец отдельно разрешил до3GiB при исходном38,728004GiB, одну сборку и временную остановку с возвратом прежних сервисов. Guard floor35,728004GiB относительно исходного разрешённого baseline, emergency25GiB; Docker4CPU/6GiB и постоянные40/25/60 сохранены. Поздние колебания свободного места не расширяют бюджет. Stock scripts не изменяются; private wrapper сохраняет предыдущий deployable frontend и возвращает прежние контейнеры при остановке. Новых скачиваний/очисток нет. Наблюдаемый минимум36.489128GiB, максимальный наблюдаемый спад2.238876GiB (<3), финальный proof38.470726GiB, pressure1. Все7 working services healthy с прежними ID/images/mounts; сравнение mounts по destination. TSX исходники content-editor/preview/platform icon совпали с собранным контейнером, текущие CSS применены overlay. Рабочие версия/БД14007 не обновлялись. Monitor завершён; одна сборка и разовое исключение закрыты. Предпросмотр оставлен для визуальной приёмки. Следующие сборки/deployment/merge/реальные отправки автоматически не начинать.

@@ -32,18 +32,21 @@ jest.mock('@gitroom/frontend/components/launches/general.preview.component', () 
   return <div data-testid="live-preview">{context.integration.name}:{context.value[0].content}</div>;
 }}));
 jest.mock('@gitroom/react/helpers/video.or.image', () => ({VideoOrImage:({src}:any)=><img src={src} alt="Медиа"/>}));
-jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor}:any)=>{
+jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor,mediaActions,informationOverride}:any)=>{
   // Match Tiptap's initial-content lifecycle: a changed value prop alone does
   // not replace its document. This catches hydration hidden by controlled mocks.
   const [document, setDocument] = require('react').useState(value);
+  const editor = textEditor?.({onFiles:()=>{},registerCommands:()=>{}});
+  require('react').useEffect(()=>setDocument(value),[editor?.key,!!editor]);
   // Native media callbacks may retain the closure from before a text/settings
   // update. They must still address the same version by its stable key.
   const retainedMediaChange = require('react').useRef(setImages).current;
   require('react').useEffect(()=>setImages(pictures.map((m:any)=>({...m,chosen:false,selected:false}))),[]);
   return <div>
-    <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>
+    {editor && <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>}
+    {mediaActions?.({upload:()=>{},paste:async()=>{}})}{informationOverride}
     <span data-testid="media-count">{pictures.length}</span>
-    <output data-testid="annotation-warnings">{JSON.stringify(textEditor?.({onFiles:()=>{},registerCommands:()=>{}})?.props.limitWarnings||[])}</output>
+    <output data-testid="annotation-warnings">{JSON.stringify(editor?.props.limitWarnings||[])}</output>
     <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([...pictures,{id:'native-media-'+pictures.length,path:'/sample.jpg'}])}>Добавить тестовое фото</button>
   </div>;
 }}));
@@ -163,11 +166,15 @@ test('format and settings are scoped to a version',()=>{
  fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
  add();pick('Новости',2);
  fireEvent.click(version().getByRole('button',{name:'Story',exact:true}));
- expect(text().value).toBe('Содержание');
+ expect(version().queryByLabelText('Текст публикации')).toBeNull();
+ expect(version().getByRole('button',{name:'Загрузить'})).toBeTruthy();
+ expect(document.querySelector('.b-story-caption')).toBeNull();
  expect(version().getByTestId('media-count').textContent).toBe('1');
  expect(version(2).getByRole('button',{name:'Story — не поддерживается аккаунтом'})).toHaveProperty('disabled',false);
  expect(version(2).getByRole('button',{name:'Post'}).getAttribute('aria-pressed')).toBe('true');
  expect([...document.querySelectorAll('.b-social-preview-frame')].map(e=>e.getAttribute('data-format'))).toEqual(['story','post']);
+ fireEvent.click(version().getByRole('button',{name:'Post'}));
+ expect(text().value).toBe('Содержание');
 });
 
 test('duplicate inserts an independent copy of the chosen version below it without moving channels',()=>{
@@ -176,10 +183,10 @@ test('duplicate inserts an independent copy of the chosen version below it witho
  fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
  add();pick('Новости',2);body('История',2);
  fireEvent.click(version(2).getByRole('button',{name:/Story/}));
- const story=text(2);
+ const story=version(2).getByRole('button',{name:'Загрузить'});
  fireEvent.click(version().getByRole('button',{name:'Дублировать версию 1'}));
  expect(text(2).value).toBe('Первый текст');
- expect(text(3)).toBe(story);
+ expect(version(3).getByRole('button',{name:'Загрузить'})).toBe(story);
  expect(version(2).getByRole('button',{name:'Post'}).getAttribute('aria-pressed')).toBe('true');
  expect(version(2).getByTestId('media-count').textContent).toBe('1');
  expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('false');
@@ -188,11 +195,12 @@ test('duplicate inserts an independent copy of the chosen version below it witho
  fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
  expect(text().value).toBe('Первый текст');
  expect(version().getByTestId('media-count').textContent).toBe('1');
- expect(text(3).value).toBe('История');
+ expect(version(3).queryByLabelText('Текст публикации')).toBeNull();
  expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(2);
  fireEvent.click(version(3).getByRole('button',{name:'Дублировать версию 3'}));
- expect(text(4).value).toBe('История');
  expect(version(4).getByRole('button',{name:'Story'}).getAttribute('aria-pressed')).toBe('true');
+ fireEvent.click(version(4).getByRole('button',{name:'Post'}));
+ expect(text(4).value).toBe('История');
 });
 
 test('removing a version is immediate and leaves the other editor mounted',()=>{
@@ -248,7 +256,7 @@ test('multiple drafts without channels keep their order, media and format across
  render(<SocialEditor/>);body('Первый');add();body('История',2);
  fireEvent.click(version(2).getByRole('button',{name:'Story'}));
  fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
- add();body('Третий',3);
+ add();fireEvent.click(version(3).getByRole('button',{name:'Post'}));body('Третий',3);
  const save=async()=>{
    fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
    await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
@@ -262,11 +270,15 @@ test('multiple drafts without channels keep their order, media and format across
  cleanup();mockLoaded=await mockRequest('/content/new-social');
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(text(3).value).toBe('Третий'));
- expect([text().value,text(2).value]).toEqual(['Первый','История']);
+ expect(text().value).toBe('Первый');
+ expect(version(2).queryByLabelText('Текст публикации')).toBeNull();
  expect(version(2).getByRole('button',{name:'Story'}).getAttribute('aria-pressed')).toBe('true');
  expect(version(2).getByTestId('media-count').textContent).toBe('1');
  expect(version(3).getByTestId('media-count').textContent).toBe('1');
  expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(0);
+ fireEvent.click(version(2).getByRole('button',{name:'Post'}));
+ expect(text(2).value).toBe('История');
+ fireEvent.click(version(2).getByRole('button',{name:'Story'}));
  body('Продолжение',3);await save();
  expect(saved.destinations.map((d:any)=>d.clientId)).toEqual(ids);
  pick('Редакция');await save();
@@ -276,8 +288,36 @@ test('multiple drafts without channels keep their order, media and format across
  cleanup();mockLoaded=await mockRequest('/content/new-social');
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(text(3).value).toBe('Продолжение'));
- expect([text().value,text(2).value]).toEqual(['Первый','История']);
+ expect(text().value).toBe('Первый');
+ fireEvent.click(version(2).getByRole('button',{name:'Post'}));
+ expect(text(2).value).toBe('История');
  expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(1);
+});
+
+test('Story saves its media without the original post text and restores the post on return',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='POST' && path==='/content')return {id:'new-social'};
+   if(method==='POST' && path.endsWith('/assets'))return {revision:{id:'photo',mime:'image/jpeg'}};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:saved?.format,title:'Черновик',
+     common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides})).reverse()};
+ });
+ render(<SocialEditor/>);pick('Редакция');body('Текст #сад https://example.org/');
+ expect(version().getByRole('region',{name:'Превью ссылки'})).toBeTruthy();
+ fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version().getByRole('button',{name:'Story'}));
+ expect(version().queryByRole('textbox')).toBeNull();
+ expect(version().queryByRole('region',{name:'Превью ссылки'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ expect(saved.destinations.map((d:any)=>[d.integrationId,d.overrides.body])).toEqual([[null,'Текст #сад https://example.org/'],['tg-one','']]);
+ cleanup();mockLoaded=await mockRequest('/content/new-social');
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(version().getByRole('button',{name:'Загрузить'})).toBeTruthy());
+ expect(screen.queryByRole('region',{name:'Версия поста 2'})).toBeNull();
+ fireEvent.click(version().getByRole('button',{name:'Post'}));
+ expect(text().value).toBe('Текст #сад https://example.org/');
 });
 
 test('save and reopen keep group order, even when both editors have identical text',async()=>{

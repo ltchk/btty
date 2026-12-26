@@ -79,9 +79,16 @@ body:not(.dark) .b-social-account-tip[data-above="false"]::after { border-bottom
 .b-social-editor .ProseMirror { min-height:84px; font-family:var(--b-font); font-size:14px; line-height:19.6px; font-weight:500; color:var(--b-ink); }
 .b-social-editor .b1 { min-width:0; }
 .b-social-editor .uppyChange { z-index:1; }
-.btty.b-pmp .b-social-editor[data-format="story"] .b-social-block-editor:not(:has(.b-editorjs-block[data-empty="false"])) { min-height:0; }
-.btty.b-pmp .b-social-editor[data-format="story"] :is(.codex-editor,.codex-editor__redactor) { min-height:0 !important; }
-.btty.b-pmp .b-social-editor [class~="h-[46px]"] { display:none; }
+.btty.b-pmp .b-social-editor [class~="h-[46px]"],
+.btty.b-pmp .b-social-editor .b1:has(> .b-story-upload-bar) > div:first-child:empty,
+.btty.b-pmp .b-social-editor[data-format="story"] .b1 > .b1,
+.btty.b-pmp .b-social-editor[data-format="story"] [class~="pt-[10px]"]:empty { display:none; }
+.btty.b-pmp .b-social-editor .b1:has(> .b-story-upload-bar) {
+  display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:0 7px;
+}
+.btty.b-pmp .b-social-editor .b1:has(> .b-story-upload-bar) > div:first-child {
+  flex-basis:100%; margin-bottom:17.5px; padding:0;
+}
 .b-social-provider { margin:10px 0; }
 .b-social-provider fieldset { border:0; padding:0; margin:0; min-width:0; }
 /* Actions sit outside the editor card, as in the reference. */
@@ -653,7 +660,7 @@ body.dark .btty.b-pmp .b-story-stage[data-provider="telegram"] { background:#0f0
 body.dark .btty.b-pmp .b-story-stage[data-provider="telegram"]::before { background-image:url('/btty-preview/telegram/bg-pattern-dark.png'); }
 .btty.b-pmp .b-story-stage[data-provider="telegram"] .b-story-media :is(img,video) { object-fit:contain; }
 .btty.b-pmp .b-story-file-input { display:none; }
-.btty.b-pmp .b-story-upload-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; color:var(--b-muted); margin:14px 0; font-size:14px; line-height:19.6px; }
+.btty.b-pmp .b-story-upload-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; width:100%; color:var(--b-muted); margin:0; font-size:14px; line-height:19.6px; }
 .btty.b-pmp .b-story-upload-bar > div { display:flex; align-items:center; gap:5.25px; }
 .btty.b-pmp .b-story-upload-bar button { display:flex; align-items:center; justify-content:center; height:36.75px; min-height:36.75px; padding:0 7px; border:0; border-radius:8.75px; background:var(--b-control); color:var(--b-control-ink,var(--b-nav)); font-size:14px; line-height:19.6px; font-weight:500; }
 .btty.b-pmp .b-story-upload-bar button > span { padding:0 7px; }

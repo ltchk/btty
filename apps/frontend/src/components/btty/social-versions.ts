@@ -63,8 +63,11 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
       clientId: p.clientId, id: p.id, integrationId: p.integrationId || '', platformKey: p.platformKey,
       title, settings: {...p.content.settings, ...p.deliveryConfig?.providerSettings},
     };
+    // A Story can keep the original post in a draft-only revision. Its
+    // destinations have an empty body and share the same ordered media.
+    const storySource = group?.formatKey==='story' && group.draftId && !body;
     if (group && (!p.integrationId || !group.targets.some(t=>t.integrationId===p.integrationId)) &&
-        group.formatKey === p.formatKey && group.content.body === body &&
+        group.formatKey === p.formatKey && (storySource || group.content.body === body) &&
         group.content.format === format && group.pictures.length === media.length &&
         group.pictures.every((m, i) => m.id === media[i].id)) {
       group.targets.push(target);

@@ -204,10 +204,12 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   }, [flushers]);
 
   const {targets, content, formatKey, pictures} = version;
+  const story = formatKey==='story';
+  const body = story ? '' : content.body;
   const accountFor = (target: Destination) => accounts.find(a=>a.integrationId===target.integrationId);
-  const info = (target: Destination) => socialTextInfo(content.body,content.format,target.platformKey,limitFor(target,version));
+  const info = (target: Destination) => socialTextInfo(body,content.format,target.platformKey,limitFor(target,version));
   const infos = targets.map(info);
-  const counter = infos[0] || socialTextInfo(content.body,content.format,'');
+  const counter = infos[0] || socialTextInfo(body,content.format,'');
   const counts = infos.map(info=>info.count);
   const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
   const textWarnings: SocialTextWarning[] = [];
@@ -229,7 +231,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   const nativeTargets = targets.filter(t=>!hasSocialPlatformSettings(t.platformKey) &&
     !['max','ok','odnoklassniki'].includes(t.platformKey) &&
     getProviderSettingsMeta(Providers.find(p=>p.identifier===t.platformKey)?.component)?.SettingsComponent);
-  const hasSettings = settingsTargets.some(showsSocialPlatformSettings) || nativeTargets.length>0;
+  const hasSettings = !story && (settingsTargets.some(showsSocialPlatformSettings) || nativeTargets.length>0);
   const youtube = targets.find(t=>t.platformKey==='youtube');
   const settings = targets[0]?.settings || content.settings;
   const changeBody = (body: string) => {
@@ -253,7 +255,11 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   return <section className="b-social-compose b-home-panel b-stack" aria-label={'Версия поста '+number}>
     <div className="b-social-version-tools">
       <SocialFormatPicker value={formatKey} accounts={targets.map(accountFor)}
-        disabled={disabled} onChange={next=>update(v=>({...v,formatKey:next}))}/>
+        disabled={disabled} onChange={next=>{
+          if (next===formatKey) return;
+          flushRef.current?.();
+          update(v=>({...v,formatKey:next}));
+        }}/>
       {duplicate && remove && <div className="b-social-version-actions">
         <button type="button" aria-label={'Дублировать версию '+number} title="Дублировать версию" disabled={disabled} onClick={duplicate}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -305,20 +311,20 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     </label>}
     <IntegrationContext.Provider value={{
       controlledCurrent:targets.length ? integration.id : 'global', integration, allIntegrations:[integration], date:newDayjs(),
-      value:[{content:content.body,image:pictures}],
+      value:[{content:body,image:pictures}],
     }}>
       <fieldset disabled={readOnly} className="b-social-editor" data-format={formatKey}>
-        <SocialNativeEditor informationOverride={<SocialTextCounter {...counter} range={range}/>}
-          textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={content.body}
+        <SocialNativeEditor informationOverride={story ? null : <SocialTextCounter {...counter} range={range}/>}
+          textEditor={({onFiles,registerCommands})=>story ? null : <SocialBlockEditor registerCommands={registerCommands} value={body}
             limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>}
           extraTools={hasSettings?<button type="button" className="b-social-settings-toggle"
             aria-label="Настройки публикации" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}><BttyIcon name="settings"/></button>:null}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><SocialUploadProgress uppy={uppy}/>}
-          mediaActions={formatKey==='story'?controls=><StoryUploadBar {...controls} disabled={disabled}/>:undefined}
-          disableMentions readOnly={readOnly} active totalPosts={1} value={content.body} editorType="normal"
+          mediaActions={story ? controls=><StoryUploadBar {...controls} disabled={disabled}/>:undefined}
+          disableMentions readOnly={readOnly} active totalPosts={1} value={body} editorType="normal"
           totalChars={100000} chars={{}} comments={false} selectedIntegration={[]} dummy={false}
-          pictures={pictures} allValues={[{content:content.body,media:pictures}]} onChange={changeBody}
+          pictures={pictures} allValues={[{content:body,media:pictures}]} onChange={changeBody}
           setImages={changeMedia} appendImages={media=>changeMedia([...pictures,...media])}/>
       </fieldset>
     </IntegrationContext.Provider>
@@ -333,15 +339,16 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
         }}>{null}</ProviderFields>
       </div>)}
     </SocialPlatformSettings>}
-    <SocialLinkControl body={formatKey==='story'?'':content.body} settings={settings} disabled={disabled} onChange={next=>{
+    {!story && <SocialLinkControl body={body} settings={settings} disabled={disabled} onChange={next=>{
       if (targets.length) changeSettings(()=>true,{bttyLinkPreview:next.bttyLinkPreview});
       else update(v=>({...v,content:{...v.content,settings:next}}));
-    }}/>
+    }}/>}
     <div className="b-social-notices">
       {!targets.length && <SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
       <SocialTextLimitMessages warnings={textWarnings.map(w=>({...w,noticeId:'b-social-editor-text-warning-'+w.clientId}))}/>
       {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
-      {!!targets.length && formatKey!=='story' && !counter.text.trim() && !pictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео. Пустой черновик можно сохранить.">
+      {!!targets.length && story && !pictures.length && <SocialNotice>Добавьте фото или видео для Story.</SocialNotice>}
+      {!!targets.length && !story && !counter.text.trim() && !pictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео. Пустой черновик можно сохранить.">
         Добавьте текст или медиа перед согласованием.
       </SocialNotice>}
       {counter.count > 100000 && <SocialNotice>Текст превышает лимит редактора: {counter.count} / 100000.</SocialNotice>}
@@ -360,7 +367,8 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
 }) {
   const {content, pictures: media, formatKey} = version;
   const {platformKey: platform, settings} = target;
-  const {body, format} = content;
+  const {format} = content;
+  const body = formatKey==='story' ? '' : content.body;
   const name = account?.name || platforms[platform] || platform;
   const picture = account?.picture;
   const integration: any = {
@@ -610,19 +618,22 @@ export function SocialEditor({
     for (const draft of drafts) {
       const media = await freeze(owner!, draft.pictures, assets);
       frozen.set(draft.key,media);
-      if (!draft.targets.length && draft!==unassigned) {
+      const group = draft.targets.map(t=>t.clientId);
+      const storySource = draft.formatKey==='story' && !!draft.content.body && !!draft.targets.length;
+      if ((!draft.targets.length && draft!==unassigned) || storySource) {
         const clientId = draft.draftId || id();
         draftIds.set(draft.key,clientId);
-        layout.push([clientId]);
+        group.unshift(clientId);
         bound.push({clientId,platformKey:null,integrationId:null,formatKey:draft.formatKey,
           overrides:{...draft.content,settings:draft.content.settings||{},media}});
-        continue;
       }
-      layout.push(draft.targets.map(t=>t.clientId));
+      layout.push(group);
       for (const t of draft.targets) {
+        const targetSettings = {...t.settings};
+        if (draft.formatKey==='story') delete targetSettings.bttyLinkPreview;
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
-          overrides:{...draft.content,title:t.title,settings:t.settings,media},
+          overrides:{...draft.content,body:storySource?'':draft.content.body,title:t.title,settings:targetSettings,media},
         });
       }
     }

@@ -307,7 +307,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       controlledCurrent:targets.length ? integration.id : 'global', integration, allIntegrations:[integration], date:newDayjs(),
       value:[{content:content.body,image:pictures}],
     }}>
-      <fieldset disabled={readOnly} className="b-social-editor">
+      <fieldset disabled={readOnly} className="b-social-editor" data-format={formatKey}>
         <SocialNativeEditor informationOverride={<SocialTextCounter {...counter} range={range}/>}
           textEditor={({onFiles,registerCommands})=><SocialBlockEditor registerCommands={registerCommands} value={content.body}
             limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>}

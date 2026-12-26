@@ -79,6 +79,9 @@ body:not(.dark) .b-social-account-tip[data-above="false"]::after { border-bottom
 .b-social-editor .ProseMirror { min-height:84px; font-family:var(--b-font); font-size:14px; line-height:19.6px; font-weight:500; color:var(--b-ink); }
 .b-social-editor .b1 { min-width:0; }
 .b-social-editor .uppyChange { z-index:1; }
+.btty.b-pmp .b-social-editor[data-format="story"] .b-social-block-editor:not(:has(.b-editorjs-block[data-empty="false"])) { min-height:0; }
+.btty.b-pmp .b-social-editor[data-format="story"] :is(.codex-editor,.codex-editor__redactor) { min-height:0 !important; }
+.btty.b-pmp .b-social-editor[data-format="story"]:not(:has(.b-editorjs-block[data-empty="false"],.b-social-pending-media)) [class~="h-[46px]"] { height:0; }
 .b-social-provider { margin:10px 0; }
 .b-social-provider fieldset { border:0; padding:0; margin:0; min-width:0; }
 /* Actions sit outside the editor card, as in the reference. */

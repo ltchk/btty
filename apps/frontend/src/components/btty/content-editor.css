@@ -30,7 +30,25 @@ body:has(.b-social-columns[data-resizing="true"]),body:has(.b-social-columns[dat
 .b-social-page .b-social-accounts { display:flex; flex-wrap:wrap; align-items:center; gap:4.59375px; }
 .b-social-page .b-social-account { position:relative; display:inline-flex; align-items:center; gap:6.125px; width:auto; max-width:100%; height:32.15625px; min-height:32.15625px; padding:0 12.25px 0 0; border:0; border-radius:33.6875px; background:var(--b-control); color:var(--b-nav); text-align:left; font-family:var(--b-font); font-size:12.25px; line-height:14.7px; font-weight:400; }
 .b-social-page .b-social-account:hover { box-shadow:none; }
-.b-social-page .b-social-account[aria-pressed="true"] { background:var(--b-accent); color:white; box-shadow:none; }
+/* Platform marks already identify recipients in both native icon variants;
+   keep this visual change CSS-only and independent of recipient selection. */
+.b-social-page .b-social-account:has(.b-social-avatar [alt="max"]) { --b-social-account-bg:hsl(239,83%,58%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="telegram"]) { --b-social-account-bg:hsl(203,67%,55%); }
+.b-social-page .b-social-account:has(.b-social-avatar :is([alt="vk"],[alt="vkontakte"])) { --b-social-account-bg:hsl(210,100%,50%); }
+.b-social-page .b-social-account:has(.b-social-avatar :is([alt="instagram"],[alt="instagram-standalone"])) { --b-social-account-bg:linear-gradient(45deg,#fabf6c,#e14987,#b33faf); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="youtube"]) { --b-social-account-bg:hsl(0,100%,50%); }
+.b-social-page .b-social-account:has(.b-social-avatar :is([alt="ok"],[alt="odnoklassniki"])) { --b-social-account-bg:hsl(32,93%,48%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="wordpress"]) { --b-social-account-bg:hsl(199,65%,37%); }
+.b-social-page .b-social-account:has(.b-social-avatar :is([alt="tiktok"],[alt="tiktok-business"],[alt="threads"],[alt="x"],[alt="twitter"])) { --b-social-account-bg:#000; }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="facebook"]) { --b-social-account-bg:hsl(218,90%,52%); }
+.b-social-page .b-social-account:has(.b-social-avatar :is([alt="linkedin"],[alt="linkedin-page"])) { --b-social-account-bg:hsl(213,63%,43%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="pinterest"]) { --b-social-account-bg:hsl(351,100%,45%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="bluesky"]) { --b-social-account-bg:hsl(211,100%,67%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="mastodon"]) { --b-social-account-bg:hsl(240,100%,69%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="discord"]) { --b-social-account-bg:hsl(235,86%,65%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="reddit"]) { --b-social-account-bg:hsl(16,100%,50%); }
+.b-social-page .b-social-account:has(.b-social-avatar [alt="universal"]) { --b-social-account-bg:hsl(212,93%,11%); }
+.b-social-page .b-social-account[aria-pressed="true"] { background:var(--b-social-account-bg,var(--b-accent)); color:white; box-shadow:none; }
 .b-social-page .b-social-account > span:not(.b-social-avatar):not(.b-social-account-mark) { width:51.140625px; max-width:51.140625px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:normal; }
 .b-social-page .b-social-account:disabled { cursor:not-allowed; opacity:.5; }
 .b-social-avatar { display:inline-grid; place-items:center; width:32.15625px; height:32.15625px; flex-shrink:0; position:relative; border-radius:50%; background:var(--b-muted); color:white; font-size:12.25px; line-height:1; }

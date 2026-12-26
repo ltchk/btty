@@ -1,11 +1,36 @@
 import type {API} from '@editorjs/editorjs';
 import {cleanBlockHtml,htmlToSocialBlocks,SocialBlock} from './editorjs-content';
 
-// Some sources copy rendered HTML, others copy the HTML source as plain text.
-// Only an explicit block opening opts plain text into HTML interpretation.
+// The article export may escape its tags for Markdown. Only unwrap a complete
+// envelope and leave ordinary text, including standalone angle brackets, alone.
+function unwrapArticle(text:string):string{
+ const escaped=text.match(/^\s*\\<article_html>([\s\S]*)\\<\/article_html>\s*$/i);
+ if(escaped)return escaped[1].replace(/\\<(?=\/?[a-z][\w-]*\b)/gi,'<');
+ return text.match(/^\s*<article_html>([\s\S]*)<\/article_html>\s*$/i)?.[1]??text;
+}
+
+function cleanArticlePaste(source:string):string{
+ // A template keeps pasted markup inert until it passes the existing allowlist.
+ const template=document.createElement('template');
+ template.innerHTML=source;
+ for(const link of template.content.querySelectorAll('a[href]')){
+  const href=link.getAttribute('href')!;
+  const match=href.match(/^\[(https?:\/\/[^\s<>"\[\]]+)\]\(\1\)$/i);
+  if(match)link.setAttribute('href',match[1]);
+ }
+ for(const summary of template.content.querySelectorAll('details > summary')){
+  const paragraph=document.createElement('p');
+  paragraph.append(...summary.childNodes);
+  summary.replaceWith(paragraph);
+ }
+ return cleanBlockHtml(template.innerHTML);
+}
+
 export function socialClipboardHtml(text:string,html:string):string|null{
- const source=/^\s*<(?:h[1-6]|p|ul|ol|blockquote|pre)\b[^>]*>/i.test(text)?text:html;
- return source?cleanBlockHtml(source):null;
+ const article=unwrapArticle(text);
+ const source=/^\s*<(?:h[1-6]|p|ul|ol|blockquote|pre|details)\b[^>]*>/i.test(article)?article:html;
+ if(!source)return null;
+ return /<details\b|\bhref\s*=\s*["']\[/i.test(source)?cleanArticlePaste(source):cleanBlockHtml(source);
 }
 
 const meaningful=(html:string)=>{

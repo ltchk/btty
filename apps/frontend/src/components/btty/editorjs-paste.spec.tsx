@@ -21,6 +21,30 @@ test('clipboard HTML and explicit plain-text HTML share the existing sanitizer; 
  expect(socialClipboardHtml('',sample)).toBe(sample);
  expect(socialClipboardHtml('<p onclick="bad()"><img src="https://example.com/track"><a href="javascript:bad()">Текст</a><script>bad()</script></p>','')).toBe('<p><a>Текст</a></p>');
 });
+test('article exports keep real blocks, the repeated URL and the FAQ as editable text',()=>{
+ const url='https://example.com/guide%20one.pdf';
+ const article=`<article_html>
+ <p>Введение</p>
+ <h2>Оценка рисков</h2>
+ <p><a href="[${url}](${url})">Руководство</a></p>
+ <ul><li><strong>Удаление ветви.</strong></li><li>Обрезка</li></ul>
+ <details><summary><strong>Зачем?</strong></summary><p>Ответ</p></details>
+ </article_html>`;
+ for(const text of [article,article.replaceAll('<','\\<')]){
+  const html=socialClipboardHtml(text,'<pre>Код</pre>')!;
+  const blocks=htmlToSocialBlocks(html);
+  expect(blocks.map(b=>b.data.tag)).toEqual(['p','h2','p','ul','p','p']);
+  expect(blocks[2].data.text).toBe(`<a href="${url}">Руководство</a>`);
+  expect(blocks[4].data.text).toBe('<strong>Зачем?</strong>');
+  expect(blocks[5].data.text).toBe('Ответ');
+ }
+});
+test('article paste still sanitizes markup and rejects unsafe or ambiguous URLs',()=>{
+ const html=socialClipboardHtml('<article_html><p onclick="bad()"><a href="[javascript:bad()](javascript:bad())">A</a><a href="[https://one.example](https://two.example)">B</a><img src="https://example.com/image"><script>bad()</script></p></article_html>','');
+ expect(html).toBe('<p><a>A</a><a>B</a></p>');
+ expect(socialClipboardHtml('<article_html>обычный текст</article_html>','')).toBeNull();
+ expect(socialClipboardHtml('a < b > c','')).toBeNull();
+});
 test('real Core paste creates separate heading/paragraph/list blocks and survives native save plus reopen',async()=>{
  const t=await setup('');
  try{

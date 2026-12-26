@@ -587,11 +587,10 @@ export function SocialEditor({
     if (uploading) throw new Error('Дождитесь окончания загрузки файлов.');
     const drafts = versions.map(v=>snapshots.current.has(v.key)
       ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
-    const unassigned = drafts.filter(v=>!v.targets.length);
-    if (unassigned.length > 1) throw new Error('Выберите каналы для дополнительных версий или удалите лишние версии.');
+    const unassigned = drafts.find(v=>!v.targets.length);
     const warnings = drafts.flatMap(v=>v.targets.map(t=>formatWarning(t,v.formatKey,accounts.data?.find(a=>a.integrationId===t.integrationId)))).filter(Boolean);
     if (warnings.length) throw new Error(warnings.join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
-    const base = unassigned[0] || drafts[0];
+    const base = unassigned || drafts[0];
     const format = base.formatKey;
     const materialTitle = title.trim() || stripHtmlValidation('normal', drafts[0].content.body, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
     let owner = materialId.current;
@@ -603,12 +602,23 @@ export function SocialEditor({
       owner = created.id;
       materialId.current = owner;
     }
-    const bound: {clientId:string;platformKey:string;formatKey:string;integrationId:string|null;overrides:Content}[] = [];
+    const bound: {clientId:string;platformKey:string|null;formatKey:string;integrationId:string|null;overrides:Content}[] = [];
+    const layout: string[][] = [];
+    const draftIds = new Map<string,string>();
     const frozen = new Map<string, NonNullable<Content['media']>>();
     const assets = new Map<string,string>();
     for (const draft of drafts) {
       const media = await freeze(owner!, draft.pictures, assets);
       frozen.set(draft.key,media);
+      if (!draft.targets.length && draft!==unassigned) {
+        const clientId = draft.draftId || id();
+        draftIds.set(draft.key,clientId);
+        layout.push([clientId]);
+        bound.push({clientId,platformKey:null,integrationId:null,formatKey:draft.formatKey,
+          overrides:{...draft.content,settings:draft.content.settings||{},media}});
+        continue;
+      }
+      layout.push(draft.targets.map(t=>t.clientId));
       for (const t of draft.targets) {
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
@@ -616,11 +626,11 @@ export function SocialEditor({
         });
       }
     }
-    const common = unassigned.length ? base.content : item?.common?.content || empty;
+    const common = unassigned ? base.content : item?.common?.content || empty;
     const settings: Record<string,any> = {...common.settings};
-    if (bound.length) settings.bttyPostVersions = drafts.map(v=>v.targets.map(t=>t.clientId));
+    if (bound.length) settings.bttyPostVersions = layout;
     else delete settings.bttyPostVersions;
-    const commonContent = {...common,settings,media:unassigned.length ? frozen.get(base.key) : common.media || []};
+    const commonContent = {...common,settings,media:unassigned ? frozen.get(base.key) : common.media || []};
     const latest = await request('/content/' + owner);
     if (
       original &&
@@ -647,18 +657,18 @@ export function SocialEditor({
     setDirty(false);
     setVersions(rows=>rows.map(v=>({
       ...v,
+      draftId:draftIds.get(v.key),
       targets:v.targets.map(t=>({...t,id:fresh.publications.find((p:any)=>p.clientId===t.clientId)?.id})),
       pictures:(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true})),
     })));
-    setSelected(ids=>ids.filter(id=>fresh.publications.some((p:any)=>p.id===id&&!p.archived)));
+    setSelected(ids=>ids.filter(id=>fresh.publications.some((p:any)=>p.id===id&&isPublication(p))));
     if (!contentId) {
       window.history.replaceState(null, '', '/btty/content/' + owner);
     }
     return fresh;
   }
-  const pubs = (item?.publications || []).filter(
-    (p: any) => !p.archived && p.kind !== 'COMMON'
-  );
+  const isPublication = (p: any) => !p.archived && p.kind !== 'COMMON' && p.platformKey !== null;
+  const pubs = (item?.publications || []).filter(isPublication);
   const versionNumbers = new Map(versions.flatMap((v,index)=>v.targets.map(t=>[t.id,index+1] as const)));
   const versionLabel = (publicationId: string) => {
     const number = versionNumbers.get(publicationId);
@@ -668,11 +678,7 @@ export function SocialEditor({
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
     if (dirty) throw new Error('Сначала сохраните изменения.');
     let fresh = await request('/content/' + materialId.current);
-    const chosen = selected.length
-      ? fresh.publications.filter((p: any) => selected.includes(p.id))
-      : fresh.publications.filter(
-          (p: any) => !p.archived && p.kind !== 'COMMON'
-        );
+    const chosen = fresh.publications.filter((p: any) => isPublication(p) && (!selected.length || selected.includes(p.id)));
     if (!chosen.length) throw new Error('Выберите хотя бы один канал.');
     // Explicit test-only configuration. No real transport is selectable here.
     if (['APPROVE', 'DISPATCH'].includes(purpose)) {
@@ -704,7 +710,7 @@ export function SocialEditor({
     const v = await request('/review/preview', 'POST', {
       purpose,
       selection: selected.length
-        ? { kind: 'SELECTED', publicationIds: selected }
+        ? { kind: 'SELECTED', publicationIds: chosen.map((p:any)=>p.id) }
         : { kind: 'ALL_CURRENT_CONTENT', contentItemId: fresh.id },
       ...(purpose === 'DISPATCH'
         ? {
@@ -716,7 +722,9 @@ export function SocialEditor({
         : {}),
     });
     const members=await Promise.all(v.members.map(async(m:any)=>({...m,content:await request('/content/'+m.contentItemId+'/revisions/'+m.snapshot.revisionId)})));
-    setPreview({ ...v,members, purpose, key: id() });
+    const draftOnly = new Set(fresh.publications.filter((p:any)=>p.platformKey===null).map((p:any)=>p.id));
+    const excluded = v.excluded?.filter((e:any)=>!draftOnly.has(e.publicationId));
+    setPreview({ ...v,members,excluded, purpose, key: id() });
   }
   async function confirm() {
     await request(

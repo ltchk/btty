@@ -36,7 +36,8 @@ const projection = (org: string) => Prisma.sql`
   LEFT JOIN btty_publications m ON m."caseId"=p."caseId" AND m."organizationId"=p."organizationId" AND m.kind='MASTER'
   LEFT JOIN btty_revisions mr ON mr."publicationId"=m.id AND mr."organizationId"=m."organizationId" AND mr.number=m.version
   LEFT JOIN LATERAL (SELECT status,"scheduledAt",mode,id FROM btty_dispatch_commands WHERE "publicationId"=p.id AND "organizationId"=p."organizationId" ORDER BY "createdAt" DESC,id DESC LIMIT 1) d ON true
-  WHERE p."organizationId"=${org} AND NOT p.archived AND p.kind<>'COMMON'`;
+  WHERE p."organizationId"=${org} AND NOT p.archived AND p.kind<>'COMMON'
+    AND (p.kind<>'STANDALONE' OR p."platformKey" IS NOT NULL)`;
 const attention = Prisma.sql`(NOT fresh OR "editorialStatus"='CHANGES_REQUESTED' OR "deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED'))`;
 const filter = (value: string) =>
   ({

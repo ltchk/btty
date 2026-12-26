@@ -7,7 +7,7 @@ export const socialFormatSchema = z.enum(['post', 'story', 'short_video', 'video
 export const socialOverridesSchema = contentSchema.innerType().partial().strict();
 export const destinationSchema = z.object({
   clientId: z.string().uuid(),
-  platformKey: key,
+  platformKey: key.nullable(),
   formatKey: socialFormatSchema,
   integrationId: z.string().min(1).max(128).nullable().default(null),
   overrides: socialOverridesSchema.default({}),
@@ -35,6 +35,9 @@ export const createSocialMaterialSchema = z.object({
     }
     clients.add(destination.clientId);
     if (destination.integrationId) {
+      if (destination.platformKey === null) {
+        ctx.addIssue({ code: 'custom', path: ['destinations', index, 'platformKey'], message: 'Укажите площадку выбранного аккаунта' });
+      }
       const target = grouped ? destination.integrationId
         : JSON.stringify([destination.platformKey, destination.integrationId, destination.formatKey]);
       if (targets.has(target)) {

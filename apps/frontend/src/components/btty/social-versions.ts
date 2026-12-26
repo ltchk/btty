@@ -16,6 +16,7 @@ export type Destination = {
 };
 export type SocialVersion = {
   key: string;
+  draftId?: string;
   formatKey: string;
   content: Content;
   pictures: Media[];
@@ -32,8 +33,8 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
   };
 }
 
-// The existing COMMON revision stores the layout only. Each standalone
-// revision still carries its own complete content, settings and media.
+// COMMON holds the first unassigned editor and the layout. Further unassigned
+// editors have their own revisions, without a platform or a recipient.
 export function readSocialVersions(item: any, path: (id: string) => string): SocialVersion[] {
   const common = item.common?.content || {body: '', format: 'html'};
   const {bttyPostVersions, ...settings} = common.settings || {};
@@ -51,11 +52,17 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
   const versions: SocialVersion[] = [];
   const append = (p: any, group?: SocialVersion) => {
     const {body, format, title} = p.content;
+    const media = pictures(p.content);
+    if (p.platformKey === null && !p.integrationId) {
+      versions.push({key:p.clientId, draftId:p.clientId, formatKey:p.formatKey,
+        content:{body,format,settings:p.content.settings},pictures:media,targets:[]});
+      remaining.delete(p.clientId);
+      return;
+    }
     const target: Destination = {
       clientId: p.clientId, id: p.id, integrationId: p.integrationId || '', platformKey: p.platformKey,
       title, settings: {...p.content.settings, ...p.deliveryConfig?.providerSettings},
     };
-    const media = pictures(p.content);
     if (group && (!p.integrationId || !group.targets.some(t=>t.integrationId===p.integrationId)) &&
         group.formatKey === p.formatKey && group.content.body === body &&
         group.content.format === format && group.pictures.length === media.length &&

@@ -236,6 +236,50 @@ test('draft with no accounts uses only BTTY content API, without fabricated Word
 });
 
 
+test('multiple drafts without channels keep their order, media and format across saves and reopening',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='POST' && path==='/content')return {id:'new-social'};
+   if(method==='POST' && path.endsWith('/assets'))return {revision:{id:'frozen-'+data.mediaId,mime:'image/jpeg'}};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:saved?.format,title:'Черновик',
+     common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides})).reverse()};
+ });
+ render(<SocialEditor/>);body('Первый');add();body('История',2);
+ fireEvent.click(version(2).getByRole('button',{name:'Story'}));
+ fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
+ add();body('Третий',3);
+ const save=async()=>{
+   fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+   await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ };
+ await save();
+ expect(saved.common.body).toBe('Первый');
+ expect(saved.destinations.map((d:any)=>[d.platformKey,d.integrationId,d.overrides.body]))
+   .toEqual([[null,null,'История'],[null,null,'Третий']]);
+ expect(mockRequest.mock.calls.filter(([p,m])=>p.endsWith('/assets')&&m==='POST')).toHaveLength(1);
+ const ids=saved.destinations.map((d:any)=>d.clientId);
+ cleanup();mockLoaded=await mockRequest('/content/new-social');
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text(3).value).toBe('Третий'));
+ expect([text().value,text(2).value]).toEqual(['Первый','История']);
+ expect(version(2).getByRole('button',{name:'Story'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version(2).getByTestId('media-count').textContent).toBe('1');
+ expect(version(3).getByTestId('media-count').textContent).toBe('1');
+ expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(0);
+ body('Продолжение',3);await save();
+ expect(saved.destinations.map((d:any)=>d.clientId)).toEqual(ids);
+ pick('Редакция');await save();
+ expect(saved.destinations.map((d:any)=>d.integrationId)).toEqual(['tg-one',null]);
+ expect(saved.common.body).toBe('История');
+ expect(saved.destinations[1].overrides.body).toBe('Продолжение');
+ cleanup();mockLoaded=await mockRequest('/content/new-social');
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text(3).value).toBe('Продолжение'));
+ expect([text().value,text(2).value]).toEqual(['Первый','История']);
+ expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(1);
+});
+
 test('save and reopen keep group order, even when both editors have identical text',async()=>{
  let saved:any;
  mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{

@@ -21,6 +21,13 @@ describe('universal material contracts, stage 1', () => {
     expect(draft).not.toHaveProperty('caseId');
     expect(draft).not.toHaveProperty('master');
   });
+  it('allows independent drafts without a platform and rejects accounts without a platform', () => {
+    const versions = [destination({platformKey:null}),destination({platformKey:null,formatKey:'story'})];
+    const draft = createSocialMaterialSchema.parse({type:'SOCIAL',format:'post',destinations:versions});
+    expect(draft.destinations.map(v=>[v.platformKey,v.integrationId])).toEqual([[null,null],[null,null]]);
+    expect(() => createSocialMaterialSchema.parse({type:'SOCIAL',format:'post',
+      destinations:[{...versions[0],integrationId:'channel-one'}]})).toThrow();
+  });
   it('keeps canonical article creation separate', () => {
     expect(parseMaterialDraft({ type: 'ARTICLE', title: 'Статья' })).toMatchObject({ type: 'ARTICLE', title: 'Статья' });
     expect(() => parseMaterialDraft({ type: 'ARTICLE', title: 'Статья', destinations: [] })).toThrow();

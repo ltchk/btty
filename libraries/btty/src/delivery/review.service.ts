@@ -24,7 +24,8 @@ export class BttyReviewService {
     for (const p of pubs) {
       const eligibility=await this.snapshots.eligibility.check(tx,org,p);
       // Revocation/return remain possible when an account loses its rights.
-      let reason:string|null=p.kind==='COMMON'?'COMMON_NOT_DELIVERABLE':p.archived?'PUBLICATION_ARCHIVED':!['RETURN','REVOKE'].includes(data.purpose)?eligibility.reason:null;
+      const draftOnly=p.kind==='STANDALONE' && p.platformKey===null;
+      let reason:string|null=p.kind==='COMMON'?'COMMON_NOT_DELIVERABLE':p.archived?'PUBLICATION_ARCHIVED':draftOnly?'ACCOUNT_REQUIRED':!['RETURN','REVOKE'].includes(data.purpose)?eligibility.reason:null;
       if(reason){
         if(data.selection.kind==='SELECTED')throw conflict('BTTY_'+reason);
         observed.push({publicationId:p.id,contentItemId:p.contentItemId,version:p.version,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,eligibility});excluded.push({publicationId:p.id,reason});continue;
@@ -92,6 +93,7 @@ export class BttyReviewService {
       await lockContent(tx,org,found.contentItemId);await assertContentEditable(tx,org,found.contentItemId);
       const p=await this.snapshots.publication(tx,org,id);
       if(p.kind==='COMMON'||p.archived)throw conflict(p.archived?'BTTY_PUBLICATION_ARCHIVED':'BTTY_COMMON_NOT_DELIVERABLE');
+      if(p.kind==='STANDALONE' && p.platformKey===null)throw conflict('BTTY_ACCOUNT_REQUIRED');
       if(p.version!==data.expectedVersion||p.deliveryVersion!==data.expectedDeliveryVersion)throw conflict('BTTY_VERSION_CONFLICT');
       const integrationId=data.integrationId??p.integrationId;
       if(integrationId){const c=await tx.integration.findFirst({where:{organizationId:org,id:integrationId,deletedAt:null},select:{providerIdentifier:true}});if(!c||c.providerIdentifier!==(p.kind==='MASTER'?'wordpress':p.platformKey))throw conflict('BTTY_ACCOUNT_MISMATCH');}

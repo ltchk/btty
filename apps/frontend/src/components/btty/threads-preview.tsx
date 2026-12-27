@@ -3,11 +3,12 @@ import React,{useMemo} from 'react';
 import {VideoOrImage} from '@gitroom/react/helpers/video.or.image';
 import {LimitedPreviewText} from './social-text-limit-preview';
 import {socialTextContent} from './social-text-limits';
+import {FirstCommentPreview} from './social-comment-preview';
 
 // Threads uses the same compact generic card in both reference device modes.
 // This renderer only reads the active version; it has no publishing actions.
-export function ThreadsPreview({name,picture,body,format='html',media}:{
-  name:string;picture?:string;body:string;format?:string;media:{id?:string;path:string}[];
+export function ThreadsPreview({name,picture,body,format='html',media,firstComment}:{
+  name:string;picture?:string;body:string;format?:string;media:{id?:string;path:string}[];firstComment?:string;
 }){
   const text=useMemo(()=>socialTextContent(body,format,'threads'),[body,format]);
   return <section className="b-threads-stage" aria-label="Предпросмотр Threads">
@@ -22,6 +23,7 @@ export function ThreadsPreview({name,picture,body,format='html',media}:{
       {!!media.length&&<div className="b-threads-media" data-count={media.length}>
         {media.map((item,index)=><div className="b-threads-media-item" key={item.id||item.path+index}><VideoOrImage src={item.path} autoplay={false}/></div>)}
       </div>}
+      <FirstCommentPreview platform="threads" name={name} picture={picture} text={firstComment}/>
     </article>
   </section>;
 }

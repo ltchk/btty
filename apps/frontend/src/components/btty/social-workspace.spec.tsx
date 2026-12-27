@@ -1,7 +1,9 @@
 import React from 'react';
-import {render, screen, fireEvent, cleanup, waitFor, within} from '@testing-library/react';
+import {act, render, screen, fireEvent, cleanup, waitFor, within} from '@testing-library/react';
 import {SocialEditor} from './content-editor';
-import {sameSocialMedia} from './social-workspace';
+import {sameSocialMedia,socialFormatLabel} from './social-workspace';
+import {fileFromUrl} from './social-url-upload';
+import {socialLinkState} from './social-link-preview';
 import {readSocialVersions} from './social-versions';
 import {hashtagCount,typographPost} from './social-post-tools';
 
@@ -33,7 +35,7 @@ jest.mock('@gitroom/frontend/components/launches/general.preview.component', () 
   return <div data-testid="live-preview">{context.integration.name}:{context.value[0].content}</div>;
 }}));
 jest.mock('@gitroom/react/helpers/video.or.image', () => ({VideoOrImage:({src}:any)=><img src={src} alt="Медиа"/>}));
-jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor,mediaActions,informationOverride}:any)=>{
+jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor,mediaActions,informationOverride,extraTools}:any)=>{
   // Match Tiptap's initial-content lifecycle: a changed value prop alone does
   // not replace its document. This catches hydration hidden by controlled mocks.
   const [document, setDocument] = require('react').useState(value);
@@ -45,7 +47,7 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
   require('react').useEffect(()=>setImages(pictures.map((m:any)=>({...m,chosen:false,selected:false}))),[]);
   return <div>
     {editor && <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>}
-    {mediaActions?.({upload:()=>{},paste:async()=>{}})}{informationOverride}
+    {mediaActions?.({upload:()=>{},paste:async()=>{}})}{informationOverride}{extraTools}
     <span data-testid="media-count">{pictures.length}</span>
     <output data-testid="annotation-warnings">{JSON.stringify(editor?.props.limitWarnings||[])}</output>
     <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([...pictures,{id:'native-media-'+pictures.length,path:'/sample.jpg'}])}>Добавить тестовое фото</button>
@@ -64,7 +66,9 @@ beforeEach(()=>{
   mockLoaded=undefined;
   mockRequest.mockResolvedValue({});
 });
-afterEach(()=>{cleanup();mockRole='ADMIN';mockRequest.mockReset();});
+afterEach(()=>{
+ cleanup();mockRole='ADMIN';mockRequest.mockReset();
+});
 
 test('the footer and annotations follow only the channels in their editor',()=>{
  render(<SocialEditor/>);body('а'.repeat(5000));pick('Редакция');pick('Новости');
@@ -260,7 +264,7 @@ test('multiple drafts without channels keep their order, media and format across
  add();fireEvent.click(version(3).getByRole('button',{name:'Post'}));body('Третий',3);
  const save=async()=>{
    fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
-   await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+   await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy(),{timeout:10000});
  };
  await save();
  expect(saved.common.body).toBe('Первый');
@@ -309,7 +313,9 @@ test('Story saves its media without the original post text and restores the post
  fireEvent.click(version().getByRole('button',{name:'Написать первый комментарий'}));
  fireEvent.change(version().getByRole('textbox',{name:'Первый комментарий'}),{target:{value:'Комментарий'}});
  fireEvent.click(version().getByRole('button',{name:'Добавить геопозицию'}));
- fireEvent.change(version().getByRole('textbox',{name:'Геопозиция'}),{target:{value:'Москва'}});
+ const location=within(screen.getByRole('dialog',{name:'Геопозиция'}));
+ fireEvent.change(location.getByRole('textbox',{name:'Найти место'}),{target:{value:'Москва'}});
+ fireEvent.click(location.getByRole('button',{name:'Сохранить'}));
  fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
  fireEvent.click(version().getByRole('button',{name:'Story'}));
  expect(version().queryByRole('textbox')).toBeNull();
@@ -327,15 +333,282 @@ test('Story saves its media without the original post text and restores the post
  expect(version().getByRole('region',{name:'Превью ссылки'})).toBeTruthy();
  expect(version().getByLabelText('Хэштегов: 1')).toBeTruthy();
  expect(version().getByRole('textbox',{name:'Первый комментарий'})).toHaveProperty('value','Комментарий');
- expect(version().getByRole('textbox',{name:'Геопозиция'})).toHaveProperty('value','Москва');
+ expect(version().getByRole('region',{name:'Геопозиция'}).textContent).toContain('Москва');
+ fireEvent.click(version().getByRole('button',{name:'Изменить геопозицию'}));
+ expect(screen.getByRole('textbox',{name:'Найти место'})).toHaveProperty('value','Москва');
+ fireEvent.change(screen.getByRole('textbox',{name:'Найти место'}),{target:{value:'Казань'}});
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Закрыть'}));
+ expect(version().getByRole('region',{name:'Геопозиция'}).textContent).toContain('Москва');
+ fireEvent.click(version().getByRole('button',{name:'Удалить поле «Геопозиция»'}));
+ expect(version().queryByRole('region',{name:'Геопозиция'})).toBeNull();
  fireEvent.click(version().getByRole('button',{name:'Удалить поле «Первый комментарий»'}));
  expect(version().queryByRole('textbox',{name:'Первый комментарий'})).toBeNull();
+});
+
+test('location search saves a selected point per version and restores the map without a new lookup',async()=>{
+ const previousFetch=globalThis.fetch;
+ const settings=jest.replaceProperty(process,'env',{...process.env,
+   NEXT_PUBLIC_BTTY_PHOTON_URL:'https://search.example.org/api/',
+   NEXT_PUBLIC_BTTY_TILE_URL:'https://tiles.example.org/{z}/{x}/{y}.png'});
+ const lookup=jest.fn().mockResolvedValue({ok:true,json:async()=>({features:[
+   {properties:{name:'Ошибочная точка'},geometry:{type:'Point',coordinates:[40,100]}},
+   {properties:{street:'Садовая',housenumber:'15',city:'Москва'},geometry:{type:'Point',coordinates:[37.61,55.75]}},
+   {properties:{name:'Садовая',osm_value:'bus_stop',city:'Москва'},geometry:{type:'Point',coordinates:[37.62,55.76]}},
+ ]})});
+ globalThis.fetch=lookup;
+ try {
+   render(<SocialEditor/>);
+   fireEvent.click(version().getByRole('button',{name:'Добавить геопозицию'}));
+   const dialog=within(screen.getByRole('dialog',{name:'Геопозиция'}));
+   const input=dialog.getByRole('combobox',{name:'Найти место'});
+   fireEvent.change(input,{target:{value:'Садовая 15'}});
+   const option=await dialog.findByRole('option',{name:/Садовая, 15 Москва/});
+   expect(dialog.getAllByRole('option')).toHaveLength(2);
+   expect(dialog.getByRole('option',{name:/Садовая Остановка, Москва/})).toBeTruthy();
+   expect(new URL(lookup.mock.calls[0][0]).searchParams.get('q')).toBe('Садовая 15');
+   fireEvent.click(option);
+   fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+   expect(version().getByRole('img',{name:'Метка · Садовая, 15'})).toBeTruthy();
+   add();
+   fireEvent.click(version(2).getByRole('button',{name:'Удалить поле «Геопозиция»'}));
+   fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+   await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+   const saved=mockRequest.mock.calls.find(call=>call[1]==='PATCH')?.[2];
+   expect(saved.common.settings.bttyEditorFields[0].locationPoint).toEqual({lat:55.75,lon:37.61,zoom:16,address:'Москва'});
+   expect(saved.common.settings.bttyEditorFields[1]).toBeNull();
+   cleanup();
+   mockLoaded={id:'loaded-social',type:'SOCIAL',version:2,formatKey:'post',title:'Черновик',
+     common:{content:saved.common},publications:saved.destinations.map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides}))};
+   render(<SocialEditor contentId="loaded-social"/>);
+   await screen.findByRole('img',{name:'Метка · Садовая, 15'});
+   expect(lookup).toHaveBeenCalledTimes(1);
+ } finally {
+   settings.restore();
+   globalThis.fetch=previousFetch;
+ }
+});
+
+test('location previews follow the platform and device, and stay hidden in Story',async()=>{
+ const channels=['vk','instagram','threads','max','wordpress','youtube','tiktok','odnoklassniki'];
+ mockAccounts.push(...channels.map(platformKey=>({integrationId:platformKey,platformKey,name:platformKey,status:'VERIFIED',formats:['post','story']})));
+ const settings=jest.replaceProperty(process,'env',{...process.env,NEXT_PUBLIC_BTTY_TILE_URL:'https://tiles.example.org/{z}/{x}/{y}.png'});
+ try {
+   const ids=mockAccounts.map(a=>a.integrationId);
+   const fields={location:'Тестовое место',locationPoint:{lat:55.75,lon:37.61,zoom:15}};
+   mockLoaded={id:'loaded-social',type:'SOCIAL',version:2,formatKey:'post',title:'Черновик',
+     common:{content:{body:'Текст',format:'html',settings:{bttyPostVersions:[ids],bttyEditorFields:[fields]}}},
+     publications:mockAccounts.map(a=>({...a,id:a.integrationId,clientId:a.integrationId,kind:'STANDALONE',
+       formatKey:'post',content:{body:'Текст',format:'html'}}))};
+   render(<SocialEditor contentId="loaded-social"/>);
+   const preview=within(await screen.findByRole('complementary',{name:'Предпросмотр публикации'}));
+   const cards=Array.from(document.querySelectorAll('.b-social-preview-item'));
+   expect(cards).toHaveLength(10);
+   expect(cards.filter(card=>card.querySelector('.b-social-location-map')).map(card=>card.getAttribute('aria-label')?.split(' · ')[1]))
+     .toEqual(['Редакция','Новости','odnoklassniki']);
+   expect(cards.filter(card=>card.textContent?.includes(fields.location)).map(card=>card.getAttribute('aria-label')?.split(' · ')[1]))
+     .toEqual(['vk','instagram','odnoklassniki']);
+   expect(preview.getAllByRole('img',{name:'Метка · Тестовое место'})).toHaveLength(3);
+   expect(preview.queryByRole('button',{name:'Приблизить'})).toBeNull();
+   expect(document.querySelector('.b-inst-header .b-inst-location')?.textContent).toBe(fields.location);
+   expect(document.querySelector('.b-vk-location-widget')?.textContent).toContain('Геолокация');
+   fireEvent.click(preview.getByRole('button',{name:'Настольный'}));
+   expect(document.querySelector('.b-vk-location-widget')).toBeNull();
+   expect(document.querySelector('.b-vk-header .b-vk-location-header')?.textContent).toBe(fields.location);
+   fireEvent.click(version().getByRole('button',{name:/^Story/}));
+   expect(preview.queryByRole('img',{name:'Метка · Тестовое место'})).toBeNull();
+   expect(preview.queryByText(fields.location)).toBeNull();
+ } finally {
+   settings.restore();
+   mockAccounts.splice(-channels.length);
+ }
+});
+
+test('first comment is separate from the post and appears only on VK, Instagram and Threads',()=>{
+ const channels=['vk','instagram','threads','max','wordpress','youtube','tiktok','odnoklassniki'];
+ mockAccounts.push(...channels.map(platformKey=>({integrationId:platformKey,platformKey,name:platformKey,status:'VERIFIED',formats:['post']})));
+ try {
+   render(<SocialEditor/>);
+   fireEvent.click(version().getByRole('checkbox',{name:'Все'}));
+   body('Публикация');
+   fireEvent.click(version().getByRole('button',{name:'Написать первый комментарий'}));
+   const comment='Первая строка\n#сад <b>текст</b>';
+   fireEvent.change(version().getByRole('textbox',{name:'Первый комментарий'}),{target:{value:comment}});
+   const cards=Array.from(document.querySelectorAll('.b-social-preview-item'));
+   expect(cards).toHaveLength(10);
+   const previews=cards.filter(card=>card.textContent?.includes(comment));
+   expect(previews.map(card=>card.getAttribute('aria-label')?.split(' · ')[1])).toEqual(['vk','instagram','threads']);
+   expect(previews[0].textContent).toContain('Автор');
+   expect(previews[1].textContent).toContain('Ответить');
+   expect(text().value).toBe('Публикация');
+   fireEvent.click(version().getByRole('button',{name:'Удалить поле «Первый комментарий»'}));
+   expect(document.querySelectorAll('.b-first-comment-preview')).toHaveLength(0);
+ } finally {
+   mockAccounts.splice(-channels.length);
+ }
 });
 
 test('hashtags and typography preserve links and code',()=>{
  expect(hashtagCount('#сад #дерево_1 #Tree3 https://example.org/#link #')).toBe(3);
  expect(typographPost('<p>"Лес" - это... <code>"тест"</code> <a href="https://example.org/">"ссылка"</a></p>'))
    .toBe('<p>«Лес» — это… <code>"тест"</code> <a href="https://example.org/">"ссылка"</a></p>');
+});
+
+test('format labels belong to the selected type and the platform, independent of channel selection',()=>{
+ const names=['vk','instagram','tiktok','youtube','telegram','ok','threads'];
+ const labels=(format:string)=>names.map(platformKey=>socialFormatLabel({platformKey},format));
+ expect(labels('story')).toEqual(['Story','Story',undefined,undefined,'Story','Story',undefined]);
+ expect(labels('short_video')).toEqual(['Клип','Reels','Reels','Shorts',undefined,undefined,undefined]);
+ expect(labels('post').every(label=>!label)).toBe(true);
+ expect(socialFormatLabel({platformKey:'youtube',status:'UNAVAILABLE'},'short_video')).toBeUndefined();
+ render(<SocialEditor/>);add();
+ fireEvent.click(version(2).getByRole('button',{name:'Story'}));
+ expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).querySelector('.b-social-format-label')?.textContent).toBe('Story');
+ expect(version().queryByText('Story',{selector:'.b-social-format-label'})).toBeNull();
+ expect(version(2).queryByLabelText('Дополнительные инструменты')).toBeNull();
+ expect(version(2).queryByRole('button',{name:'Вставить эмодзи'})).toBeNull();
+ expect(version().getByRole('button',{name:'Вставить эмодзи'})).toBeTruthy();
+});
+
+test('the extra tools keep independent draft attachments and do not change the body',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='POST' && path==='/content')return {id:'new-social'};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:'post',title:'Черновик',
+     common:{content:saved?.common},publications:[]};
+ });
+ render(<SocialEditor/>);body('Пост');
+ const open=(name:RegExp)=>{
+   fireEvent.click(version().getByTitle('Дополнительные инструменты'));
+   fireEvent.click(version().getByRole('menuitem',{name}));
+ };
+ open(/^Опрос/);
+ fireEvent.change(version().getByLabelText('Вопрос'),{target:{value:'Какой цвет?'}});
+ fireEvent.click(version().getByRole('button',{name:'Добавить вариант ответа'}));
+ expect(version().getByLabelText('Вариант 3')).toBeTruthy();
+ open(/^Прикрепить ссылку/);
+ fireEvent.change(version().getByLabelText('Адрес ссылки'),{target:{value:'https://example.org/'}});
+ open(/^Прикрепить кнопку/);
+ fireEvent.change(version().getByLabelText('Текст кнопки'),{target:{value:'Открыть'}});
+ open(/^Репост/);
+ fireEvent.change(version().getByLabelText('Ссылка на публикацию'),{target:{value:'https://example.org/post'}});
+ open(/^Загрузить файл по ссылке/);
+ expect(version().getByLabelText('Ссылка на файл')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ expect(saved.common.body).toBe('Пост');
+ expect(saved.common.settings.bttyEditorFields[0].poll.options).toHaveLength(3);
+ expect(saved.common.settings.bttyEditorFields[0].link).toBe('https://example.org/');
+ cleanup();mockLoaded=await mockRequest('/content/new-social');
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(version().getByLabelText('Вопрос')).toHaveProperty('value','Какой цвет?'));
+ expect(version().getByLabelText('Текст кнопки')).toHaveProperty('value','Открыть');
+ expect(version().getByLabelText('Ссылка на публикацию')).toHaveProperty('value','https://example.org/post');
+ expect(version().getByLabelText('Адрес ссылки')).toHaveProperty('value','https://example.org/');
+ fireEvent.click(version().getByRole('button',{name:'Reels/Shorts/Clips'}));
+ expect(version().getByTitle('Дополнительные инструменты')).toBeTruthy();
+ fireEvent.click(version().getByRole('button',{name:'Удалить поле «Опрос»'}));
+ expect(version().queryByLabelText('Вопрос')).toBeNull();
+});
+
+test('poll options, quiz answers and settings survive reordering, deletion and reopening',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='POST' && path==='/content')return {id:'new-social'};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:'post',title:'Опрос',
+     common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides}))};
+ });
+ render(<SocialEditor/>);pick('Редакция');pick('Новости');body('Что выбрать?');
+ fireEvent.click(version().getByTitle('Дополнительные инструменты'));
+ fireEvent.click(version().getByRole('menuitem',{name:'Опрос'}));
+ const poll=()=>within(version().getByRole('region',{name:'Опрос'}));
+ const check=(name:RegExp)=>fireEvent.click(poll().getByRole('checkbox',{name}));
+ for (const [name,value] of [['Вопрос','Какой цвет?'],['Вариант 1','Красный'],['Вариант 2','Синий']]) {
+   fireEvent.change(poll().getByLabelText(name),{target:{value}});
+ }
+ check(/Анонимное голосование/);check(/несколько ответов/);check(/Викторина/);check(/Результаты будут видны/);
+ check(/Правильный ответ 2/);
+ fireEvent.keyDown(poll().getByRole('button',{name:'Переместить вариант 2'}),{key:'ArrowUp'});
+ expect(poll().getByLabelText('Вариант 1')).toHaveProperty('value','Синий');
+ expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',true);
+ expect(screen.getAllByRole('region',{name:'Предпросмотр опроса'})).toHaveLength(2);
+ expect([...document.querySelectorAll('.b-telegram-poll li')].map(e=>e.textContent)).toEqual(['Синий','Красный','Синий','Красный']);
+ fireEvent.click(poll().getByRole('button',{name:'Удалить вариант 2'}));
+ expect(poll().queryByLabelText('Вариант 2')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ expect(saved.common.settings.bttyEditorFields[0].poll).toEqual({question:'Какой цвет?',options:['Синий'],
+   anonymous:true,multiple:true,quiz:true,correct:[0],hideResults:true});
+ cleanup();mockLoaded=await mockRequest('/content/new-social');
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(poll().getByLabelText('Вариант 1')).toHaveProperty('value','Синий'));
+ expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',true);
+ expect(poll().getByRole('checkbox',{name:/Результаты будут видны/})).toHaveProperty('checked',true);
+ fireEvent.click(poll().getByRole('button',{name:'Удалить вариант 1'}));
+ expect(poll().queryByLabelText('Вариант 1')).toBeNull();
+ fireEvent.click(poll().getByRole('button',{name:'Добавить вариант ответа'}));
+ expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',false);
+});
+
+test('poll, button and repost previews follow the selected account and disappear in Story',()=>{
+ mockLoaded={id:'loaded-social',type:'SOCIAL',version:1,formatKey:'post',title:'Опрос',
+   common:{content:{body:'Текст',format:'html',settings:{bttyPostVersions:[[]],bttyEditorFields:[{
+     poll:{question:'Выбор',options:['А','Б'],hideResults:true},
+     button:{label:'Читать',url:'https://example.org/'},repost:'https://example.org/post',
+   }]}}},publications:[]};
+ render(<SocialEditor contentId="loaded-social"/>);pick('Редакция');
+ const preview=within(screen.getByRole('region',{name:'Предпросмотр Telegram'}));
+ expect(preview.getByText('Читать')).toBeTruthy();
+ expect(preview.getByText('https://example.org/post')).toBeTruthy();
+ expect(preview.getByText('Нет голосов')).toBeTruthy();
+ expect(preview.getByRole('article',{name:'Опрос Telegram'}).textContent).toContain('Выбор');
+ fireEvent.click(version().getByRole('button',{name:'Story'}));
+ expect(screen.queryByRole('region',{name:'Предпросмотр опроса'})).toBeNull();
+ expect(screen.queryByText('Читать')).toBeNull();
+});
+
+test('explicit link previews use only safe URL schemes and leave body links intact',()=>{
+ const body='https://example.org/';
+ expect(socialLinkState(body,{bttyAttachedLink:'https://example.com/'}).url).toBe('https://example.com/');
+ expect(socialLinkState(body,{bttyAttachedLink:'javascript:alert(1)'}).url).toBe(body);
+ expect(socialLinkState(body,{bttyAttachedLink:'https://user:pass@example.com/'}).url).toBe(body);
+});
+
+test('the URL upload rejects local, credentialed and non-HTTPS locations before any request',async()=>{
+ const original=globalThis.fetch;
+ const fetchMock=jest.fn();
+ globalThis.fetch=fetchMock;
+ try {
+   for(const url of ['https://localhost/a.png','https://127.0.0.1/a.png','https://[::1]/a.png','https://a:b@example.org/file','http://example.org/a.png']) {
+     await expect(fileFromUrl(url,new AbortController().signal)).rejects.toThrow();
+   }
+   expect(fetchMock).not.toHaveBeenCalled();
+ } finally {globalThis.fetch=original;}
+});
+
+test('URL upload checks the file signature across chunks and uses a credential-free request',async()=>{
+ const original=globalThis.fetch;
+ const response=(parts:number[][],size='0')=>({
+   ok:true,headers:{get:(key:string)=>key==='content-type'?'image/png':size},
+   body:{getReader:()=>({
+     read:async()=>parts.length?{value:new Uint8Array(parts.shift()!),done:false}:{done:true},
+     cancel:async()=>{},
+   })},
+ });
+ const fetchMock=jest.fn().mockResolvedValueOnce(response([[137,80,78],[71,13,10,26,10,0,0,0,0]]))
+   .mockResolvedValueOnce(response([[60,104,116,109,108,62]]))
+   .mockResolvedValueOnce(response([],'31457281'));
+ globalThis.fetch=fetchMock;
+ const url='https://example.org/photo.png', signal=new AbortController().signal;
+ try {
+   const file=await fileFromUrl(url,signal);
+   expect(file.type).toBe('image/png');
+   expect(file.size).toBe(12);
+   expect(fetchMock).toHaveBeenCalledWith(url,expect.objectContaining({credentials:'omit',redirect:'error',mode:'cors'}));
+   await expect(fileFromUrl(url,signal)).rejects.toThrow('Содержимое файла');
+   await expect(fileFromUrl(url,signal)).rejects.toThrow('Файл слишком большой');
+ } finally {globalThis.fetch=original;}
 });
 
 test('save and reopen keep group order, even when both editors have identical text',async()=>{

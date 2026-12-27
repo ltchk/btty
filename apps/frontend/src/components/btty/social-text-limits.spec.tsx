@@ -66,7 +66,8 @@ test('one notice groups identical messages while every account keeps its accessi
  const message='Вы превысили максимальную длину текста для Threads. Лишних символов — 10.';
  const warning={clientId:'a',integrationId:'b',platform:'threads',label:'Threads',accountName:'Редакция',count:510,limit:500,excess:10,noticeId:'notice',message};
  const {container}=render(<><SocialTextCounter count={510} limit={500} excess={10}/><SocialTextLimitMessages warnings={[warning,{...warning,clientId:'c',noticeId:'notice-c'},{...warning,clientId:'d',noticeId:'notice-d',excess:20,message:'Другая независимая версия: 20.'}]}/></>);
- expect(screen.getByLabelText('Символов: 510 из 500').textContent).toBe('A 510');
+ expect(screen.getByLabelText('Символов: 510 из 500').textContent?.trim()).toBe('510');
+ expect(screen.getByLabelText('Символов: 510 из 500').querySelector('svg')).toBeTruthy();
  expect(screen.getAllByRole('alert')).toHaveLength(1);expect(container.querySelectorAll('section > p')).toHaveLength(2);
  expect(container.querySelector('#notice')?.textContent).toBe(message);expect(container.querySelector('#notice-c')?.textContent).toBe(message);
  expect(screen.queryByText('Threads +10')).toBeNull();expect(screen.queryByRole('button')).toBeNull();
@@ -80,5 +81,5 @@ test('counter uses platform conversions for equivalent text, excluding unrelated
  expect(socialTextCounterRange(body,'html',[...versions,{body:'Иная версия','format':'plain',platform:'telegram'}])).toEqual(range);
  expect(socialTextCounterRange('Иная версия','plain',versions)).toBeUndefined();
  const {container}=render(<SocialTextCounter count={counts[0]} limit={2} excess={20} range={range}/>);
- expect(container.textContent).toBe('A '+range.join(' — '));expect(container.querySelector('[data-exceeded]')).toBeNull();
+ expect(container.textContent?.trim()).toBe(range.join(' — '));expect(container.querySelector('[data-exceeded]')).toBeNull();
 });

@@ -3,6 +3,7 @@ import React, {useEffect,useState} from 'react';
 import {useBtty} from './api';
 import {useVariables} from '@gitroom/react/helpers/variable.context';
 import { BttyIcon } from './icons';
+import {postUrl} from './social-versions';
 
 // Parse only the editor's local document. Never request arbitrary remote URLs.
 export function socialLinks(body:string):string[] {
@@ -17,6 +18,8 @@ export function socialLinks(body:string):string[] {
   walk(doc.body);return links;
 }
 export function socialLinkState(body:string,settings:Record<string,any>|undefined){
+  const attached = typeof settings?.bttyAttachedLink==='string' && postUrl(settings.bttyAttachedLink);
+  if (attached) return {urls:[attached],url:attached,enabled:true};
   const urls=socialLinks(body), preference=settings?.bttyLinkPreview;
   const url=urls.includes(preference?.url)?preference.url:urls[0];
   return {urls,url,enabled:preference?.enabled!==false};

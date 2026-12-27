@@ -607,6 +607,7 @@ export const Editor: FC<{
   // Optional presentation slot; undefined keeps native information unchanged.
   informationOverride?: React.ReactNode;
   extraTools?: React.ReactNode;
+  hideEmoji?: boolean;
   textEditor?: (controls:{onFiles:(files:File[])=>void;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void})=>React.ReactNode;
   thumbnailRatios?: Record<string,number>;
   uploadProgress?: (uppy:any)=>React.ReactNode;
@@ -1102,7 +1103,7 @@ export const Editor: FC<{
                               />
                             </>
                           )}
-                        {<div
+                        {!props.hideEmoji && <div
                           data-tooltip-id="tooltip"
                           data-tooltip-content={t(
                             'insert_emoji',
@@ -1114,7 +1115,7 @@ export const Editor: FC<{
                           <EmojiIcon className="mobile:w-[20px] mobile:h-[20px]" />
                         </div>}
                         {props.extraTools}
-                        <div className="relative">
+                        {!props.hideEmoji && <div className="relative">
                           {emojiPickerOpen && (
                             <div
                               className="hidden mobile:block fixed inset-0 z-[499]"
@@ -1147,7 +1148,7 @@ export const Editor: FC<{
                               open={emojiPickerOpen}
                             />
                           </div>
-                        </div>
+                        </div>}
                       </div>
                     }
                     toolsClassName={

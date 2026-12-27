@@ -9,9 +9,11 @@ import {socialTextContent} from './social-text-limits';
 import {linkifiedPreviewBody} from './social-preview-body';
 import {useSocialLinkPreviewData} from './social-link-preview';
 import {youtubeDuration} from './youtube-preview';
+import {LocationMap, type PreviewLocation} from './social-location';
+import {SocialToolIcon} from './social-tool-icons';
 
 type Media={id?:string;path:string;name?:string};
-type Props={name:string;picture?:string;body:string;format?:string;formatKey?:string;media:Media[];settings?:Record<string,any>;timestamp?:string};
+type Props={name:string;picture?:string;body:string;format?:string;formatKey?:string;media:Media[];settings?:Record<string,any>;timestamp?:string;children?:React.ReactNode;location?:PreviewLocation};
 function OkIcon({name}:{name:'menu'|'comment'|'share'|'like'|'view'|'play'}){
  return <svg aria-hidden="true"><use href={'/btty-preview/odnoklassniki/icons.svg#ico-preview-ok-'+name}/></svg>;
 }
@@ -28,7 +30,7 @@ function OkMedia({item}:{item:Media}){
   {video&&<><div className="b-ok-media-name">{item.name||'Видео публикации'}</div><div className="b-ok-media-views" aria-label="Пример статистики видео">0 просмотров</div></>}
  </div>;
 }
-function OkFeed({name,picture,body,format='html',media,settings,timestamp}:Props){
+function OkFeed({name,picture,body,format='html',media,settings,timestamp,children,location}:Props){
  const [created,setCreated]=useState<Date>(),[expanded,setExpanded]=useState(false);
  useEffect(()=>setCreated(new Date()),[]);
  const text=useMemo(()=>socialTextContent(body,format,'ok'),[body,format]);
@@ -42,6 +44,15 @@ function OkFeed({name,picture,body,format='html',media,settings,timestamp}:Props
  {!!text&&<div className="b-ok-content" data-short={!media.length&&!url&&text.length<140||undefined}><RichPreview body={html} format={created?'html':'text'}/></div>}
   {!!media.length&&<div className="b-ok-media">{shown.map((item,index)=><OkMedia key={(item.id||'')+':'+item.path+':'+index} item={item}/>)}{!expanded&&media.length>1&&<button type="button" className="b-ok-show-more" onClick={()=>setExpanded(true)}>Показать еще</button>}</div>}
   {url&&<a className="b-ok-link" href={url} target="_blank" rel="noopener noreferrer" aria-label="Превью ссылки" aria-busy={!data}>{imageUrl&&<img src={imageUrl} alt="" referrerPolicy="no-referrer" onError={onImageError}/>}<span><strong>{data?.title||domain}</strong>{data?.description&&<span>{data.description}</span>}<small>{domain}</small></span></a>}
+  {children}
+  {location && <div className="b-ok-location">
+   {location.point && <LocationMap preview name={location.name} point={location.point}/>}
+   <div className="b-ok-location-widget">
+    <span className="b-ok-location-icon"><SocialToolIcon name="location"/></span>
+    <div><strong>{location.name}</strong><span>Геолокация</span></div>
+    <SocialToolIcon name="next"/>
+   </div>
+  </div>}
   <footer className="b-ok-footer" aria-label="Пример реакций в макете Одноклассников">{(['comment','share','like'] as const).map(icon=><span className="b-ok-reaction" key={icon}><OkIcon name={icon}/>{icon!=='share'&&<span>{icon==='comment'?'Комментировать':'Класс'}</span>}</span>)}<span className="b-ok-views"><OkIcon name="view"/><span>1</span></span></footer>
  </article>;
 }

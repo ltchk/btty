@@ -21,6 +21,21 @@ export function supportsSocialFormat(account: any, format: string): boolean {
     account.formats?.includes(format) || account.unverifiedFormats?.includes(format) || false;
 }
 
+// Labels describe the platform's preview format. Account-level delivery
+// checks still use the server capabilities, including unverified formats.
+export function socialFormatLabel(account: {platformKey: string; status?: string}, format: string) {
+  if (account.status==='UNAVAILABLE') return;
+  const platform = account.platformKey;
+  if (format==='story' && ['telegram','instagram','instagram-standalone','vk','vkontakte','ok','odnoklassniki'].includes(platform)) {
+    return 'Story';
+  }
+  if (format==='short_video') {
+    if (['vk','vkontakte'].includes(platform)) return 'Клип';
+    if (['instagram','instagram-standalone','tiktok','tiktok-business'].includes(platform)) return 'Reels';
+    if (platform==='youtube') return 'Shorts';
+  }
+}
+
 export function SocialFormatPicker({value, accounts, disabled, onChange}: {
   value: string; accounts: any[]; disabled: boolean; onChange: (format: string) => void;
 }) {
@@ -60,7 +75,9 @@ export function SocialPreview({format, name, platform, picture, body, media, chi
 
 
 // The native details trigger remains usable without a separate popup library.
-export function SocialActionMenu({label, children}: {label:string; children:React.ReactNode}) {
+export function SocialActionMenu({label, children, trigger, disabled}: {
+  label:string; children:React.ReactNode; trigger?:React.ReactNode; disabled?:boolean;
+}) {
   const element = useRef<HTMLDetailsElement>(null);
   const close = (focus=false) => {
     if (!element.current?.open) return;
@@ -72,6 +89,7 @@ export function SocialActionMenu({label, children}: {label:string; children:Reac
     document.addEventListener('pointerdown',outside);
     return ()=>document.removeEventListener('pointerdown',outside);
   },[]);
+  useEffect(()=>{if(disabled) close();},[disabled]);
   return <details ref={element} className="b-social-action-menu"
     onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) close();}}
     onKeyDown={e=>{
@@ -85,7 +103,8 @@ export function SocialActionMenu({label, children}: {label:string; children:Reac
       const next=e.key==='Home'?0:e.key==='End'?options.length-1:e.key==='ArrowDown'?(current+1)%options.length:(current<0?options.length-1:(current-1+options.length)%options.length);
       options[next]?.focus();
     }}>
-    <summary aria-label={label} title={label} aria-haspopup="menu"><BttyIcon name="down" /></summary>
+    <summary aria-label={label} title={label} aria-haspopup="menu" aria-disabled={disabled}
+      onClick={event=>{if(disabled)event.preventDefault();}}>{trigger || <BttyIcon name="down" />}</summary>
     <div role="menu" aria-label={label} className="b-social-action-popup" onClick={e=>{if((e.target as HTMLElement).closest('button')) close(true);}}>{children}</div>
   </details>;
 }

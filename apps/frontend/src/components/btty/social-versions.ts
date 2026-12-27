@@ -14,11 +14,72 @@ export type Destination = {
   title?: string;
   settings: Record<string, any>;
 };
+export type SocialPoll = {
+  question: string;
+  options: string[];
+  anonymous?: boolean;
+  multiple?: boolean;
+  quiz?: boolean;
+  correct?: number[];
+  hideResults?: boolean;
+};
+export type PostAttachments = {
+  poll?: SocialPoll;
+  link?: string;
+  button?: {label: string; url: string};
+  repost?: string;
+};
+
+export function postUrl(input: string) {
+  try {
+    const url = new URL(input.trim());
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && url.href.length<=2048) return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+function readAttachments(value: any): PostAttachments {
+  const result: PostAttachments = {};
+  if (typeof value?.link==='string') result.link=value.link;
+  if (typeof value?.repost==='string') result.repost=value.repost;
+  if (typeof value?.button?.url==='string' && typeof value.button.label==='string') {
+    result.button={label:value.button.label,url:value.button.url};
+  }
+  const poll=value?.poll;
+  if (typeof poll?.question==='string' && Array.isArray(poll.options) &&
+      poll.options.length<=10 && poll.options.every((option: unknown)=>typeof option==='string')) {
+    const correct = Array.isArray(poll.correct) ? poll.correct.filter((index: unknown)=>
+      typeof index==='number' && Number.isInteger(index) && index>=0 && index<poll.options.length) : [];
+    result.poll={question:poll.question,options:poll.options,anonymous:poll.anonymous===true,
+      multiple:poll.multiple===true,quiz:poll.quiz===true,hideResults:poll.hideResults===true,
+      correct:poll.quiz===true ? correct.slice(0,poll.multiple===true?10:1) : []};
+  }
+  return result;
+}
+
+export type LocationPoint = {
+  lat: number;
+  lon: number;
+  zoom: number;
+  address?: string;
+};
+
+export function readLocationPoint(value: unknown): LocationPoint | undefined {
+  if (!value || typeof value!=='object') return;
+  const {lat,lon,zoom,address}=value as LocationPoint;
+  if (!Number.isFinite(lat) || Math.abs(lat)>90 || !Number.isFinite(lon) || Math.abs(lon)>180 ||
+      !Number.isInteger(zoom) || zoom<2 || zoom>18) return;
+  return {lat,lon,zoom,address:typeof address==='string' ? address.slice(0,256) : undefined};
+}
+
 export type SocialVersion = {
   key: string;
   draftId?: string;
   firstComment?: string;
   location?: string;
+  locationPoint?: LocationPoint;
+  attachments?: PostAttachments;
   formatKey: string;
   content: Content;
   pictures: Media[];
@@ -31,6 +92,8 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
     formatKey,
     firstComment: source?.firstComment,
     location: source?.location,
+    locationPoint: source?.locationPoint,
+    attachments: source?.attachments,
     content: {body: source?.content.body || '', format: source?.content.format || 'html'},
     pictures: source?.pictures.map(media => ({...media})) || [],
     targets: [],
@@ -92,7 +155,11 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
       const fields = bttyEditorFields?.[index];
       if (versions[start] && fields) {
         if (typeof fields.firstComment==='string') versions[start].firstComment=fields.firstComment;
-        if (typeof fields.location==='string') versions[start].location=fields.location;
+        if (typeof fields.location==='string' && fields.location.trim()) {
+          versions[start].location=fields.location;
+          versions[start].locationPoint=readLocationPoint(fields.locationPoint);
+        }
+        versions[start].attachments=readAttachments(fields);
       }
     }
   }

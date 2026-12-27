@@ -34,7 +34,7 @@ import { AccountAvatar } from './account-avatar';
 import { socialSelectionExtensions, renderSocialSelectionToolbar } from './social-selection-toolbar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
-import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialActionMenu, SocialNotice } from './social-workspace';
+import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialActionMenu, SocialNotice, socialFormatLabel } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
@@ -50,6 +50,7 @@ import { OdnoklassnikiPreview } from './odnoklassniki-preview';
 import { TiktokPreview } from './tiktok-preview';
 import { StoryPreview } from './story-preview';
 import {SocialBlockEditor} from './social-block-editor';
+import {SocialEmoji} from './social-emoji';
 import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSettings,socialPlatformDefaults} from './social-platform-settings';
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
@@ -57,8 +58,10 @@ import { SocialPreviewColumns } from './social-preview-columns';
 import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
-import {newSocialVersion,readSocialVersions,type Content,type Destination,type Media,type SocialVersion} from './social-versions';
-import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount} from './social-post-tools';
+import {newSocialVersion,readSocialVersions,postUrl,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
+import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachmentFields} from './social-post-tools';
+import {SocialToolIcon} from './social-tool-icons';
+import {SocialPollPreview} from './social-poll';
 
 const labels: Record<string, string> = {
   post: 'Пост',
@@ -206,8 +209,12 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
 }) {
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [editorRevision, setEditorRevision] = useState(0);
-  const [fields, setFields] = useState({firstComment: !!version.firstComment, location: !!version.location});
+  const [commentOpen, setCommentOpen] = useState(!!version.firstComment);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [urlUpload, setUrlUpload] = useState(false);
+  const changeAttachments = (attachments: PostAttachments) => update(v=>({...v,attachments}));
   const uploadFiles = useRef<((files: File[]) => void) | undefined>(undefined);
+  const textCommands = useRef<{insertText: (text: string)=>void} | undefined>(undefined);
   const cropTarget = useRef<string | undefined>(undefined);
   const [tooltip, setTooltip] = useState<{anchor: HTMLElement; name: string}>();
   const hideTooltip = () => setTooltip(undefined);
@@ -273,18 +280,19 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     if (replace && media.length===1) changeMedia(pictures.map(p=>p.id===replace?media[0]:p));
     else if (!replace) changeMedia([...pictures,...media]);
   };
-  const toggleField = (field: 'firstComment'|'location') => {
-    if (fields[field]) update(v=>({...v,[field]:undefined}));
-    setFields({...fields,[field]:!fields[field]});
+  const toggleComment = () => {
+    if (commentOpen) update(v=>({...v,firstComment:undefined}));
+    setCommentOpen(!commentOpen);
+  };
+  const replaceBody = (next: string) => {
+    if (next===content.body || disabled) return;
+    changeBody(next);
+    setEditorRevision(value=>value+1);
   };
   const formatText = () => {
     flushRef.current?.();
     const current = snapshots.current.get(version.key) ?? content.body;
-    const next = typographPost(current);
-    if (next!==current) {
-      changeBody(next);
-      setEditorRevision(value=>value+1);
-    }
+    replaceBody(typographPost(current));
   };
   const changeSettings = (matches: (target: Destination)=>boolean, patch: Record<string,any>) => {
     update(v=>({...v,targets:v.targets.map(t=>matches(t)?{...t,settings:{...t.settings,...patch}}:t)}));
@@ -327,12 +335,14 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           const media = mediaWarnings.find(w=>w.integrationId===account.integrationId);
           const text = textWarnings.find(w=>w.integrationId===account.integrationId);
           const warning = format || media || text;
+          const formatLabel = socialFormatLabel(account,formatKey);
           return <span key={account.integrationId} className="b-social-account-anchor" onMouseEnter={showTooltip} onMouseLeave={hideTooltip}>
             <button type="button" className="b-social-account" aria-pressed={chosen} aria-label={'Аккаунт: '+name}
               onFocus={showTooltip} onBlur={hideTooltip} onKeyDown={event=>{if(event.key==='Escape')hideTooltip();}}
               aria-describedby={[format&&'b-social-format-warning-'+format.clientId,media?.noticeId,text?.noticeId].filter(Boolean).join(' ')||undefined}
               disabled={disabled} onClick={()=>selectAccounts([account],!chosen)}>
               <AccountAvatar name={name} picture={account.picture} platform={account.platformKey} warning={warning?.message}/>
+              {formatLabel && <span className="b-social-format-label" aria-hidden="true">{formatLabel}</span>}
               <span>{name}</span>
               <span className="b-social-account-mark" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m4 8 3 3 5-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>
             </button>
@@ -358,21 +368,28 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       value:[{content:body,image:pictures}],
     }}>
       <fieldset disabled={readOnly} className="b-social-editor" data-format={formatKey}>
-        <SocialNativeEditor informationOverride={story ? null : <div className="b-social-counters">
+        <SocialNativeEditor hideEmoji
+          extraTools={story ? null : <SocialEmoji disabled={disabled} insert={value=>textCommands.current?.insertText(value)}/>}
+          informationOverride={story ? null : <div className="b-social-counters">
             <SocialTextCounter {...counter} range={range}/>
-            <span aria-label={'Хэштегов: '+hashtags} title="Хэштеги"><span aria-hidden="true">#</span>{hashtags}</span>
+            <span aria-label={'Хэштегов: '+hashtags} title="Хэштеги"><SocialToolIcon name="hashtag"/>{hashtags}</span>
           </div>}
           textEditor={({onFiles,registerCommands})=>{
             if (story) return null;
             uploadFiles.current=onFiles;
-            return <SocialBlockEditor key={editorRevision} registerCommands={registerCommands} value={body}
+            return <SocialBlockEditor key={editorRevision} value={body} registerCommands={commands=>{
+              textCommands.current=commands;
+              registerCommands(commands);
+            }}
               limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
           }}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget}/>}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
             <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled}
-              fields={fields} toggleField={toggleField} formatText={formatText}
+              attachments={version.attachments} changeAttachments={changeAttachments} openUpload={()=>setUrlUpload(true)}
+              commentOpen={commentOpen} toggleComment={toggleComment} formatText={formatText}
+              hasLocation={!!version.location} openLocation={()=>setLocationOpen(true)}
               settingsOpen={hasSettings ? settingsOpen : undefined} toggleSettings={()=>setSettingsOpen(value=>!value)}
               crop={(media,file)=>{
                 if (!uploadFiles.current) return;
@@ -385,8 +402,11 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           setImages={changeMedia} appendImages={appendMedia}/>
       </fieldset>
     </IntegrationContext.Provider>
-    {!story && <SocialDraftFields fields={fields} version={version} disabled={disabled} remove={toggleField}
-      change={(field,value)=>update(v=>({...v,[field]:value}))}/>}
+    {!story && <SocialDraftFields commentOpen={commentOpen} removeComment={toggleComment}
+      locationOpen={locationOpen} closeLocation={()=>setLocationOpen(false)} version={version} disabled={disabled}
+      change={fields=>update(v=>({...v,...fields}))}/>}
+    {!story && <PostAttachmentFields attachments={version.attachments} change={changeAttachments} disabled={disabled}
+      urlUpload={urlUpload} closeUpload={()=>setUrlUpload(false)} uploadFile={file=>uploadFiles.current?.([file])}/>}
     {settingsOpen && hasSettings && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
       onAccountChange={(clientId,key,value)=>changeSettings(t=>t.clientId===clientId,{[key]:value})}
       onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) && showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
@@ -398,7 +418,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
         }}>{null}</ProviderFields>
       </div>)}
     </SocialPlatformSettings>}
-    {!story && <SocialLinkControl body={body} settings={settings} disabled={disabled} onChange={next=>{
+    {!story && !version.attachments?.link && <SocialLinkControl body={body} settings={settings} disabled={disabled} onChange={next=>{
       if (targets.length) changeSettings(()=>true,{bttyLinkPreview:next.bttyLinkPreview});
       else update(v=>({...v,content:{...v.content,settings:next}}));
     }}/>}
@@ -417,6 +437,26 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   </section>;
 }
 
+function PostExtras({version,platform}: {version:SocialVersion;platform:string}) {
+  const {poll,button,link,repost}=version.attachments || {};
+  const telegram=platform==='telegram';
+  const vk=platform==='vk' || platform==='vkontakte';
+  const ok=platform==='ok' || platform==='odnoklassniki';
+  const url=link && postUrl(link);
+  const showLink=url && !(vk || ok || (telegram && !version.pictures.length));
+  const showPoll=poll && (telegram || vk || ok);
+  const showRepost=repost && (telegram || vk || platform==='x' || platform==='twitter');
+  if (!showPoll && !showLink && !showRepost && !(telegram && button)) return null;
+  return <div className="b-social-post-extras" aria-label="Дополнения к публикации">
+    {telegram && button && <div className="b-telegram-inline-button" aria-label="Кнопка публикации">
+      {button.label || 'Текст кнопки'}<BttyIcon name="external"/>
+    </div>}
+    {showLink && <div className="b-social-preview-extra"><SocialToolIcon name="link"/><span>{url}</span></div>}
+    {showRepost && <div className="b-social-preview-extra"><SocialToolIcon name="repost"/><span>Репост<br/><span>{repost}</span></span></div>}
+    {showPoll && !telegram && <SocialPollPreview poll={poll} platform={platform}/>}
+  </div>;
+}
+
 function AccountPreview({version, target, account, previewMode, timestamp}: {
   version: SocialVersion;
   target: Destination;
@@ -425,7 +465,9 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   timestamp?: string;
 }) {
   const {content, pictures: media, formatKey} = version;
-  const {platformKey: platform, settings} = target;
+  const {platformKey: platform} = target;
+  const settings = formatKey!=='story' && version.attachments?.link
+    ? {...target.settings,bttyAttachedLink:version.attachments.link} : target.settings;
   const {format} = content;
   const body = formatKey==='story' ? '' : content.body;
   const name = account?.name || platforms[platform] || platform;
@@ -452,16 +494,19 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   const Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
   const article = wordpress ? formatSocialPost(body,format,'wordpress') : null;
   const VideoPreview = formatKey==='short_video' ? YoutubeShortsPreview : YoutubeFeedPreview;
+  const extras = formatKey==='story' ? null : <PostExtras version={version} platform={platform}/>;
+  const location = version.location?.trim() ? {name:version.location,point:version.locationPoint} : undefined;
+  const hasFeedExtras = telegram || vk || (ok && post);
   let card: React.ReactNode;
   if (story) card = <StoryPreview {...props} key={mediaKey} platform={platform}/>;
-  else if (telegram) card = <TelegramPreview {...props} device={previewMode}/>;
-  else if (vk) card = <VkPreview {...props}/>;
-  else if (instagram) card = <InstagramFeedPreview {...props}/>;
+  else if (telegram) card = <TelegramPreview {...props} location={location} device={previewMode} poll={version.attachments?.poll}>{extras}</TelegramPreview>;
+  else if (vk) card = <VkPreview {...props} device={previewMode} location={location} firstComment={version.firstComment}>{extras}</VkPreview>;
+  else if (instagram) card = <InstagramFeedPreview {...props} location={location} firstComment={version.firstComment}/>;
   else if (max) card = <MaxPreview {...props}/>;
-  else if (threads) card = <ThreadsPreview {...props}/>;
+  else if (threads) card = <ThreadsPreview {...props} firstComment={version.firstComment}/>;
   else if (youtube) card = <VideoPreview {...props} title={settings.title}/>;
   else if (tiktok) card = <TiktokPreview {...props}/>;
-  else if (ok) card = <OdnoklassnikiPreview {...props} key={mediaKey} formatKey={formatKey}/>;
+  else if (ok) card = <OdnoklassnikiPreview {...props} location={location} key={mediaKey} formatKey={formatKey}>{extras}</OdnoklassnikiPreview>;
   else if (article) card = <div className="b-social-wordpress">
     {media.map(m=><VideoOrImage key={m.id} src={m.path} autoplay={false}/>)}
     <RichPreview body={article.message} format={article.format}/>
@@ -481,7 +526,7 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
     <div className="b-social-preview-frame" data-format={formatKey}>
       <IntegrationContext.Provider value={{controlledCurrent:integration.id,integration,allIntegrations:[integration],
         date:newDayjs(),value:[{content:body,image:media}]}}>
-        <SocialTextBudgetContext.Provider value={{platform,limit}}>{card}</SocialTextBudgetContext.Provider>
+        <SocialTextBudgetContext.Provider value={{platform,limit}}>{card}{!hasFeedExtras && extras}</SocialTextBudgetContext.Provider>
       </IntegrationContext.Provider>
     </div>
   </section>;
@@ -522,6 +567,7 @@ export function SocialEditor({
     if (window.matchMedia?.('(max-width:820px)').matches) setSideCollapsed(true);
   }, []);
   const flushers = useRef(new Set<() => void>());
+  const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   const snapshots = useRef(new Map<string,string>());
   const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
@@ -533,7 +579,6 @@ export function SocialEditor({
     writeKeys = useRef(new Map<string, string>()),
     hydrated = useRef(false);
   const uploading=useLaunchStore(state=>state.locked);
-  useUnsaved(dirty||uploading);
   const url = (asset: string, owner = materialId.current) =>
     backendUrl +
     '/btty/v1/content/' +
@@ -559,6 +604,7 @@ export function SocialEditor({
       for (const v of a.versions) assetMime.current[v.id] = v.mime;
     setVersions(rows=>rows.map(v=>({...v,pictures:v.pictures.map(m=>m.frozen?{...m,path:url(m.id)}:m)})));
   },[mediaState.data]);
+  useUnsaved(dirty||uploading);
   const edit = () => {
     setDirty(true);
     setPreview(undefined);
@@ -698,8 +744,8 @@ export function SocialEditor({
     }
     const common = unassigned ? base.content : item?.common?.content || empty;
     const settings: Record<string,any> = {...common.settings};
-    const fields = drafts.map(({firstComment,location})=>firstComment || location
-      ? {firstComment:firstComment||'',location:location||''} : null);
+    const fields = drafts.map(({firstComment,location,locationPoint,attachments})=>firstComment || location || Object.keys(attachments||{}).length
+      ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments} : null);
     if (fields.some(Boolean)) settings.bttyEditorFields=fields;
     else delete settings.bttyEditorFields;
     if (bound.length || settings.bttyEditorFields) settings.bttyPostVersions = layout;
@@ -812,9 +858,9 @@ export function SocialEditor({
       await request('/content/' + materialId.current + '/delivery-history')
     );
   }
-  const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   return (
-    <BttyNativeLocale><section onClickCapture={flushAll} onPointerDownCapture={flushAll} onKeyDownCapture={flushAll} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
+    <BttyNativeLocale><section onClickCapture={flushAll} onPointerDownCapture={flushAll} onKeyDownCapture={flushAll}
+      onInputCapture={flushAll} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
       {topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
@@ -977,7 +1023,7 @@ export function SocialEditor({
                 <div className="b-social-account-times b-stack">
                   {pubs.filter((p:any)=>!selected.length || selected.includes(p.id)).map((p:any)=><section className="b-social-plan b-stack" key={p.id}>
                     <strong>{versionLabel(p.id)}{accounts.data?.find(a=>a.integrationId===p.integrationId)?.name || p.platformKey}</strong>
-                    <Field label="Дата и время (пусто — сейчас)"><ScheduleTime value={individual[p.id] || ''} zone={accountZones[p.id] || zone} resolved={offsets[p.id]}
+                    <Field label="Индивидуальная дата и время"><ScheduleTime value={individual[p.id] || ''} zone={accountZones[p.id] || zone} resolved={offsets[p.id]}
                       onChange={(wall,iso)=>{setPreview(undefined);setIndividual(v=>({...v,[p.id]:wall}));setOffsets(v=>({...v,[p.id]:iso || ''}));}} /></Field>
                     <Field label="Часовой пояс"><input list="social-zones" value={accountZones[p.id] || zone} onChange={e=>{setPreview(undefined);setAccountZones(v=>({...v,[p.id]:e.target.value}));setOffsets(v=>({...v,[p.id]:''}));}} /></Field>
                   </section>)}

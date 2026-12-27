@@ -1,5 +1,6 @@
 'use client';
 import React,{createContext,useContext} from 'react';
+import {SocialToolIcon} from './social-tool-icons';
 import {SocialTextBudget,splitSocialText,socialTextCount} from './social-text-limits';
 
 // Only the SOCIAL preview opts in. ARTICLE and every ordinary RichPreview keep
@@ -36,5 +37,5 @@ export function SocialTextLimitMessages({warnings}:{warnings:SocialTextWarning[]
 }
 export function SocialTextCounter({count,limit,range}:{count:number;limit?:number;excess:number;range?:[number,number]}){
  const interval=range&&range[0]!==range[1]?range.join(' — '):undefined;
- return <span className="b-social-text-counter" aria-label={'Символов: '+count+(limit===undefined?'':' из '+limit)+(interval?'. В совпадающих версиях: '+interval:'')}><span aria-hidden="true">A</span> {interval||count}</span>;
+ return <span className="b-social-text-counter" aria-label={'Символов: '+count+(limit===undefined?'':' из '+limit)+(interval?'. В совпадающих версиях: '+interval:'')}><SocialToolIcon name="count"/> {interval||count}</span>;
 }

@@ -1028,7 +1028,7 @@ export const Editor: FC<{
                 focusText();
               }}
             />
-            {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple accept="image/*,video/mp4" disabled={props.readOnly||loading} aria-label="Загрузить медиа истории" onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
+            {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple accept="image/*,.heic,.heif,video/mp4" disabled={props.readOnly||loading} aria-label="Загрузить медиа истории" onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
             <div className={clsx('flex flex-col', flat && 'mobile:pt-[16px]')}>
               <div className="flex bg-newBgColorInner rounded-b-[6px] cursor-default">
                 {setImages && (

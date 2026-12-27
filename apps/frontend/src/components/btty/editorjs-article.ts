@@ -370,7 +370,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       const el=this.element;
       const picker=document.createElement('input');
       picker.type='file';
-      picker.accept='image/*,video/mp4';
+      picker.accept='image/*,.heic,.heif,video/mp4';
       picker.multiple=true;
       picker.hidden=true;
       picker.setAttribute('aria-label','Загрузить фото или видео в статью');

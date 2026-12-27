@@ -378,6 +378,9 @@ importers:
       googleapis:
         specifier: ^137.1.0
         version: 137.1.0
+      heic-to:
+        specifier: 1.6.7
+        version: 1.6.7
       hot-reload-extension-vite:
         specifier: ^1.0.13
         version: 1.1.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
@@ -10369,6 +10372,9 @@ packages:
   heap-js@2.7.1:
     resolution: {integrity: sha512-EQfezRg0NCZGNlhlDR3Evrw1FVL2G3LhU7EgPoxufQKruNBSYA8MiRPHeWbU+36o+Fhel0wMwM+sLEiBAlNLJA==}
     engines: {node: '>=10.0.0'}
+
+  heic-to@1.6.7:
+    resolution: {integrity: sha512-GCPYNl86u6eZ7mr2aa+uQB+PrQOVKSBYfH8esovr8kh2c6EYQSDYIJ6uhXSmM2hPC8PdBVJ/Trn0jnfM9H9gvg==}
 
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
@@ -28231,6 +28237,8 @@ snapshots:
       tslib: 2.8.1
 
   heap-js@2.7.1: {}
+
+  heic-to@1.6.7: {}
 
   help-me@5.0.0: {}
 

@@ -15,6 +15,7 @@ import Compressor from '@uppy/compressor';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { maxImageBytes, prepareHeicUploads } from './prepare-heic';
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
   override async prepareUpload(fileIDs: string[]) {
@@ -29,7 +30,7 @@ export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
       const name = (f.name ?? '').toLowerCase();
       const isGif = type === 'image/gif' || name.endsWith('.gif');
 
-      return !isGif;
+      return !isGif && !f.meta.convertedFromHeic;
     });
 
     // 2) Let @uppy/compressor do its work (convert/resize/etc)
@@ -68,8 +69,17 @@ export function useUppyUploader(props: {
       },
     });
 
-    // check for valid file types it can be something like this image/*,video/mp4.
-    // If it's an image, I need to replace image/* with image/png, image/jpeg, image/jpeg, image/gif (separately)
+    if (allowedFileTypes.split(',').some(type => type.trim() === 'image/*')) {
+      uppy2.addPreProcessor(async fileIDs => {
+        try {
+          await prepareHeicUploads(uppy2, fileIDs);
+        } catch (error) {
+          if (error instanceof Error) toast.show(error.message, 'warning');
+          throw error;
+        }
+      });
+    }
+
     uppy2.addPreProcessor((fileIDs) => {
       return new Promise<void>((resolve, reject) => {
         const files = uppy2.getFiles();
@@ -140,7 +150,7 @@ export function useUppyUploader(props: {
             const isImage = file.type?.startsWith('image/');
             const isVideo = file.type?.startsWith('video/');
 
-            const maxImageSize = 30 * 1024 * 1024; // 30MB
+            const maxImageSize = maxImageBytes;
             const maxVideoSize = 1000 * 1024 * 1024; // 1GB
 
             if (isImage && file.size > maxImageSize) {

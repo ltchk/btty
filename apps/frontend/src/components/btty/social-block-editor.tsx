@@ -2,7 +2,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,SocialBlock} from './editorjs-content';
 import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSocialBlockMenu,positionSocialInlineToolbar} from './editorjs-tools';
-import {socialClipboardHtml,pasteSocialBlocks} from './editorjs-paste';
+import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
 
@@ -16,6 +16,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
  const [error,setError]=useState(false);
  useEffect(()=>{
   const target=holder.current!;let disposed=false,ready=false,last='',editor:any;
+  let releaseSelection:(()=>void)|undefined;
   const publish=()=>{
    if(!ready||disposed||latest.current.readOnly)return;
    const blocks=Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}}));
@@ -83,10 +84,11 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    } as any);
    instance.current=editor;await editor.isReady;
    if(disposed){editor.destroy?.();return;}
+   releaseSelection=bindSocialBlockSelection(target);
    last=socialBlocksToHtml(Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})));
    decorateEditorJsUi(target);ready=true;queuePosition();
   }).catch(()=>{if(!disposed)setError(true);}).finally(()=>{if(!disposed)latest.current.onReady?.();});
-  return()=>{disposed=true;ready=false;cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
+  return()=>{disposed=true;ready=false;releaseSelection?.();cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
  },[]);
  useEffect(()=>{let active=true;const editor=instance.current;if(editor)void editor.isReady.then(()=>{if(active&&editor.readOnly.isEnabled!==!!readOnly)return editor.readOnly.toggle(!!readOnly);}).catch(()=>{});return()=>{active=false;};},[readOnly]);
  return <div className="b-social-block-editor">{error&&<p role="alert">Не удалось загрузить Editor.js. Исходный текст остаётся в материале; обновите страницу перед редактированием.</p>}<div ref={holder} aria-label="Текст публикации"/>{!error&&<SocialTextLimitAnnotations holder={holder} body={value} warnings={limitWarnings}/>}{error&&<div className="b-editorjs-fallback" dangerouslySetInnerHTML={{__html:cleanBlockHtml(value)}}/>}</div>;

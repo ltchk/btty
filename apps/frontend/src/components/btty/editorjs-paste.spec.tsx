@@ -1,7 +1,7 @@
 import EditorJS from '@editorjs/editorjs';
 import {blockTool} from './editorjs-tools';
 import {htmlToSocialBlocks,socialBlocksToHtml} from './editorjs-content';
-import {socialClipboardHtml,pasteSocialBlocks} from './editorjs-paste';
+import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
 
 const sample='<h2>Подъём и удаление ветвей</h2><p>Дерево было живым.</p><p>Работы прошли в два этапа:</p><ul><li><strong>Удаление ветви.</strong> Верёвка и блок.</li><li><strong>Санитарная обрезка.</strong> <a href="https://www.treesaregood.org/Tree-Owner-Resources/Pruning-Your-Trees">Руководство ISA</a></li></ul>';
 beforeEach(()=>{
@@ -21,6 +21,31 @@ test('clipboard HTML and explicit plain-text HTML share the existing sanitizer; 
  expect(socialClipboardHtml('',sample)).toBe(sample);
  expect(socialClipboardHtml('<p onclick="bad()"><img src="https://example.com/track"><a href="javascript:bad()">Текст</a><script>bad()</script></p>','')).toBe('<p><a>Текст</a></p>');
 });
+test('old Editor.js clipboard wrappers do not add paragraphs around headings or lists',()=>{
+ const legacy='<p><h2>Заголовок</h2></p><p>Текст</p><p><ul><li>Первый</li></ul></p><p></p><p><ol><li>Второй</li></ol></p>';
+ const html=socialClipboardHtml('',legacy)!;
+ expect(htmlToSocialBlocks(html).map(b=>b.data.tag)).toEqual(['h2','p','ul','p','ol']);
+ expect(htmlToSocialBlocks(html)[3].data.text).toBe('');
+});
+test('copy and paste preserve block structure, inline formatting and numbering without extra paragraphs',async()=>{
+ const html='<h2>Заголовок</h2><p>Первый <b>текст</b></p><ul><li>Один</li><li>Два</li></ul><ol start="4"><li>Четыре</li></ol>';
+ const t=await setup(html);
+ const destination=await setup('<p><br></p>');
+ const release=bindSocialBlockSelection(t.holder);
+ try{
+  for(const root of t.roots())root.closest('.ce-block')!.classList.add('ce-block--selected');
+  const clipboard=new Map<string,string>();
+  const copy=new Event('copy',{bubbles:true,cancelable:true});
+  Object.defineProperty(copy,'clipboardData',{value:{setData:(type:string,data:string)=>clipboard.set(type,data)}});
+  t.roots()[1].dispatchEvent(copy);
+  expect(copy.defaultPrevented).toBe(true);
+  expect(clipboard.get('text/html')).toBe(html);
+  const range=document.createRange();range.selectNodeContents(destination.roots()[0]);range.collapse(false);
+  expect(pasteSocialBlocks(destination.editor,destination.holder,range,clipboard.get('text/html')!)).toBe(true);
+  expect(destination.roots().map(root=>root.dataset.bttyTag)).toEqual(['h2','p','ul','ol']);
+  expect(socialBlocksToHtml((await destination.editor.save()).blocks as any)).toBe(html);
+ }finally{release();t.dispose();destination.dispose();}
+},15000);
 test('article exports keep real blocks, the repeated URL and the FAQ as editable text',()=>{
  const url='https://example.com/guide%20one.pdf';
  const article=`<article_html>

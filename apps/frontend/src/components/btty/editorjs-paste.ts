@@ -1,5 +1,5 @@
 import type {API} from '@editorjs/editorjs';
-import {cleanBlockHtml,htmlToSocialBlocks,SocialBlock} from './editorjs-content';
+import {cleanBlockHtml,htmlToSocialBlocks,socialBlocksToHtml,SocialBlock} from './editorjs-content';
 
 // The article export may escape its tags for Markdown. Only unwrap a complete
 // envelope and leave ordinary text, including standalone angle brackets, alone.
@@ -30,7 +30,10 @@ export function socialClipboardHtml(text:string,html:string):string|null{
  const article=unwrapArticle(text);
  const source=/^\s*<(?:h[1-6]|p|ul|ol|blockquote|pre|details)\b[^>]*>/i.test(article)?article:html;
  if(!source)return null;
- return /<details\b|\bhref\s*=\s*["']\[/i.test(source)?cleanArticlePaste(source):cleanBlockHtml(source);
+ // Older Editor.js copies wrap every block in a p. Unwrap only invalid pairs
+ // before the HTML parser turns them into empty paragraphs around the block.
+ const unwrapped=source.replace(/<p>\s*(<(h[1-6]|ul|ol|blockquote|pre)\b[^>]*>[\s\S]*?<\/\2>)\s*<\/p>/gi,'$1');
+ return /<details\b|\bhref\s*=\s*["']\[/i.test(unwrapped)?cleanArticlePaste(unwrapped):cleanBlockHtml(unwrapped);
 }
 
 const meaningful=(html:string)=>{
@@ -39,6 +42,23 @@ const meaningful=(html:string)=>{
 };
 const fragmentHtml=(range:Range)=>{const box=document.createElement('div');box.append(range.cloneContents());return cleanBlockHtml(box.innerHTML);};
 const blockData=(root:HTMLElement,text:string):SocialBlock=>({type:({ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'} as Record<string,string>)[root.dataset.bttyTag!]||(/^h[1-6]$/.test(root.dataset.bttyTag||'')?'heading':'paragraph'),data:{tag:root.dataset.bttyTag||'p',text,...(root.hasAttribute('start')?{start:root.getAttribute('start')!}:{})}});
+
+export function bindSocialBlockSelection(holder:HTMLElement){
+ const selected=()=>Array.from(holder.querySelectorAll<HTMLElement>('.ce-block--selected .b-editorjs-block'));
+ const copy=(event:ClipboardEvent)=>{
+  if(!event.clipboardData||(!holder.contains(event.target as Node)&&!holder.contains(document.activeElement)))return;
+  const roots=selected();
+  if(!roots.length)return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.clipboardData.setData('text/html',socialBlocksToHtml(roots.map(root=>blockData(root,root.innerHTML))));
+  event.clipboardData.setData('text/plain',roots.map(root=>root.innerText??root.textContent).join('\n\n'));
+ };
+ document.addEventListener('copy',copy,true);
+ return ()=>{
+  document.removeEventListener('copy',copy,true);
+ };
+}
 
 // Public synchronous Core operations keep a following Save/account switch from
 // racing paste. Unselected blocks/IDs are retained; only the selected range is
@@ -56,7 +76,8 @@ export function pasteSocialBlocks(api:Pick<API,'blocks'>,holder:HTMLElement,rang
  if(from<0||to<from)return false;
  const before=range.cloneRange();before.selectNodeContents(first);before.setEnd(range.startContainer,range.startOffset);
  const after=range.cloneRange();after.selectNodeContents(last);after.setStart(range.endContainer,range.endOffset);
- const prefix=fragmentHtml(before),suffix=fragmentHtml(after),rows:SocialBlock[]=[];
+ const blank=(root:HTMLElement)=>root.dataset.bttyTag==='p'&&!root.textContent?.trim()&&root.querySelectorAll('br').length<=1;
+ const prefix=blank(first)?'':fragmentHtml(before),suffix=blank(last)?'':fragmentHtml(after),rows:SocialBlock[]=[];
  if(meaningful(prefix)){
   if(first.dataset.bttyTag==='p'&&incoming[0].data.tag==='p')incoming[0].data.text=prefix+incoming[0].data.text;
   else rows.push(blockData(first,prefix));

@@ -2,7 +2,8 @@ import {cleanBlockHtml,SocialBlock,editorJsHtmlRules} from './editorjs-content';
 import {referenceIcons} from './reference-icons';
 import type {API,BlockAPI} from '@editorjs/editorjs';
 const icon=(name:keyof typeof referenceIcons)=>{const i=referenceIcons[name];return `<svg viewBox="${i.viewBox}" fill="${i.fill}" width="20" height="20">${i.body}</svg>`;};
-type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void;article?:boolean};
+import type {articleToolbox} from './editorjs-article';
+type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void;article?:boolean;articleTools?:ReturnType<typeof articleToolbox>};
 
 function emptyItem(element:HTMLElement){
  return !element.textContent?.replace(/[\u200b\ufeff]/g,'').trim()&&!element.querySelector('ul,ol,img');
@@ -127,7 +128,11 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   static get isReadOnlySupported(){return true;}
   static get enableLineBreaks(){return ['pre','ul','ol','blockquote'].includes(tag);}
   static get sanitize(){return {text:editorJsHtmlRules,tag:false,start:false};}
-  static get conversionConfig(){return {export:(data:SocialBlock['data'])=>['ul','ol'].includes(tag)?Array.from(new DOMParser().parseFromString(data.text,'text/html').querySelectorAll('li')).map(li=>li.innerHTML).join('<br>'):data.text,import:'text'};}
+  static get conversionConfig(){
+   // The WordPress toolbox already supplies the formats in renderSettings.
+   if(controls?.article)return undefined;
+   return {export:(data:SocialBlock['data'])=>['ul','ol'].includes(tag)?Array.from(new DOMParser().parseFromString(data.text,'text/html').querySelectorAll('li')).map(li=>li.innerHTML).join('<br>'):data.text,import:'text'};
+  }
   element!:HTMLElement;data:SocialBlock['data'];readOnly:boolean;
   private readonly onBlockKeyDown:(event:KeyboardEvent)=>void;
   constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
@@ -233,14 +238,23 @@ function blockSettings(api:API,block:BlockAPI,root:HTMLElement,controls:BlockCon
   api.caret.setToBlock(block,'end');
  });
  const choices=controls.article ? [
+  formats[5],
   ...(['h1','h2','h3'] as const).map(tag=>({...formats[0],tag,title:'Заголовок '+tag.toUpperCase()})),
-  ...formats.slice(1),
+  ...formats.slice(1,-1),
  ] : formats;
- const items=choices.filter(({tag})=>tag!==current).map(({tag,title,icon})=>({
-  name:controls.article&&tag.startsWith('h')?tag:blockNames[tag],title,icon,onActivate:()=>change(tag),
+ const items=choices.filter(({tag})=>controls.article||tag!==current).map(({tag,title,icon})=>({
+  name:controls.article&&tag.startsWith('h')?tag:blockNames[tag],title,icon,
+  isActive:tag===current,onActivate:()=>tag===current?api.toolbar.close():change(tag),
+ }));
+ const insertions=(controls.articleTools||[]).map(({title,icon,data})=>({
+  name:'insert-'+data.kind,title,icon,onActivate:()=>run(at=>{
+   const replace=current==='p'&&emptyItem(root);
+   api.blocks.insert('article',data,undefined,replace?at:at+1,true,replace,replace?block.id:undefined);
+  }),
  }));
  return [
   ...items,
+  ...insertions,
   {type:'separator' as const},
   {name:'move-up',title:'Переместить вверх',icon:menuIcon('M12 20V4m-7 7 7-7 7 7'),isDisabled:index<=0,onActivate:()=>move(-1)},
   {name:'move-down',title:'Переместить вниз',icon:menuIcon('M12 4v16m-7-7 7 7 7-7'),isDisabled:index>=api.blocks.getBlocksCount()-1,onActivate:()=>move(1)},
@@ -290,9 +304,33 @@ export function blockFormatTool(tag:BlockFormat,title:string,name:keyof typeof r
 }
 
 export function positionSocialBlockMenu(holder:HTMLElement){
- const panel=holder.querySelector<HTMLElement>('.ce-settings .ce-popover--opened > .ce-popover__container');
+ const panel=holder.querySelector<HTMLElement>(':is(.ce-settings,.ce-toolbox) .ce-popover--opened > .ce-popover__container');
  const button=holder.querySelector<HTMLElement>('.ce-toolbar__settings-btn');
- if(!panel||!button||window.innerWidth<=650)return;
+ if(!panel||!button)return;
+ const host=holder.closest<HTMLElement>('.b-social-block-editor');
+ if(host?.dataset.article==='true'){
+  const editor=host.getBoundingClientRect();
+  const area=host.closest('.b-social-edit-area')?.getBoundingClientRect();
+  const block=holder.querySelector<HTMLElement>('.ce-block__content')?.getBoundingClientRect();
+  const anchor=button.getBoundingClientRect();
+  const minLeft=Math.max(8,editor.left);
+  const maxRight=Math.min(window.innerWidth-8,editor.right);
+  const width=Math.min(252,maxRight-minLeft);
+  const left=Math.max(minLeft,Math.min(block?.left??anchor.left,maxRight-width));
+  const topEdge=Math.max(8,area?.top??0);
+  const bottomEdge=Math.min(window.innerHeight-8,area?.bottom??window.innerHeight);
+  const below=anchor.bottom+6,above=anchor.top-6;
+  const down=bottomEdge-below,up=above-topEdge;
+  const preferred=Math.min(420,panel.scrollHeight||420);
+  const showBelow=down>=preferred||down>=up;
+  const height=Math.min(420,showBelow?down:up);
+  panel.style.setProperty('--b-settings-width',width+'px');
+  panel.style.setProperty('--b-settings-height',height+'px');
+  panel.style.setProperty('--b-settings-left',left+'px');
+  panel.style.setProperty('--b-settings-top',(showBelow?below:above-panel.offsetHeight)+'px');
+  return;
+ }
+ if(window.innerWidth<=650)return;
  const anchor=button.getBoundingClientRect();
  const width=panel.offsetWidth,height=panel.offsetHeight;
  if(!width||!height)return;
@@ -334,6 +372,7 @@ export function markTool(tag:string,title:string,name:keyof typeof referenceIcon
 
 // Decorate public Editor.js UI nodes only; retain its commands/keyboard engine.
 export function decorateEditorJsUi(holder:HTMLElement){
+ for(const button of Array.from(holder.querySelectorAll('.ce-toolbar__settings-btn')))button.setAttribute('aria-label','Настройки блока');
  for(const button of Array.from(holder.querySelectorAll('.ce-toolbar__plus')))button.setAttribute('aria-label','Добавить блок');
  const buttons:[string,string,keyof typeof referenceIcons][]=[['button[data-item-name="bold"]','Жирный','bold'],['button.ce-inline-tool--italic','Курсив','italic'],['button.ce-inline-tool--link','Ссылка','link']];
  for(const [selector,label,name] of buttons)for(const button of Array.from(holder.querySelectorAll(selector))){

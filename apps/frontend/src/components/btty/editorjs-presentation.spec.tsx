@@ -1,5 +1,27 @@
 import {positionSocialBlockMenu,positionSocialInlineToolbar,formattedBlockData} from './editorjs-tools';
 
+test.each(['ce-settings','ce-toolbox'])('%s stays next to the article block inside the editor column',kind=>{
+ const host=document.createElement('div');host.className='b-social-block-editor';host.dataset.article='true';
+ host.innerHTML='<div class="ce-block__content"></div><span class="ce-toolbar__settings-btn"></span><div class="'+kind+'"><div class="ce-popover--opened"><div class="ce-popover__container"></div></div></div>';
+ const button=host.querySelector<HTMLElement>('.ce-toolbar__settings-btn')!;
+ const panel=host.querySelector<HTMLElement>('.ce-popover__container')!;
+ host.getBoundingClientRect=()=>({left:210,right:640} as DOMRect);
+ host.querySelector<HTMLElement>('.ce-block__content')!.getBoundingClientRect=()=>({left:242} as DOMRect);
+ Object.defineProperties(panel,{offsetHeight:{value:300},scrollHeight:{value:420}});
+ const height=window.innerHeight;
+ Object.defineProperty(window,'innerHeight',{configurable:true,value:640});
+ try{
+  button.getBoundingClientRect=()=>({left:210,top:250,bottom:275} as DOMRect);
+  positionSocialBlockMenu(host);
+  expect(panel.style.getPropertyValue('--b-settings-left')).toBe('242px');
+  expect(panel.style.getPropertyValue('--b-settings-top')).toBe('281px');
+  expect(panel.style.getPropertyValue('--b-settings-height')).toBe('351px');
+  button.getBoundingClientRect=()=>({left:210,top:540,bottom:565} as DOMRect);
+  positionSocialBlockMenu(host);
+  expect(panel.style.getPropertyValue('--b-settings-top')).toBe('234px');
+ }finally{Object.defineProperty(window,'innerHeight',{configurable:true,value:height});}
+});
+
 test('block settings stay inside a short viewport when neither side has enough room',()=>{
  const holder=document.createElement('div');
  holder.innerHTML='<span class="ce-toolbar__settings-btn"></span><div class="ce-settings"><div class="ce-popover--opened"><div class="ce-popover__container"></div></div></div>';

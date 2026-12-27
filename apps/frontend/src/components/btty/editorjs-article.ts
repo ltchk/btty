@@ -24,15 +24,17 @@ export type ArticleControls = {
   canEdit:()=>boolean;
 };
 
+export function articleToolbox(){
+  return (Object.keys(labels) as ArticleBlock['kind'][]).map(kind=>({
+    title:labels[kind],icon:icon(paths[kind]),data:{...newArticleBlock(kind),choose:kind==='gallery'||kind==='file'},
+  }));
+}
+
 export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement,ArticleBlock>) {
   return class {
     static get isReadOnlySupported(){return true;}
     static get enableLineBreaks(){return true;}
-    static get toolbox(){
-      return (Object.keys(labels) as ArticleBlock['kind'][]).map(kind=>({
-        title:labels[kind],icon:icon(paths[kind]),data:{...newArticleBlock(kind),choose:kind==='gallery'||kind==='file'},
-      }));
-    }
+    static get toolbox(){return articleToolbox();}
     private element=document.createElement('div');
     private data:ArticleBlock;
     private api:API;

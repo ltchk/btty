@@ -1726,11 +1726,26 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
 .btty.b-pmp .b-social-wordpress :is(img,video) { max-width:100%; display:block; }
 
 /* Article tools belong to the selected post version, even in a mixed draft. */
-.btty.b-pmp .b-social-editor[data-article=true] .ce-toolbar__plus { display:flex; }
-.btty.b-pmp .b-social-editor[data-article=true] .ce-toolbar__actions { left:-32px; right:auto; }
-.btty.b-pmp .b-social-editor[data-article=true] .ce-toolbar__settings-btn { visibility:visible; pointer-events:auto; }
+.btty.b-pmp .b-social-editor[data-article=true] .ce-toolbar__settings-btn {
+  display:flex; visibility:visible; pointer-events:auto;
+}
 .btty.b-pmp .b-social-editor[data-article=true] .ce-toolbar .cdx-search-field { display:none; }
-.btty.b-pmp .b-social-editor[data-article=true] .ce-popover:not(.ce-popover--inline) { --width:236px; --max-height:min(420px, 65vh); }
+.btty.b-pmp .b-social-editor[data-article=true] .ce-settings [data-item-name="convert-to"],
+.btty.b-pmp .b-social-editor[data-article=true] .ce-settings .ce-popover-item-separator:has(+ [data-item-name="convert-to"]) { display:none; }
+.btty.b-pmp .b-social-editor[data-article=true] :is(.ce-settings,.ce-toolbox) .ce-popover--opened > .ce-popover__container {
+  position:fixed; inset:var(--b-settings-top) auto auto var(--b-settings-left);
+  --width:var(--b-settings-width,252px); --max-height:var(--b-settings-height,420px);
+  animation:none; transform:none;
+}
+.btty.b-pmp .b-social-editor[data-article=true] :is(.ce-settings,.ce-toolbox) .ce-popover__items {
+  min-height:0; overflow-y:auto; overscroll-behavior:contain;
+}
+.btty.b-pmp .b-social-editor[data-article=true] .ce-toolbox .ce-popover {
+  --border-radius:10px; --padding:6px; --color-background-item-focus:var(--b-control);
+}
+.btty.b-pmp .b-social-editor[data-article=true] .ce-toolbox .ce-popover-item {
+  min-height:36px; padding:4px 8px; gap:8px; border-radius:7px;
+}
 .btty.b-pmp .b-social-editor[data-article=true] .b2:has(.maxMedia\:hidden),
 .btty.b-pmp .b-social-editor[data-article=true] .b-social-pending-media { display:none; }
 .btty.b-pmp .b-social-editor[data-article=true] .b-editorjs-block:is(h1,h2),

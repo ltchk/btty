@@ -1,5 +1,7 @@
 import EditorJS from '@editorjs/editorjs';
 import {blockTool,markTool,socialBlockTools} from './editorjs-tools';
+import {articleTool,articleToolbox} from './editorjs-article';
+import {deserialize,serialize} from 'node:v8';
 import {htmlToSocialBlocks,socialBlocksToHtml} from './editorjs-content';
 
 // Editor.js reads the caret rectangle after moving the selection. jsdom has no layout.
@@ -199,4 +201,39 @@ test('one block menu converts in place, moves the target and requires confirmati
   expect(roots().map(root=>root.textContent)).toEqual(['Второй']);
   expect(changed).toHaveBeenCalledTimes(3);
  }finally{editor.destroy();holder.remove();}
+},15000);
+
+test('WordPress settings offer the same article tools as slash and insert without overwriting text',async()=>{
+ const original=globalThis.structuredClone;
+ globalThis.structuredClone=original||((value)=>deserialize(serialize(value)));
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const holder=document.createElement('div');document.body.append(holder);
+ const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const controls={article:true,articleTools:articleToolbox(),roots,canEdit:()=>true,changed:jest.fn()};
+ const Tool=articleTool({...controls,media:()=>[],upload:jest.fn(),uploadPdf:jest.fn()},new WeakMap());
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks('<p>Первый</p><p>Второй</p>')},
+  tools:{...socialBlockTools(controls),article:{class:Tool,tunes:false}}} as any);
+ const open=async(index:number)=>{
+  editor.caret.setToBlock(index,'end');
+  editor.toolbar.toggleBlockSettings(true);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  return Array.from(holder.querySelectorAll<HTMLElement>('.ce-settings .ce-popover-item'));
+ };
+ try{
+  await editor.isReady;
+  const items=await open(0);
+  expect(items.map(i=>i.textContent)).toEqual(['Текст','Заголовок H1','Заголовок H2','Заголовок H3',
+   'Маркированный список','Нумерованный список','Цитата','Блок кода',...Tool.toolbox.map(item=>item.title),
+   'Переместить вверх','Переместить вниз','Удалить блок']);
+  items.find(i=>i.textContent==='Таблица')!.click();
+  expect(editor.blocks.getBlocksCount()).toBe(3);
+  expect(editor.blocks.getBlockByIndex(1)?.holder.querySelector('table')).toBeTruthy();
+  expect(roots().map(r=>r.textContent)).toEqual(['Первый','Второй']);
+  const empty=editor.blocks.insert('paragraph',{text:'',tag:'p'},undefined,3,true);
+  (await open(3)).find(i=>i.textContent==='Чек-лист')!.click();
+  expect(editor.blocks.getBlocksCount()).toBe(4);
+  expect(editor.blocks.getBlockByIndex(3)?.id).toBe(empty.id);
+  expect(editor.blocks.getBlockByIndex(3)?.holder.querySelector('[type=checkbox]')).toBeTruthy();
+ }finally{editor.destroy();holder.remove();globalThis.structuredClone=original;}
 },15000);

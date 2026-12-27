@@ -5,7 +5,7 @@ import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSoc
 import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
-import {articleTool,type ArticleControls} from './editorjs-article';
+import {articleTool,articleToolbox,type ArticleControls} from './editorjs-article';
 import {articleBlocks,articleMediaIds,type ArticleBlock,type ArticlePart} from './wordpress-article';
 
 type ArticleEditor=Pick<ArticleControls,'media'|'upload'|'uploadPdf'> & {
@@ -97,7 +97,8 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   target.addEventListener('paste',onPaste,true);
   void import('@editorjs/editorjs').then(async({default:EditorJS})=>{
    if(disposed)return;
-   const blockControls={article:!!article,roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
+   const blockControls={article:!!article,articleTools:article?articleToolbox():undefined,
+    roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
    const tools:any={
     ...socialBlockTools(blockControls),
     ...(article?{article:{class:articleTool({

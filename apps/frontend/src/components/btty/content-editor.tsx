@@ -195,7 +195,36 @@ function MediaProgress({uppy,cropTarget}: {
   return <SocialUploadProgress uppy={uppy}/>;
 }
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands}: {
+const noRecipientsMessage = 'Пожалуйста, выберите аккаунты для публикации.';
+
+function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typeof useSocialMediaSizes>) {
+  const {targets,content,formatKey,pictures} = version;
+  const body = formatKey==='story' ? '' : content.body;
+  const accountFor = (target: Destination) => accounts.find(a=>a.integrationId===target.integrationId);
+  const info = (target: Destination) => socialTextInfo(body,content.format,target.platformKey,limitFor(target,version));
+  const infos = targets.map(info);
+  const counter = infos[0] || socialTextInfo(body,content.format,'');
+  const counts = infos.map(info=>info.count);
+  const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
+  const textWarnings: SocialTextWarning[] = [];
+  const mediaWarnings = targets.flatMap(target => {
+    const issues = target.platformKey==='telegram' && formatKey==='story' ? telegramStoryIssues(pictures,sizes)
+      : target.platformKey==='youtube' ? youtubeMediaIssues(pictures,formatKey) : [];
+    return issues.map((issue,i)=>({...issue,integrationId:target.integrationId,clientId:target.clientId+'-'+i,noticeId:'b-social-media-warning-'+target.clientId+'-'+i}));
+  });
+  const formatWarnings = targets.map(target=>({...target,message:formatWarning(target,formatKey,accountFor(target))})).filter(w=>w.message);
+  for (const [index,target] of targets.entries()) {
+    const {count,limit,excess} = infos[index];
+    if (!excess || limit===undefined) continue;
+    const label = ({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[target.platformKey] || platforms[target.platformKey] || target.platformKey;
+    textWarnings.push({...target,platform:target.platformKey,label,accountName:accountFor(target)?.name||label,count,limit,excess,
+      noticeId:'b-social-text-warning-'+target.clientId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+excess+'.'});
+  }
+  return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings};
+}
+
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice}: {
+  showAccountNotice:boolean;
   quickCommands: ReturnType<typeof useSocialQuickCommands>;
   version: SocialVersion;
   number: number;
@@ -240,27 +269,8 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   const {targets, content, formatKey, pictures} = version;
   const story = formatKey==='story';
   const body = story ? '' : content.body;
-  const accountFor = (target: Destination) => accounts.find(a=>a.integrationId===target.integrationId);
-  const info = (target: Destination) => socialTextInfo(body,content.format,target.platformKey,limitFor(target,version));
-  const infos = targets.map(info);
-  const counter = infos[0] || socialTextInfo(body,content.format,'');
+  const {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings} = versionChecks(version,accounts,sizes);
   const hashtags = hashtagCount(counter.text);
-  const counts = infos.map(info=>info.count);
-  const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
-  const textWarnings: SocialTextWarning[] = [];
-  const mediaWarnings = targets.flatMap(target => {
-    const issues = target.platformKey==='telegram' && formatKey==='story' ? telegramStoryIssues(pictures,sizes)
-      : target.platformKey==='youtube' ? youtubeMediaIssues(pictures,formatKey) : [];
-    return issues.map((issue,i)=>({...issue,integrationId:target.integrationId,clientId:target.clientId+'-'+i,noticeId:'b-social-media-warning-'+target.clientId+'-'+i}));
-  });
-  const formatWarnings = targets.map(target=>({...target,message:formatWarning(target,formatKey,accountFor(target))})).filter(w=>w.message);
-  for (const [index,target] of targets.entries()) {
-    const {count,limit,excess} = infos[index];
-    if (!excess || limit===undefined) continue;
-    const label = ({max:'Max',threads:'Threads',youtube:'YouTube','instagram-standalone':'Instagram','tiktok-business':'TikTok',vkontakte:'ВКонтакте',odnoklassniki:'Одноклассники'} as Record<string,string>)[target.platformKey] || platforms[target.platformKey] || target.platformKey;
-    textWarnings.push({...target,platform:target.platformKey,label,accountName:accountFor(target)?.name||label,count,limit,excess,
-      noticeId:'b-social-text-warning-'+target.clientId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+excess+'.'});
-  }
   const thumbnailRatios = Object.fromEntries(Object.entries(sizes).map(([path,size])=>[path,size.width/size.height]));
   const settingsTargets = targets.map(target=>({...target,formatKey,name:accountFor(target)?.name}));
   const nativeTargets = targets.filter(t=>!hasSocialPlatformSettings(t.platformKey) &&
@@ -428,7 +438,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       else update(v=>({...v,content:{...v.content,settings:next}}));
     }}/>}
     <div className="b-social-notices">
-      {!targets.length && <SocialNotice tone="danger">Пожалуйста, выберите аккаунты для публикации.</SocialNotice>}
+      {showAccountNotice && !targets.length && <SocialNotice tone="danger">{noRecipientsMessage}</SocialNotice>}
       <SocialTextLimitMessages warnings={textWarnings.map(w=>({...w,noticeId:'b-social-editor-text-warning-'+w.clientId}))}/>
       {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
       {!!targets.length && story && !pictures.length && <SocialNotice>Добавьте фото или видео для Story.</SocialNotice>}
@@ -556,6 +566,7 @@ export function SocialEditor({
     [rubric,setRubric] = useState<Rubric>(),
     [plan,setPlan] = useState<PostSchedule>(),
     [sendNow,setSendNow] = useState(false),
+    [deliveryNotice,setDeliveryNotice] = useState<string>(),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
     [offsets, setOffsets] = useState<Record<string, string>>({}),
@@ -618,6 +629,7 @@ export function SocialEditor({
   useUnsaved(dirty||uploading);
   const edit = () => {
     setDirty(true);
+    setDeliveryNotice(undefined);
     setPreview(undefined);
   };
   const mediaSizes = useSocialMediaSizes(versions.flatMap(v=>v.pictures));
@@ -883,12 +895,24 @@ export function SocialEditor({
     setRevisions(editorial.revisions);
     setTab('history');
   });
+  function deliveryIssue(mode:'review'|'publish'|'schedule') {
+    const chosen = versions.filter(v=>v.targets.length);
+    if (!chosen.length) return noRecipientsMessage;
+    if (mode==='schedule' && plan && Date.parse(plan.at)<=Date.now())
+      return 'Выберите дату и время публикации в будущем.';
+    for (const version of chosen) {
+      const checks = versionChecks(version,accounts.data||[],mediaSizes);
+      if (!version.pictures.length && !checks.counter.text.trim())
+        return version.formatKey==='story' ? 'Добавьте фото или видео для Story.' : 'Добавьте текст или медиа перед согласованием.';
+      const problem = checks.formatWarnings[0] || checks.textWarnings[0] || checks.mediaWarnings.find(w=>w.tone==='danger');
+      if (problem) return problem.message;
+    }
+  }
   const openDelivery = (mode:'review'|'publish'|'schedule')=>{
+    const issue = deliveryIssue(mode);
+    setDeliveryNotice(issue);
+    if (issue) return;
     void run(async()=>{
-      if (!versions.some(v=>v.targets.length)) throw new Error('Пожалуйста, выберите аккаунты для публикации.');
-      if (versions.some(v=>v.targets.length && !v.pictures.length &&
-        (v.formatKey==='story' || !socialTextInfo(v.content.body,v.content.format,'').text.trim())))
-        throw new Error('Добавьте текст или медиа перед согласованием.');
       const source = dirty || !item ? await save() : item;
       const ready = source.publications.filter(isPublication).every((p:any)=>p.editorialStatus==='APPROVED' && p.activeApprovalId);
       setSendNow(mode==='publish');
@@ -935,6 +959,7 @@ export function SocialEditor({
               <div className="b-social-edit-area">
                 <div className="b-social-compose-stack">
                   {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={version.key}
+                    showAccountNotice={deliveryNotice!==noRecipientsMessage}
                     version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
                     update={change=>updateVersion(version.key,change)}
@@ -946,6 +971,7 @@ export function SocialEditor({
                       rubric={rubric} selectRubric={value=>{setRubric(value);edit();}}
                       plan={plan} zone={zone} saveDraft={saveDraft} saveTemplate={saveTemplate} useTemplate={useTemplate}
                       canUseTemplate={!dirty && !item} selectPlan={value=>{setPlan(value);edit();}}
+                      deliveryNotice={deliveryNotice}
                       schedule={()=>openDelivery('schedule')}
                       publish={()=>openDelivery('publish')} review={()=>openDelivery('review')} history={item?openHistory:undefined}>
                       <button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}

@@ -336,7 +336,37 @@ test('post planning works without an account and keeps the unsaved text when cle
  expect(mockRequest.mock.calls.some(([path])=>path.includes('/review/')||path.includes('/dispatch/'))).toBe(false);
 });
 
-test.each(['Опубликовать','Запланировать'])('publish opens the exact test preview for an approved post with %s and waits for confirmation',async(action)=>{
+test('post planning shows both scheduled actions and leaves the post open when accounts are missing',()=>{
+ render(<SocialEditor/>);body('Без аккаунтов');
+ fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
+ fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
+ const arrow=screen.getByLabelText('Действия публикации',{selector:'summary'});
+ const schedule=screen.getByRole('button',{name:'Запланировать'});
+ const message='Пожалуйста, выберите аккаунты для публикации.';
+ fireEvent.click(schedule);
+ expect(screen.getByText(message).closest('.b-social-delivery-notice')).toBeTruthy();
+ for(const name of ['Запланировать','Согласование']){
+   fireEvent.click(arrow);
+   const menu=within(screen.getByRole('menu',{name:'Действия публикации'}));
+   expect(menu.getAllByRole('menuitem').map(item=>item.textContent)).toEqual(['Запланировать','Согласование']);
+   fireEvent.click(menu.getByRole('menuitem',{name}));
+   expect(arrow.parentElement).toHaveProperty('open',false);
+   expect(screen.getByText(message).closest('.b-social-delivery-notice')).toBeTruthy();
+   expect(text().value).toBe('Без аккаунтов');
+   expect(screen.getByRole('button',{name:'Убрать дату'})).toBeTruthy();
+ }
+ expect(mockRequest).not.toHaveBeenCalled();
+ pick('Редакция');
+ expect(screen.queryByText(message)).toBeNull();
+ body('а'.repeat(5000));
+ fireEvent.click(schedule);
+ expect(document.querySelector('.b-social-delivery-notice')?.textContent).toContain('Лишних символов — 904.');
+ expect(mockRequest).not.toHaveBeenCalled();
+ body('Исправленный текст');
+ expect(document.querySelector('.b-social-delivery-notice')).toBeNull();
+});
+
+test.each(['Опубликовать','Запланировать','Из меню'])('publish opens the exact test preview for an approved post with %s and waits for confirmation',async(action)=>{
  const publication={id:'approved',clientId:'client',kind:'STANDALONE',integrationId:'tg-one',platformKey:'telegram',
    formatKey:'post',content:{body:'Текст',format:'html'},editorialStatus:'APPROVED',activeApprovalId:'approval',deliveryConfig:{mode:'FAKE'}};
  mockLoaded={id:'loaded-social',type:'SOCIAL',version:2,formatKey:'post',title:'Текст',publications:[publication],
@@ -355,7 +385,10 @@ test.each(['Опубликовать','Запланировать'])('publish op
    fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
    expect(mockRequest.mock.calls.some(([path])=>path.includes('/review/'))).toBe(false);
  }
- fireEvent.click(screen.getByRole('button',{name:action}));
+ if(action==='Из меню'){
+   fireEvent.click(screen.getByLabelText('Действия публикации',{selector:'summary'}));
+   fireEvent.click(screen.getByRole('menuitem',{name:'Запланировать'}));
+ }else fireEvent.click(screen.getByRole('button',{name:action}));
  const preview=await screen.findByRole('dialog',{name:'Подтвердить тестовую отправку'},{timeout:10000});
  expect(preview.textContent?.includes('Сейчас')).toBe(!scheduled);
  expect(mockRequest).toHaveBeenCalledWith('/review/preview','POST',expect.objectContaining({purpose:'DISPATCH',

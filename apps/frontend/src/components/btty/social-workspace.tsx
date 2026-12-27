@@ -75,8 +75,8 @@ export function SocialPreview({format, name, platform, picture, body, media, chi
 
 
 // The native details trigger remains usable without a separate popup library.
-export function SocialActionMenu({label, children, trigger, disabled}: {
-  label:string; children:React.ReactNode; trigger?:React.ReactNode; disabled?:boolean;
+export function SocialActionMenu({label, children, trigger, disabled, below}: {
+  label:string; children:React.ReactNode; trigger?:React.ReactNode; disabled?:boolean; below?:boolean;
 }) {
   const element = useRef<HTMLDetailsElement>(null);
   const close = (focus=false) => {
@@ -91,6 +91,10 @@ export function SocialActionMenu({label, children, trigger, disabled}: {
   },[]);
   useEffect(()=>{if(disabled) close();},[disabled]);
   return <details ref={element} className="b-social-action-menu"
+    onToggle={event=>{
+      if(below && event.currentTarget.open)
+        event.currentTarget.querySelector('[role="menu"]')?.scrollIntoView?.({block:'nearest'});
+    }}
     onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) close();}}
     onKeyDown={e=>{
       if(e.key==='Escape'){e.preventDefault();close(true);return;}

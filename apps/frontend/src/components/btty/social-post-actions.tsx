@@ -243,11 +243,12 @@ function PostPlanning({plan,zone,close,save}: {
 }
 
 export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric,selectRubric,plan,zone,
-  saveDraft,saveTemplate,useTemplate,selectPlan,schedule,publish,review,history}: {
+  saveDraft,saveTemplate,useTemplate,selectPlan,schedule,publish,review,history,deliveryNotice}: {
   scope?:string[];disabled:boolean;canUseTemplate:boolean;children:React.ReactNode;
   rubric?:Rubric;selectRubric:(rubric?:Rubric)=>void;plan?:PostSchedule;zone:string;
   saveDraft:()=>void;saveTemplate:(done:(template:SavedTemplate)=>void)=>void;useTemplate:(template:SavedTemplate)=>void;
   selectPlan:(plan?:PostSchedule)=>void;schedule:()=>void;publish:()=>void;review:()=>void;history?:()=>void;
+  deliveryNotice?:string;
 }) {
   const key = scope ? 'btty.social.library.'+JSON.stringify(scope) : '';
   const [library,setLibrary] = useState<PostLibrary>({rubrics:[],templates:[]});
@@ -255,7 +256,12 @@ export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric
   const wall = plan && localInput(plan.at,plan.timeZone);
   const action = plan ? schedule : publish;
   const actionLabel = plan ? 'Запланировать' : 'Опубликовать';
+  const notice = useRef<HTMLDivElement>(null);
   const [error,setError] = useState('');
+  const feedback = deliveryNotice || error;
+  useEffect(()=>{
+    if(feedback) notice.current?.scrollIntoView?.({block:'nearest'});
+  },[feedback]);
   useEffect(()=>{if (key) setLibrary(readLibrary(key));},[key]);
   const remember = (data:PostLibrary)=>{
     try {
@@ -275,6 +281,9 @@ export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric
       {children}
       <RubricPicker disabled={disabled||!key} value={rubric} items={library.rubrics} select={choose}/>
     </div>
+    {feedback && <div className="b-social-delivery-notice" ref={notice}>
+      <SocialNotice tone="danger">{feedback}</SocialNotice>
+    </div>}
     <footer className="b-social-savebar">
       <div className="b-social-draft-group b-social-split-action">
         <button type="button" className="b-social-cta b-social-draft-cta" disabled={disabled} onClick={saveDraft}>В черновик</button>
@@ -302,15 +311,14 @@ export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric
           <button type="button" className="b-social-cta" disabled={disabled} onClick={action}>
             {actionLabel}
           </button>
-          <SocialActionMenu disabled={disabled} label="Действия публикации" trigger={<SocialToolIcon name="arrowDown"/>}>
-            <button type="button" role="menuitem" onClick={publish}><span className="b-social-publish-dot"/>{plan ? 'Опубликовать сейчас' : 'Опубликовать'}</button>
+          <SocialActionMenu disabled={disabled} below={!!plan} label="Действия публикации" trigger={<SocialToolIcon name="arrowDown"/>}>
+            <button type="button" role="menuitem" onClick={action}><span className="b-social-publish-dot"/>{actionLabel}</button>
             <button type="button" role="menuitem" onClick={review}><SocialToolIcon name="arrowRight"/>Согласование</button>
           </SocialActionMenu>
         </div>
       </div>
       {planning && <PostPlanning plan={plan} zone={zone} close={()=>setPlanning(false)}
         save={next=>{setPlanning(false);selectPlan(next);}}/>}
-      {error && <span role="alert">{error}</span>}
     </footer>
   </>;
 }

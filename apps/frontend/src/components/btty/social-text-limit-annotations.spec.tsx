@@ -11,7 +11,7 @@ afterEach(cleanup);
 test('a table contributes to the caption limit and the marker stays aligned with following text',()=>{
  const holder=editor(block('До')+'<div class="b-article-block" data-kind="table"><table data-headings="true"><tbody>'+
   '<tr><th><input value="Работа"></th><th><input value="Срок"></th></tr>'+
-  '<tr><td><input value="Проверка"></td><td><input value="1 день"></td></tr></tbody></table></div>'+block('После'));
+  '<tr><td><textarea>Проверка</textarea></td><td><textarea>1 день</textarea></td></tr></tbody></table></div>'+block('После'));
  const body='<p>До</p><p class="btty-article-table-text">Работа: Проверка · Срок: 1 день</p><p>После</p>';
  const text=socialTextContent(body,'html','instagram');
  expect(socialEditorTextMap(holder,'instagram').text).toBe(text);

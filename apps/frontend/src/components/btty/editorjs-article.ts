@@ -142,28 +142,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           this.change('Пункт '+data.items.length);
         },'+ Пункт'));
       } else if(data.kind==='table') {
-        const table=document.createElement('table');
-        table.dataset.headings=String(data.headings);
-        data.rows.forEach((row,i)=>{
-          const tr=table.insertRow();
-          row.forEach((value,j)=>{
-            const cell=document.createElement(data.headings&&!i?'th':'td');
-            cell.append(this.field('Строка '+(i+1)+', столбец '+(j+1),value,text=>row[j]=text));
-            tr.append(cell);
-          });
-        });
-        el.append(table);
-        const actions=document.createElement('div');
-        actions.append(this.button('Добавить строку',()=>{
-          data.rows.push(data.rows[0].map(()=>''));
-          this.change();
-        },'+ Строка'),this.button('Добавить столбец',()=>{
-          data.rows.forEach(row=>row.push(''));
-          this.change();
-        },'+ Столбец'));
-        if(data.rows.length>1)actions.append(this.button('Убрать последнюю строку',()=>{data.rows.pop();this.change();},'− Строка'));
-        if(data.rows[0].length>1)actions.append(this.button('Убрать последний столбец',()=>{data.rows.forEach(row=>row.pop());this.change();},'− Столбец'));
-        el.append(actions);
+        this.tableBlock(data);
       } else if(data.kind==='file') {
         this.fileBlock(data);
       } else if(data.kind==='spoiler') {
@@ -172,6 +151,99 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       } else {
         el.append(document.createElement('hr'));
       }
+    }
+    private tableBlock(data:Extract<ArticleBlock,{kind:'table'}>){
+      const grid=document.createElement('div');
+      grid.className='b-article-grid';
+      const table=document.createElement('table');
+      table.dataset.headings=String(data.headings);
+      const rows=data.rows;
+      const label=(i:number,j:number)=>'Строка '+(i+1)+', столбец '+(j+1);
+      const insert=(isRow:boolean,index:number)=>{
+        if(isRow)rows.splice(index,0,rows[0].map(()=>''));
+        else rows.forEach(row=>row.splice(index,0,''));
+        this.change(isRow?label(index,0):label(0,index));
+      };
+      const menu=document.createElement('div');
+      menu.className='b-article-grid-menu';
+      menu.setAttribute('popover','auto');
+      let active:HTMLTableCellElement|undefined;
+      const options=(isRow:boolean,button:HTMLButtonElement)=>{
+        if(!active)return;
+        if(menu.offsetWidth){
+          menu.hidePopover();
+          return;
+        }
+        const index=isRow?(active.parentElement as HTMLTableRowElement).rowIndex:active.cellIndex;
+        const count=isRow?rows.length:rows[0].length;
+        const add=(after:boolean)=>this.button(isRow
+          ?'Добавить строку '+(after?'ниже':'выше')
+          :'Добавить столбец '+(after?'справа':'слева'),()=>insert(isRow,index+Number(after)));
+        const remove=this.button(isRow?'Удалить строку':'Удалить столбец',()=>{
+          const filled=isRow?rows[index].some(Boolean):rows.some(row=>row[index]);
+          if(filled&&!remove.dataset.confirm){
+            remove.dataset.confirm='true';
+            remove.textContent='Подтвердить удаление';
+            return;
+          }
+          if(isRow)rows.splice(index,1);
+          else rows.forEach(row=>row.splice(index,1));
+          const next=Math.min(index,count-2);
+          this.change(isRow?label(next,0):label(0,next));
+        });
+        remove.disabled=count===1;
+        menu.replaceChildren(add(false),add(true),remove);
+        menu.showPopover();
+        const anchor=button.getBoundingClientRect();
+        const bounds=grid.getBoundingClientRect();
+        const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-menu.offsetWidth));
+        const top=anchor.bottom+menu.offsetHeight<=window.innerHeight?anchor.bottom:anchor.top-menu.offsetHeight;
+        menu.style.left=left+'px';
+        menu.style.top=Math.max(0,top)+'px';
+        menu.querySelector('button')?.focus({preventScroll:true});
+      };
+      const handle=(isRow:boolean)=>{
+        const button=this.button(isRow?'Настройки строки':'Настройки столбца',()=>options(isRow,button),'');
+        button.className=isRow?'b-grid-row':'b-grid-column';
+        button.setAttribute('aria-haspopup','true');
+        return button;
+      };
+      const rowHandle=handle(true),columnHandle=handle(false);
+      rowHandle.tabIndex=columnHandle.tabIndex=-1;
+      const select=(cell:HTMLTableCellElement)=>{
+        if(this.readOnly||menu.offsetWidth)return;
+        active=cell;
+        const rect=cell.getBoundingClientRect(),bounds=grid.getBoundingClientRect();
+        rowHandle.style.top=rect.top-bounds.top+rect.height/2+'px';
+        columnHandle.style.left=rect.left-bounds.left+rect.width/2+'px';
+        grid.dataset.active='true';
+        rowHandle.tabIndex=columnHandle.tabIndex=0;
+      };
+      rows.forEach((row,i)=>{
+        const tr=table.insertRow();
+        row.forEach((value,j)=>{
+          const cell=document.createElement(data.headings&&!i?'th':'td');
+          const field=this.field(label(i,j),value,text=>row[j]=text,true) as HTMLTextAreaElement;
+          field.rows=1;
+          field.placeholder='';
+          field.onfocus=()=>select(cell);
+          cell.onpointerenter=()=>select(cell);
+          cell.append(field);
+          tr.append(cell);
+        });
+      });
+      grid.append(table);
+      if(!this.readOnly){
+        const plus=(isRow:boolean)=>{
+          const button=this.button(isRow?'Добавить строку':'Добавить столбец',
+            ()=>insert(isRow,isRow?rows.length:rows[0].length),'');
+          button.className=isRow?'b-grid-add-row':'b-grid-add-column';
+          button.innerHTML=icon('M12 7v10M7 12h10');
+          return button;
+        };
+        grid.append(plus(false),plus(true),rowHandle,columnHandle,menu);
+      }
+      this.element.append(grid);
     }
     private fileBlock(data:Extract<ArticleBlock,{kind:'file'}>){
       const el=this.element;

@@ -228,7 +228,15 @@ test('WordPress settings offer the same article tools as slash and insert withou
    'Переместить вверх','Переместить вниз','Удалить блок']);
   items.find(i=>i.textContent==='Таблица')!.click();
   expect(editor.blocks.getBlocksCount()).toBe(3);
-  expect(editor.blocks.getBlockByIndex(1)?.holder.querySelector('table')).toBeTruthy();
+  const table=editor.blocks.getBlockByIndex(1)!.holder;
+  const cell=table.querySelector('textarea')!;
+  cell.value='Работа';
+  cell.dispatchEvent(new Event('input',{bubbles:true}));
+  table.querySelector<HTMLButtonElement>('[aria-label="Добавить столбец"]')!.click();
+  table.querySelector<HTMLButtonElement>('[aria-label="Добавить строку"]')!.click();
+  expect(Array.from(table.querySelectorAll('tr'),row=>Array.from(row.querySelectorAll('textarea'),field=>field.value)))
+   .toEqual([['Работа','',''],['','',''],['','','']]);
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Строка 3, столбец 1');
   expect(roots().map(r=>r.textContent)).toEqual(['Первый','Второй']);
   const empty=editor.blocks.insert('paragraph',{text:'',tag:'p'},undefined,3,true);
   (await open(3)).find(i=>i.textContent==='Чек-лист')!.click();

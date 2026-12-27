@@ -34,7 +34,7 @@ import { AccountAvatar } from './account-avatar';
 import { socialSelectionExtensions, renderSocialSelectionToolbar } from './social-selection-toolbar';
 import { BttyIcon } from './icons';
 import { BttyNativeLocale } from './native-locale';
-import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialActionMenu, SocialNotice, socialFormatLabel } from './social-workspace';
+import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialNotice, socialFormatLabel } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
@@ -63,6 +63,7 @@ import {newSocialVersion,readSocialVersions,postUrl,type Content,type Destinatio
 import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachmentFields} from './social-post-tools';
 import {SocialToolIcon} from './social-tool-icons';
 import {SocialPollPreview} from './social-poll';
+import {SocialPostActions,readRubric,readPostSchedule,type Rubric,type PostSchedule} from './social-post-actions';
 
 const labels: Record<string, string> = {
   post: 'Пост',
@@ -552,6 +553,9 @@ export function SocialEditor({
     [title, setTitle] = useState(''),
     [versions,setVersions] = useState(()=>[newSocialVersion('initial',labels[initialFormat] ? initialFormat : 'post')]),
     [dirty, setDirty] = useState(false),
+    [rubric,setRubric] = useState<Rubric>(),
+    [plan,setPlan] = useState<PostSchedule>(),
+    [sendNow,setSendNow] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
     [offsets, setOffsets] = useState<Record<string, string>>({}),
@@ -601,6 +605,8 @@ export function SocialEditor({
     setItem(value);
     materialId.current = value.id;
     setTitle(value.title);
+    setRubric(readRubric(value.common?.content?.settings?.bttyRubric));
+    setPlan(readPostSchedule(value.common?.content?.settings?.bttySchedule));
     setVersions(readSocialVersions(value,asset=>url(asset,value.id)));
   }, [loaded.data]);
   useEffect(() => {
@@ -749,6 +755,10 @@ export function SocialEditor({
     }
     const common = unassigned ? base.content : item?.common?.content || empty;
     const settings: Record<string,any> = {...common.settings};
+    if (rubric) settings.bttyRubric=rubric;
+    else delete settings.bttyRubric;
+    if (plan) settings.bttySchedule=plan;
+    else delete settings.bttySchedule;
     const fields = drafts.map(({firstComment,location,locationPoint,attachments})=>firstComment || location || Object.keys(attachments||{}).length
       ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments} : null);
     if (fields.some(Boolean)) settings.bttyEditorFields=fields;
@@ -799,11 +809,12 @@ export function SocialEditor({
     const number = versionNumbers.get(publicationId);
     return versions.length > 1 && number ? 'Версия '+number+' · ' : '';
   };
-  async function prepare(purpose: string) {
+  async function prepare(purpose: string, immediate?:{plan?:PostSchedule}) {
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
-    if (dirty) throw new Error('Сначала сохраните изменения.');
+    if (dirty && !immediate) throw new Error('Сначала сохраните изменения.');
     let fresh = await request('/content/' + materialId.current);
-    const chosen = fresh.publications.filter((p: any) => isPublication(p) && (!selected.length || selected.includes(p.id)));
+    const selection = immediate ? [] : selected;
+    const chosen = fresh.publications.filter((p: any) => isPublication(p) && (!selection.length || selection.includes(p.id)));
     if (!chosen.length) throw new Error('Выберите хотя бы один канал.');
     // Explicit test-only configuration. No real transport is selectable here.
     if (['APPROVE', 'DISPATCH'].includes(purpose)) {
@@ -831,26 +842,67 @@ export function SocialEditor({
       fresh = await request('/content/' + fresh.id);
       setItem(fresh);
     }
-    const schedule = {when:'NOW',timeZone:zone};
+    const schedule = (immediate ? immediate.plan : sendNow ? undefined : plan) || {when:'NOW',timeZone:zone};
+    const overrides = purpose!=='DISPATCH' || immediate ? [] : chosen.filter((p:any)=>individual[p.id]).map((p:any)=>({
+      publicationId:p.id,when:'SCHEDULE',at:resolveScheduleTime(individual[p.id],accountZones[p.id] || zone,offsets[p.id]),timeZone:accountZones[p.id] || zone,
+    }));
     const v = await request('/review/preview', 'POST', {
       purpose,
-      selection: selected.length
+      selection: selection.length
         ? { kind: 'SELECTED', publicationIds: chosen.map((p:any)=>p.id) }
         : { kind: 'ALL_CURRENT_CONTENT', contentItemId: fresh.id },
       ...(purpose === 'DISPATCH'
         ? {
             schedule,
-            plans: chosen.filter((p:any)=>individual[p.id]).map((p:any)=>({
-              publicationId:p.id,when:'SCHEDULE',at:resolveScheduleTime(individual[p.id],accountZones[p.id] || zone,offsets[p.id]),timeZone:accountZones[p.id] || zone,
-            })),
+            plans: overrides,
           }
         : {}),
     });
     const members=await Promise.all(v.members.map(async(m:any)=>({...m,content:await request('/content/'+m.contentItemId+'/revisions/'+m.snapshot.revisionId)})));
     const draftOnly = new Set(fresh.publications.filter((p:any)=>p.platformKey===null).map((p:any)=>p.id));
     const excluded = v.excluded?.filter((e:any)=>!draftOnly.has(e.publicationId));
-    setPreview({ ...v,members,excluded, purpose, key: id() });
+    const plans = purpose==='DISPATCH' ? members.map((member:any)=>
+      overrides.find((p:any)=>p.publicationId===member.publicationId) || {...schedule,publicationId:member.publicationId}) : [];
+    setPreview({ ...v,members,excluded,plans,purpose,key:id() });
   }
+  const saveDraft = ()=>void run(async()=>{await save();},'Черновик сохранён');
+  const saveTemplate = (done:(template:{id:string;title:string})=>void)=>void run(async()=>{
+    const source = dirty || !item ? await save() : item;
+    const title = ('Шаблон · '+source.title).slice(0,300);
+    const copy = await write('/content/'+source.id+'/duplicate','POST',{expectedVersion:source.version,title});
+    done({id:copy.id,title:source.title});
+  },'Шаблон сохранён');
+  const useTemplate = (template:{id:string;title:string})=>void run(async()=>{
+    const source = await request('/content/'+template.id);
+    const copy = await write('/content/'+source.id+'/duplicate','POST',{expectedVersion:source.version,title:template.title});
+    window.location.assign('/btty/content/'+copy.id);
+  },'Создан черновик из шаблона');
+  const openHistory = ()=>void run(async()=>{
+    const [delivery,editorial] = await Promise.all([request('/content/'+materialId.current+'/delivery-history'),request('/content/'+materialId.current+'/history')]);
+    setHistory(delivery);
+    setRevisions(editorial.revisions);
+    setTab('history');
+  });
+  const openDelivery = (mode:'review'|'publish'|'schedule')=>{
+    void run(async()=>{
+      if (!versions.some(v=>v.targets.length)) throw new Error('Пожалуйста, выберите аккаунты для публикации.');
+      if (versions.some(v=>v.targets.length && !v.pictures.length &&
+        (v.formatKey==='story' || !socialTextInfo(v.content.body,v.content.format,'').text.trim())))
+        throw new Error('Добавьте текст или медиа перед согласованием.');
+      const source = dirty || !item ? await save() : item;
+      const ready = source.publications.filter(isPublication).every((p:any)=>p.editorialStatus==='APPROVED' && p.activeApprovalId);
+      setSendNow(mode==='publish');
+      setSelected([]);
+      setIndividual({});
+      setOffsets({});
+      setAccountZones({});
+      if (mode!=='review' && ready) {
+        await prepare('DISPATCH',{plan:mode==='schedule' ? plan : undefined});
+      } else {
+        setTab('delivery');
+      }
+    });
+  };
   async function confirm() {
     await request(
       preview.purpose === 'DISPATCH' ? '/dispatch/confirm' : '/review/confirm',
@@ -889,39 +941,21 @@ export function SocialEditor({
                     selectAccounts={(selection,checked)=>selectAccounts(version,selection,checked)}
                     duplicate={versions.length>1?()=>duplicateVersion(version.key):undefined}
                     remove={versions.length>1?()=>removeVersion(version.key):undefined}/>)}
-                  <WriteOnly><button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}
-                    onClick={()=>duplicateVersion(versions[versions.length-1].key)}>
-                    <BttyIcon name="plus"/>Версия поста
-                  </button></WriteOnly>
-                <footer className="b-social-savebar">
-                  <div className="b-social-draft-group b-social-split-action">
-                    <WriteOnly><button type="button" className="b-social-cta b-social-draft-cta" disabled={busy || uploading} onClick={() => void run(async () => {await save();}, 'Черновик сохранён')}>В черновик</button></WriteOnly>
-                    <SocialActionMenu label="Действия с черновиком">
-                      <button type="button" role="menuitem" disabled={busy || !item} onClick={() => void run(async () => {
-                        const [delivery,editorial] = await Promise.all([request('/content/'+materialId.current+'/delivery-history'),request('/content/'+materialId.current+'/history')]);
-                        setHistory(delivery);setRevisions(editorial.revisions);setTab('history');
-                      })}><BttyIcon name="history" />История</button>
-                    </SocialActionMenu>
-                  </div>
-                  <div className="b-social-publish-actions">
-                    <button type="button" className="b-social-cta" disabled={busy || uploading} onClick={() => setTab('planning')}>Выбор даты</button>
-                    <WriteOnly><div className="b-social-split-action b-social-approve-group">
-                      <button type="button" className="b-social-cta" disabled={busy || uploading} onClick={() => setTab('delivery')}>Согласовать</button>
-                      <SocialActionMenu label="Действия согласования">
-                        <button type="button" role="menuitem" disabled={busy || uploading} onClick={()=>setTab('delivery')}><BttyIcon name="review" />Согласование</button>
-                        {[
-                          {purpose:'SUBMIT',label:'Отправить на согласование'},
-                          {purpose:'APPROVE',label:'Согласовать'},
-                          {purpose:'RETURN',label:'Вернуть на доработку'},
-                          {purpose:'REVOKE',label:'Отозвать согласование'},
-                        ].map(action=><button type="button" role="menuitem" key={action.purpose} disabled={busy || uploading || dirty || !pubs.length}
-                          title={dirty || !item ? 'Сначала сохраните черновик' : undefined}
-                          onClick={()=>void run(()=>prepare(action.purpose))}>{action.label}</button>)}
-                      </SocialActionMenu>
-                    </div></WriteOnly>
-                  </div>
+                  <WriteOnly>
+                    <SocialPostActions scope={quickCommands.scope} disabled={busy||uploading||!!contentId&&!item}
+                      rubric={rubric} selectRubric={value=>{setRubric(value);edit();}}
+                      plan={plan} zone={zone} saveDraft={saveDraft} saveTemplate={saveTemplate} useTemplate={useTemplate}
+                      canUseTemplate={!dirty && !item} selectPlan={value=>{setPlan(value);edit();}}
+                      schedule={()=>openDelivery('schedule')}
+                      publish={()=>openDelivery('publish')} review={()=>openDelivery('review')} history={item?openHistory:undefined}>
+                      <button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}
+                        onClick={()=>duplicateVersion(versions[versions.length-1].key)}>
+                        <BttyIcon name="plus"/>Версия поста
+                      </button>
+                    </SocialPostActions>
+                  </WriteOnly>
+                  {!writable && item && <button type="button" className="b-social-cta" onClick={openHistory}>История</button>}
                   <span className="sr-only" role="status">{dirty ? 'Не сохранено' : item ? 'Сохранено' : 'Черновик'}</span>
-                </footer>
               </div>
               </div>
               <aside className="b-social-preview-panel b-stack" id="b-social-right-panel"
@@ -944,10 +978,10 @@ export function SocialEditor({
               </aside>
             </SocialPreviewColumns>
           )}
-          {(tab === 'delivery' || tab === 'planning') && (
+          {tab === 'delivery' && (
             <div className="b-social-delivery b-stack">
               <Action secondary onClick={()=>setTab('edit')}>Вернуться к публикации</Action>
-              <section className="b-home-panel b-stack b-social-review" hidden={tab === 'planning'} aria-label="Согласование">
+              <section className="b-home-panel b-stack b-social-review" aria-label="Согласование">
               <h2>Согласование</h2>
               <p className="b-muted">
                 Реальные отправки заблокированы. Согласование привязано к
@@ -1023,6 +1057,7 @@ export function SocialEditor({
               </section>
               <section className="b-home-panel b-stack b-social-planning" id="b-social-planning" aria-label="Планирование тестовых публикаций">
                 <h2>Планирование</h2>
+                <p>{!sendNow && plan ? 'Дата публикации · '+dateText(plan.at,plan.timeZone) : 'Отправка после подтверждения'}</p>
                 <p className="b-muted">Только тестовая отправка. {selected.length ? 'Выбрано аккаунтов: ' + selected.length : 'Все подходящие аккаунты материала'}. Для отправки требуется действующее согласование.</p>
                 <WriteOnly>
                 <div className="b-social-account-times b-stack">
@@ -1162,7 +1197,7 @@ export function SocialEditor({
             ))}
             {preview.plans?.map((p: any) => (
               <p key={p.publicationId}>
-                {p.when === 'NOW' ? 'Сейчас' : dateText(p.at)} · {p.timeZone}
+                {p.when === 'NOW' ? 'Сейчас' : dateText(p.at,p.timeZone)} · {p.timeZone}
               </p>
             ))}
             <Action

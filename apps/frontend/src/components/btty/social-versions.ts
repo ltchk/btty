@@ -104,7 +104,7 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
 // editors have their own revisions, without a platform or a recipient.
 export function readSocialVersions(item: any, path: (id: string) => string): SocialVersion[] {
   const common = item.common?.content || {body: '', format: 'html'};
-  const {bttyPostVersions, bttyEditorFields, ...settings} = common.settings || {};
+  const {bttyPostVersions, bttyEditorFields, bttyRubric, bttySchedule, ...settings} = common.settings || {};
   const pictures = (content: Content) => (content.media || []).map(({assetVersionId}) =>
     ({id: assetVersionId, path: path(assetVersionId), frozen: true}));
   const unassigned: SocialVersion = {

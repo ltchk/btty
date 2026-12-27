@@ -73,6 +73,7 @@ beforeEach(()=>{
 afterEach(()=>{
  cleanup();mockRole='ADMIN';mockRequest.mockReset();
  localStorage.removeItem('btty.social.quick-commands.'+JSON.stringify(mockCommands.scope));
+ localStorage.removeItem('btty.social.library.'+JSON.stringify(mockCommands.scope));
 });
 
 test('the footer and annotations follow only the channels in their editor',()=>{
@@ -234,6 +235,117 @@ test('read-only role can inspect versions but cannot alter recipients/content/fo
   expect((screen.getByRole('button',{name:'Post',exact:true}) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button',{name:'В черновик'})).toBeNull();
   expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('post actions save a rubric and a reusable template through the protected copy API',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(path==='/content' && method==='POST')return {id:'post'};
+   if(method==='PATCH'){saved=data;return {};}
+   if(path==='/content/post/duplicate')return {id:'saved-template'};
+   return {id:'post',title:'Текст',version:2,formatKey:'post',common:{content:saved?.common},publications:[]};
+ });
+ render(<SocialEditor/>);body('Текст');
+ const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name,exact:true}));
+ click('Выбрать рубрику');click('Создать рубрику');
+ fireEvent.change(screen.getByRole('textbox',{name:'Название'}),{target:{value:'Сад'}});
+ fireEvent.click(screen.getByRole('radio',{name:'Цвет 3'}));
+ click('Сохранить');
+ fireEvent.click(screen.getByLabelText('Действия с черновиком',{selector:'summary'}));
+ fireEvent.click(screen.getByRole('menuitem',{name:'Сохранить в шаблон'}));
+ await waitFor(()=>expect(mockRequest).toHaveBeenCalledWith('/content/post/duplicate','POST',
+   {expectedVersion:2,title:'Шаблон · Текст'},expect.any(String)));
+ expect(saved.common.settings.bttyRubric).toEqual({name:'Сад',color:'#fbc156'});
+ cleanup();render(<SocialEditor/>);
+ click('Выбрать рубрику');click('Сад');
+ cleanup();render(<SocialEditor/>);
+ fireEvent.click(screen.getByLabelText('Действия с черновиком',{selector:'summary'}));
+ expect(screen.getByRole('menuitem',{name:'Из шаблона «Текст»'})).toBeTruthy();
+});
+
+test('post planning keeps the editor open until the scheduled action is pressed',async()=>{
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(path==='/content' && method==='POST')return {id:'post'};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'post',title:'Текст',version:2,formatKey:'post',common:{content:saved?.common},
+     publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides}))};
+ });
+ render(<SocialEditor/>);body('Текст');pick('Редакция');
+ fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
+ const dialog=within(screen.getByRole('dialog',{name:'Планирование'}));
+ const today=dialog.getByRole('button',{current:'date'});
+ const tomorrow=dialog.getAllByRole('button').find(b=>!b.hasAttribute('disabled') &&
+   (b.getAttribute('aria-label')||'')>(today.getAttribute('aria-label')||'') && /^\d/.test(b.getAttribute('aria-label')||''));
+ if(tomorrow){
+   fireEvent.click(tomorrow);
+   expect(today.getAttribute('aria-pressed')).toBe('false');
+   expect(today.getAttribute('aria-current')).toBe('date');
+ }
+ fireEvent.click(dialog.getByRole('button',{name:'Следующий месяц'}));
+ const day=dialog.getAllByRole('button').find(b=>/^\d{4}-\d{2}-\d{2}$/.test(b.getAttribute('aria-label')||'') && !b.hasAttribute('disabled'))!;
+ fireEvent.click(day);
+ fireEvent.change(dialog.getByRole('textbox',{name:'Часы'}),{target:{value:'12'}});
+ fireEvent.change(dialog.getByRole('textbox',{name:'Минуты'}),{target:{value:'30'}});
+ fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+ expect(screen.queryByRole('region',{name:'Согласование'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Планирование'})).toBeNull();
+ expect(saved).toBeUndefined();
+ const label=day.getAttribute('aria-label')!.split('-').reverse().join('.')+' 12:30';
+ fireEvent.click(screen.getByRole('button',{name:label}));
+ const reopened=within(screen.getByRole('dialog',{name:'Планирование'}));
+ fireEvent.click(reopened.getByRole('button',{name:'Закрыть'}));
+ fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
+ await screen.findByRole('region',{name:'Согласование'});
+ expect(saved.common.settings.bttySchedule.at).toContain(day.getAttribute('aria-label')+'T12:30');
+ expect(mockRequest.mock.calls.some(([path])=>path.includes('/dispatch/confirm'))).toBe(false);
+ fireEvent.click(screen.getByRole('button',{name:'Вернуться к публикации'}));
+ fireEvent.click(screen.getByRole('button',{name:'Убрать дату'}));
+ expect(screen.queryByRole('button',{name:label})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Опубликовать'}));
+ await screen.findByRole('region',{name:'Согласование'});
+ expect(saved.common.settings.bttySchedule).toBeUndefined();
+ expect(mockRequest.mock.calls.some(([path])=>path.includes('/dispatch/confirm'))).toBe(false);
+});
+
+test('post planning works without an account and keeps the unsaved text when clearing the date',()=>{
+ render(<SocialEditor/>);body('Черновик без каналов');
+ fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
+ const dialog=within(screen.getByRole('dialog',{name:'Планирование'}));
+ fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+ expect(screen.getByRole('button',{name:'Убрать дату'})).toBeTruthy();
+ expect(screen.queryByRole('button',{name:'Опубликовать'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Убрать дату'}));
+ expect(screen.getByRole('button',{name:'Опубликовать'})).toBeTruthy();
+ expect(text().value).toBe('Черновик без каналов');
+ expect(mockRequest.mock.calls.some(([path])=>path.includes('/review/')||path.includes('/dispatch/'))).toBe(false);
+});
+
+test.each(['Опубликовать','Запланировать'])('publish opens the exact test preview for an approved post with %s and waits for confirmation',async(action)=>{
+ const publication={id:'approved',clientId:'client',kind:'STANDALONE',integrationId:'tg-one',platformKey:'telegram',
+   formatKey:'post',content:{body:'Текст',format:'html'},editorialStatus:'APPROVED',activeApprovalId:'approval',deliveryConfig:{mode:'FAKE'}};
+ mockLoaded={id:'loaded-social',type:'SOCIAL',version:2,formatKey:'post',title:'Текст',publications:[publication],
+   common:{content:{body:'',format:'html',settings:{bttyPostVersions:[['client']]}}}};
+ mockRequest.mockImplementation(async(path:string)=>{
+   if(path==='/review/preview')return {members:[{publicationId:publication.id,contentItemId:mockLoaded.id,
+     snapshot:{integrationId:'tg-one',revisionId:'revision'},version:1}]};
+   if(path.endsWith('/revisions/revision'))return publication.content;
+   return mockLoaded;
+ });
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text().value).toBe('Текст'));
+ const scheduled=action!=='Опубликовать';
+ if(scheduled){
+   fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
+   fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
+   expect(mockRequest.mock.calls.some(([path])=>path.includes('/review/'))).toBe(false);
+ }
+ fireEvent.click(screen.getByRole('button',{name:action}));
+ const preview=await screen.findByRole('dialog',{name:'Подтвердить тестовую отправку'},{timeout:10000});
+ expect(preview.textContent?.includes('Сейчас')).toBe(!scheduled);
+ expect(mockRequest).toHaveBeenCalledWith('/review/preview','POST',expect.objectContaining({purpose:'DISPATCH',
+   schedule:expect.objectContaining({when:scheduled ? 'SCHEDULE' : 'NOW'})}));
+ expect(mockRequest.mock.calls.some(([path])=>path.includes('/dispatch/confirm'))).toBe(false);
 });
 
 test('draft with no accounts uses only BTTY content API, without fabricated WordPress/MASTER targets',async()=>{

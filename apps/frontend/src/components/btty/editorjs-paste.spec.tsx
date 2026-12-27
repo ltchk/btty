@@ -5,6 +5,7 @@ import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './
 
 const sample='<h2>Подъём и удаление ветвей</h2><p>Дерево было живым.</p><p>Работы прошли в два этапа:</p><ul><li><strong>Удаление ветви.</strong> Верёвка и блок.</li><li><strong>Санитарная обрезка.</strong> <a href="https://www.treesaregood.org/Tree-Owner-Resources/Pruning-Your-Trees">Руководство ISA</a></li></ul>';
 beforeEach(()=>{
+ if(!Range.prototype.getBoundingClientRect)Range.prototype.getBoundingClientRect=()=>({top:0,bottom:0} as DOMRect);
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
 });
@@ -31,7 +32,7 @@ test('copy and paste preserve block structure, inline formatting and numbering w
  const html='<h2>Заголовок</h2><p>Первый <b>текст</b></p><ul><li>Один</li><li>Два</li></ul><ol start="4"><li>Четыре</li></ol>';
  const t=await setup(html);
  const destination=await setup('<p><br></p>');
- const release=bindSocialBlockSelection(t.holder);
+ const release=bindSocialBlockSelection(t.holder,t.editor,()=>true,jest.fn());
  try{
   for(const root of t.roots())root.closest('.ce-block')!.classList.add('ce-block--selected');
   const clipboard=new Map<string,string>();
@@ -45,6 +46,23 @@ test('copy and paste preserve block structure, inline formatting and numbering w
   expect(destination.roots().map(root=>root.dataset.bttyTag)).toEqual(['h2','p','ul','ol']);
   expect(socialBlocksToHtml((await destination.editor.save()).blocks as any)).toBe(html);
  }finally{release();t.dispose();destination.dispose();}
+},15000);
+test.each(['Backspace','Delete'])('%s on all selected blocks leaves one empty paragraph with the caret',async key=>{
+ const t=await setup(sample);
+ const changed=jest.fn(),release=bindSocialBlockSelection(t.holder,t.editor,()=>true,changed);
+ try{
+  for(const root of t.roots())root.closest('.ce-block')!.classList.add('ce-block--selected');
+  const clear=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});
+  t.roots()[1].dispatchEvent(clear);
+  expect(clear.defaultPrevented).toBe(true);
+  expect(t.roots().map(root=>root.dataset.bttyTag)).toEqual(['p']);
+  const empty=t.roots()[0];
+  expect(empty.textContent).toBe('');
+  expect(empty.contains(window.getSelection()!.anchorNode)).toBe(true);
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(t.holder.querySelector('.ce-block--selected')).toBeNull();
+  expect(empty.dataset.placeholder).toBe('Напишите текст');
+ }finally{release();t.dispose();}
 },15000);
 test('article exports keep real blocks, the repeated URL and the FAQ as editable text',()=>{
  const url='https://example.com/guide%20one.pdf';

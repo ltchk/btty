@@ -43,7 +43,7 @@ const meaningful=(html:string)=>{
 const fragmentHtml=(range:Range)=>{const box=document.createElement('div');box.append(range.cloneContents());return cleanBlockHtml(box.innerHTML);};
 const blockData=(root:HTMLElement,text:string):SocialBlock=>({type:({ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'} as Record<string,string>)[root.dataset.bttyTag!]||(/^h[1-6]$/.test(root.dataset.bttyTag||'')?'heading':'paragraph'),data:{tag:root.dataset.bttyTag||'p',text,...(root.hasAttribute('start')?{start:root.getAttribute('start')!}:{})}});
 
-export function bindSocialBlockSelection(holder:HTMLElement){
+export function bindSocialBlockSelection(holder:HTMLElement,api:Pick<API,'blocks'|'caret'>,canEdit:()=>boolean,changed:()=>void){
  const selected=()=>Array.from(holder.querySelectorAll<HTMLElement>('.ce-block--selected .b-editorjs-block'));
  const copy=(event:ClipboardEvent)=>{
   if(!event.clipboardData||(!holder.contains(event.target as Node)&&!holder.contains(document.activeElement)))return;
@@ -54,9 +54,27 @@ export function bindSocialBlockSelection(holder:HTMLElement){
   event.clipboardData.setData('text/html',socialBlocksToHtml(roots.map(root=>blockData(root,root.innerHTML))));
   event.clipboardData.setData('text/plain',roots.map(root=>root.innerText??root.textContent).join('\n\n'));
  };
+ const clear=(event:KeyboardEvent)=>{
+  if((event.key!=='Backspace'&&event.key!=='Delete')||event.isComposing||!canEdit())return;
+  const roots=selected();
+  if(!roots.length)return;
+  const blocks=roots.map(root=>api.blocks.getBlockByElement(root));
+  const first=blocks[0];
+  if(!first||blocks.some(block=>!block))return;
+  const index=api.blocks.getBlockIndex(first.id);
+  if(index<0)return;
+  event.preventDefault();
+  event.stopPropagation();
+  for(const block of blocks.slice(1).reverse())api.blocks.delete(api.blocks.getBlockIndex(block!.id));
+  const paragraph=api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,index,true,true,first.id);
+  api.caret.setToBlock(paragraph,'start');
+  changed();
+ };
  document.addEventListener('copy',copy,true);
+ holder.addEventListener('keydown',clear,true);
  return ()=>{
   document.removeEventListener('copy',copy,true);
+  holder.removeEventListener('keydown',clear,true);
  };
 }
 

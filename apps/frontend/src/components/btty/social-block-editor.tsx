@@ -84,7 +84,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    } as any);
    instance.current=editor;await editor.isReady;
    if(disposed){editor.destroy?.();return;}
-   releaseSelection=bindSocialBlockSelection(target);
+   releaseSelection=bindSocialBlockSelection(target,editor,blockControls.canEdit,blockControls.changed);
    last=socialBlocksToHtml(Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})));
    decorateEditorJsUi(target);ready=true;queuePosition();
   }).catch(()=>{if(!disposed)setError(true);}).finally(()=>{if(!disposed)latest.current.onReady?.();});

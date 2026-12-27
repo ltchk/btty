@@ -588,6 +588,7 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   return <section className="b-social-preview b-social-preview-item" aria-label={(platforms[platform] || platform)+' · '+name}
     data-telegram={telegram||undefined} data-max={max||undefined} data-vk={vk||undefined} data-instagram={instagram||undefined}
     data-threads={threads||undefined} data-youtube={youtube||undefined} data-tiktok={tiktok||undefined} data-ok={ok||undefined} data-story={story?platform:undefined}>
+    {wordpress && <div className="b-wordpress-label">Wordpress</div>}
     {!story && !telegram && !vk && !instagram && !max && !threads && !youtube && !tiktok && !ok && !wordpress &&
       <p className="b-social-preview-channel">{platforms[platform]||platform} · {labels[formatKey]}</p>}
     <div className="b-social-preview-frame" data-format={formatKey}>

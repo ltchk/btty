@@ -611,6 +611,7 @@ test('one title above the body follows WordPress and YouTube in the same version
    expect(field().compareDocumentPosition(text()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
    fireEvent.change(field(),{target:{value:'Первый заголовок'}});
    expect(document.querySelector('.b-social-wordpress h1')?.textContent).toBe('Первый заголовок');
+   expect(document.querySelector('.b-wordpress-label')?.textContent).toBe('Wordpress');
    pick('youtube');
    expect(field().value).toBe('Первый заголовок');
    expect(field().maxLength).toBe(100);
@@ -618,6 +619,7 @@ test('one title above the body follows WordPress and YouTube in the same version
    expect(document.querySelector('.b-youtube-title')?.textContent).toBe('Общий заголовок');
    expect(document.querySelector('.b-social-wordpress h1')?.textContent).toBe('Общий заголовок');
    pick('wordpress');
+   expect(document.querySelector('.b-wordpress-label')).toBeNull();
    expect(field().value).toBe('Общий заголовок');
    pick('wordpress');
    fireEvent.click(screen.getByRole('button',{name:'В черновик'}));

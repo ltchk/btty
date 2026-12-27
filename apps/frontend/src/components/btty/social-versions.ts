@@ -179,7 +179,7 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
           versions[start].locationPoint=readLocationPoint(fields.locationPoint);
         }
         versions[start].attachments=readAttachments(fields);
-        if(fields.wordpressArticle) versions[start].article=readArticleFields(fields.wordpressArticle);
+        if(fields.wordpressArticle) versions[start].article=readArticleFields(fields.wordpressArticle,versions[start].pictures);
       }
     }
   }

@@ -1,7 +1,12 @@
-import {postUrl} from './social-versions';
 import {htmlToSocialBlocks, socialBlocksToHtml, type SocialBlock} from './editorjs-content';
+import {postUrl, type Media} from './social-versions';
+
+export const photoBackgrounds = {
+  none: 'Без фона', gray: 'Серый', cream: 'Кремовый', blue: 'Голубой', dark: 'Тёмный',
+};
 
 export type ArticleBlock =
+  | {kind:'gallery'; ids:string[]; videos:string[]; caption:string; border:boolean; background:keyof typeof photoBackgrounds; stretch:boolean}
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
   | {kind:'table'; rows:string[][]; headings:boolean}
   | {kind:'file'; url:string; title:string}
@@ -11,6 +16,7 @@ export type ArticlePart = {after:number; block:ArticleBlock};
 
 export function newArticleBlock(kind:ArticleBlock['kind']):ArticleBlock {
   switch(kind) {
+    case 'gallery': return {kind,ids:[],videos:[],caption:'',border:false,background:'none',stretch:false};
     case 'checklist': return {kind,items:[{text:'',checked:false}]};
     case 'table': return {kind,rows:[['',''],['','']],headings:false};
     case 'file': return {kind,url:'',title:''};
@@ -19,7 +25,17 @@ export function newArticleBlock(kind:ArticleBlock['kind']):ArticleBlock {
   }
 }
 
-export function readArticleParts(value:unknown):ArticlePart[] {
+// Keep placement independent of the media library order, including after a
+// crop, removal, or conversion of temporary upload IDs to immutable versions.
+export function remapArticle(parts:ArticlePart[], before:Media[], after:Media[], replace=false) {
+  const ids = new Map(before.map((m,i)=>[m.id,replace ? after[i]?.id : after.find(p=>p.id===m.id)?.id]));
+  const mapIds=(list:string[])=>list.map(id=>ids.get(id)).filter((id):id is string=>!!id);
+  return parts.map(part=>part.block.kind==='gallery'
+    ? {...part,block:{...part.block,ids:mapIds(part.block.ids),videos:mapIds(part.block.videos)}}
+    : part);
+}
+
+export function readArticleParts(value:unknown, media:Media[]):ArticlePart[] {
   if(!Array.isArray(value)) return [];
   const parts:ArticlePart[]=[];
   const string=(input:unknown)=>typeof input==='string' ? input : '';
@@ -28,6 +44,13 @@ export function readArticleParts(value:unknown):ArticlePart[] {
     if(!Number.isSafeInteger(entry?.after)||entry.after<0||!b) continue;
     let block:ArticleBlock;
     switch(b.kind) {
+      case 'gallery': {
+        const ids=Array.isArray(b.ids)?b.ids.filter((id:unknown)=>media.some(m=>m.id===id)):[];
+        block={kind:b.kind,ids,videos:ids.filter((id:string)=>Array.isArray(b.videos)&&b.videos.includes(id)),
+          caption:string(b.caption),border:b.border===true,stretch:b.stretch===true,
+          background:Object.prototype.hasOwnProperty.call(photoBackgrounds,b.background)?b.background:'none'};
+        break;
+      }
       case 'checklist':
         if(!Array.isArray(b.items)||!b.items.length) continue;
         block={kind:b.kind,items:b.items.map((item:any)=>({text:string(item?.text),checked:item?.checked===true}))};
@@ -62,6 +85,22 @@ export function articleBlocks(body:string, parts:ArticlePart[]) {
   return blocks.length?blocks:htmlToSocialBlocks('');
 }
 
+export function isArticleVideo(media:Media) {
+  return /\.mp4(?:[?#]|$)/i.test(media.path);
+}
+
+export function articleMediaIds(parts:ArticlePart[]) {
+  return new Set(parts.flatMap(({block})=>block.kind==='gallery'?block.ids:[]));
+}
+
+export function withArticleMedia(parts:ArticlePart[], media:Media[]):ArticlePart[] {
+  const placed=articleMediaIds(parts);
+  const unplaced=media.filter(m=>!placed.has(m.id)).map(m=>({
+    after:0,block:{...newArticleBlock('gallery'),ids:[m.id],videos:isArticleVideo(m)?[m.id]:[]} as ArticleBlock,
+  }));
+  return [...unplaced,...parts];
+}
+
 const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const lines=(value:string)=>escape(value).replace(/\n/g,'<br>');
 
@@ -69,6 +108,14 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
   if(!parts.length) return body;
   const render=(block:ArticleBlock)=>{
     switch(block.kind) {
+      case 'gallery': {
+        const classes=['btty-article-gallery','btty-bg-'+block.background,block.border?'btty-border':'',block.stretch?'btty-stretch':''].filter(Boolean).join(' ');
+        const images=block.ids.map(id=>{
+          const attrs='="https://btty-assets.invalid/'+escape(id)+'" data-btty-asset-version="'+escape(id)+'"';
+          return block.videos.includes(id)?'<a href'+attrs+'>Видео</a>':'<img src'+attrs+' alt="">';
+        }).join('');
+        return '<p class="'+classes+'">'+images+'<span>'+lines(block.caption)+'</span></p>';
+      }
       case 'checklist': return '<ul class="btty-article-checklist">'+block.items.map(item=>
         '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';
       case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((row,i)=>{
@@ -97,17 +144,20 @@ export function sharedArticleText(html:string) {
   return template.innerHTML;
 }
 
-// Editor fields have a 4,000 character limit per string.
-export function articleFields(parts:ArticlePart[]) {
-  return JSON.stringify(parts).match(/[\s\S]{1,4000}/g);
+// Editor fields have a 4,000 character limit per string. Keep the payload
+// flat, and use media positions so a duplicated draft can rebind its assets.
+export function articleFields(parts:ArticlePart[], pictures:Media[]) {
+  const indexed=remapArticle(parts,pictures,pictures.map((m,i)=>({...m,id:String(i)})),true);
+  return JSON.stringify(indexed).match(/[\s\S]{1,4000}/g);
 }
 
-export function readArticleFields(chunks:unknown) {
+export function readArticleFields(chunks:unknown, pictures:Media[]) {
   if(!Array.isArray(chunks)||!chunks.every(s=>typeof s==='string')) return [];
   try {
+    const indexed=pictures.map((m,i)=>({...m,id:String(i)}));
     const parts=JSON.parse(chunks.join(''));
     if(!Array.isArray(parts))return [];
-    return readArticleParts(parts);
+    return remapArticle(readArticleParts(parts,indexed),indexed,pictures,true);
   } catch {
     return [];
   }

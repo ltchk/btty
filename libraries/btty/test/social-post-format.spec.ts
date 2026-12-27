@@ -1,15 +1,32 @@
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
+import { hasUnfrozenMedia } from '@btty/delivery/frozen-media';
+
+test('a WordPress video can only point to a frozen MP4 from the same revision',()=>{
+  const id='00000000-0000-4000-8000-000000000001';
+  const body='<p class="btty-article-gallery"><a href="https://btty-assets.invalid/'+id+'" data-btty-asset-version="'+id+'">Видео</a></p>';
+  expect(hasUnfrozenMedia(body,[],[id])).toBe(false);
+  expect(hasUnfrozenMedia(body,[id])).toBe(true);
+  expect(hasUnfrozenMedia(body,[],[])).toBe(true);
+  expect(hasUnfrozenMedia(body.replace('btty-assets.invalid','example.org'),[],[id])).toBe(true);
+  expect(formatSocialPost(body,'html','wordpress').message).toContain('<video controls preload="metadata"');
+});
+
 const body = '<h2>Заголовок</h2>\n<p>Первый<br>абзац</p><p><br></p><p>Второй</p>' +
   '<ul>\n&nbsp;&nbsp;<li>Один</li>\n\n  <li>Два</li>\n</ul>' +
   '<ol start="3"><li>Три</li><li>Четыре</li></ol><p>Итог</p>';
 const text = 'Заголовок\n\nПервый\nабзац\n\nВторой\n\n• Один\n• Два\n\n3. Три\n4. Четыре\n\nИтог';
 
-test('article blocks stay in WordPress only',()=>{
-  const html='<p>До</p>'+
+test('article blocks and frozen media stay in WordPress only',()=>{
+  const id='00000000-0000-4000-8000-000000000001';
+  const html='<p>До</p><p class="btty-article-gallery btty-bg-blue btty-border">'+
+    '<img src="https://btty-assets.invalid/'+id+'" data-btty-asset-version="'+id+'">'+
+    '<img src="https://example.org/untrusted.jpg"><span>Подпись</span></p>'+
     '<table class="btty-article-table"><tbody><tr><th>Название</th><td>Текст</td></tr></tbody></table>'+
     '<p class="btty-article-spoiler"><span>Детали</span><span>Секрет</span></p>'+
     '<p class="btty-article-file"><a href="javascript:alert(1)">Файл</a></p><p>После</p>';
   const article=formatSocialPost(html,'html','wordpress').message;
+  expect(article).toContain('<figcaption>Подпись</figcaption>');
+  expect(article).toContain('background-color:#d5ecff');
   expect(article).toMatch(/<th>Название<\/th>\s*<td>Текст<\/td>/);
   expect(article).toMatch(/<details><summary>Детали<\/summary>\s*Секрет<\/details>/);
   expect(article).not.toMatch(/untrusted|javascript|alert/);

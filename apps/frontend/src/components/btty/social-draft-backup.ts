@@ -39,7 +39,7 @@ function readDraftSnapshot(value:DraftSnapshot,assetPath:(id:string)=>string):Dr
       return {id:media.id,path:media.path};
     });
     return {...v,content:{...v.content,body:v.content.format==='html' ? cleanBlockHtml(v.content.body) : v.content.body},
-      pictures,article:v.article && readArticleParts(v.article),attachments:readAttachments(v.attachments),locationPoint:readLocationPoint(v.locationPoint)};
+      pictures,article:v.article && readArticleParts(v.article,pictures),attachments:readAttachments(v.attachments),locationPoint:readLocationPoint(v.locationPoint)};
   });
   return {title:value.title,versions,rubric:readRubric(value.rubric),plan:readPostSchedule(value.plan)};
 }

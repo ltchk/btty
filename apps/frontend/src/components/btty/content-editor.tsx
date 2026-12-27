@@ -38,8 +38,7 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
-import {articleFields,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
-import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
+import {articleFields,remapArticle,withArticleMedia,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
@@ -177,12 +176,17 @@ function AccountTooltip({anchor, name}: {anchor: HTMLElement; name: string}) {
 
 type AccountChoice = Pick<Destination, 'integrationId' | 'platformKey'>;
 
-function MediaProgress({uppy,cropTarget}: {
+function MediaProgress({uppy,cropTarget,articleUpload}: {
   uppy: any;
   cropTarget: React.MutableRefObject<string | undefined>;
+  articleUpload: React.MutableRefObject<((media:Media[])=>void)|undefined>;
 }) {
   useEffect(()=>{
-    const cancel = () => { cropTarget.current=undefined; };
+    const cancel = () => {
+      cropTarget.current=undefined;
+      articleUpload.current?.([]);
+      articleUpload.current=undefined;
+    };
     const complete = (result: {successful: unknown[]}) => {
       if (!result.successful.length) cancel();
     };
@@ -192,7 +196,7 @@ function MediaProgress({uppy,cropTarget}: {
       uppy.off('complete',complete);
       uppy.off('cancel-all',cancel);
     };
-  },[uppy,cropTarget]);
+  },[uppy,cropTarget,articleUpload]);
   return <SocialUploadProgress uppy={uppy}/>;
 }
 
@@ -250,6 +254,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   const uploadFiles = useRef<((files: File[]) => void) | undefined>(undefined);
   const textCommands = useRef<{insertText: (text: string)=>void} | undefined>(undefined);
   const cropTarget = useRef<string | undefined>(undefined);
+  const articleUpload = useRef<((media:Media[])=>void)|undefined>(undefined);
   const [tooltip, setTooltip] = useState<{anchor: HTMLElement; name: string}>();
   const hideTooltip = () => setTooltip(undefined);
   useEffect(() => {
@@ -270,6 +275,8 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
 
   const {targets, content, formatKey, pictures} = version;
   const isArticle = formatKey==='post' && targets.some(t=>t.platformKey==='wordpress');
+  const mediaRef = useRef(pictures);
+  mediaRef.current=pictures;
   const story = formatKey==='story';
   const body = story ? '' : content.body;
   const {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings} = versionChecks(version,accounts,sizes);
@@ -288,17 +295,29 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     update(v=>({...v,content:{...v.content,body,format:'html'}}));
   };
   const changeMedia = (media: Media[]) => {
-    if (!sameSocialMedia(media,pictures)) update(v=>({...v,pictures:media}));
+    if (!sameSocialMedia(media,pictures)) update(v=>({...v,pictures:media,
+      article:v.article && remapArticle(v.article,v.pictures,media)}));
   };
   const changeArticle = (body:string,article:ArticlePart[])=>{
     snapshots.current.set(version.key,body);
     update(v=>({...v,article,content:{...v.content,body,format:'html'}}));
   };
   const appendMedia = (media: Media[]) => {
+    const complete=articleUpload.current;
+    articleUpload.current=undefined;
+    if(complete){
+      mediaRef.current=[...pictures,...media];
+      update(v=>({...v,pictures:[...v.pictures,...media]}));
+      complete(media);
+      return;
+    }
     const replace = cropTarget.current;
     cropTarget.current = undefined;
     if (replace && media.length===1) changeMedia(pictures.map(p=>p.id===replace?media[0]:p));
-    else if (!replace) changeMedia([...pictures,...media]);
+    else if (!replace) {
+      changeMedia([...pictures,...media]);
+      if(isArticle)setEditorRevision(value=>value+1);
+    }
   };
   const toggleComment = () => {
     if (commentOpen) update(v=>({...v,firstComment:undefined}));
@@ -404,20 +423,26 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           textEditor={({onFiles,registerCommands})=>{
             if (story) return null;
             uploadFiles.current=onFiles;
-            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision:editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
+            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision+':'+pictures.filter(m=>m.frozen).map(m=>m.id).join(','):editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
               textCommands.current=commands;
               registerCommands(commands);
             }}
               article={isArticle?{
-                parts:version.article||[],
+                parts:withArticleMedia(version.article||[],pictures),media:()=>mediaRef.current,
+                upload:(files,complete)=>{
+                  if(articleUpload.current||disabled){complete([]);return;}
+                  articleUpload.current=complete;
+                  onFiles(files);
+                },
+                remove:ids=>update(v=>({...v,pictures:v.pictures.filter(m=>!ids.includes(m.id))})),
                 change:changeArticle,
               }:undefined}
               limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
           }}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
-          compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget}/>}
+          compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget} articleUpload={articleUpload}/>}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
-            <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled}
+            <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled} article={isArticle}
               quickCommands={quickCommands} text={counter.text} body={body} replaceBody={replaceBody}
               insertText={value=>textCommands.current?.insertText(value)}
               attachments={version.attachments} changeAttachments={changeAttachments} openUpload={()=>setUrlUpload(true)}
@@ -431,7 +456,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
               }}/>}
           disableMentions readOnly={readOnly} active totalPosts={1} value={body} editorType="normal"
           totalChars={100000} chars={{}} comments={false} selectedIntegration={[]} dummy={false}
-          pictures={pictures} allValues={[{content:body,media:pictures}]} onChange={changeBody}
+          pictures={isArticle?[]:pictures} allValues={[{content:body,media:pictures}]} onChange={changeBody}
           setImages={changeMedia} appendImages={appendMedia}/>
       </fieldset>
     </IntegrationContext.Provider>
@@ -542,8 +567,7 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   else if (ok) card = <OdnoklassnikiPreview {...props} location={location} key={mediaKey} formatKey={formatKey}>{extras}</OdnoklassnikiPreview>;
   else if (wordpress) card = <div className="b-social-wordpress">
     {postTitle && <h1>{postTitle}</h1>}
-    {media.map(m=><VideoOrImage key={m.id} src={m.path} autoplay={false}/>)}
-    <WordpressArticlePreview body={body} format={format} parts={version.article||[]}/>
+    <WordpressArticlePreview body={body} format={format} media={media} parts={version.article||[]}/>
   </div>;
   else card = <PreviewForm settings={settings}>
     <SocialPreview {...props} format={formatKey} platform={platform}>
@@ -824,7 +848,8 @@ export function SocialEditor({
   async function save() {
     flushAll();
     if (uploading) throw new Error('Дождитесь окончания загрузки файлов.');
-    const drafts = currentVersions();
+    const drafts = currentVersions().map(draft=>draft.formatKey==='post'&&draft.targets.some(t=>t.platformKey==='wordpress')
+      ? {...draft,article:withArticleMedia(draft.article||[],draft.pictures)} : draft);
     const unassigned = drafts.find(v=>!v.targets.length);
     const warnings = drafts.flatMap(v=>v.targets.map(t=>formatWarning(t,v.formatKey,accounts.data?.find(a=>a.integrationId===t.integrationId)))).filter(Boolean);
     if (warnings.length) throw new Error(warnings.join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
@@ -859,6 +884,7 @@ export function SocialEditor({
       }
       layout.push(group);
       const postTitle = publicationTitle(draft);
+      const article=remapArticle(draft.article||[],draft.pictures,media.map(m=>({id:m.assetVersionId,path:''})),true);
       for (const t of draft.targets) {
         const targetSettings = {...t.settings};
         const title = hasPublicationTitle(t) ? postTitle : t.title;
@@ -867,7 +893,7 @@ export function SocialEditor({
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
           overrides:{...draft.content,body:storySource?'':t.platformKey==='wordpress'&&draft.formatKey==='post'
-            ? wordpressArticleHtml(draft.content.body,draft.article||[]) : draft.content.body,title,settings:targetSettings,
+            ? wordpressArticleHtml(draft.content.body,article) : draft.content.body,title,settings:targetSettings,
             media},
         });
       }
@@ -878,9 +904,9 @@ export function SocialEditor({
     else delete settings.bttyRubric;
     if (plan) settings.bttySchedule=plan;
     else delete settings.bttySchedule;
-    const fields = drafts.map(({firstComment,location,locationPoint,attachments,article})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
+    const fields = drafts.map(({firstComment,location,locationPoint,attachments,article,pictures})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
       ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments,
-        ...(article?.length?{wordpressArticle:articleFields(article)}:{})} : null);
+        ...(article?.length?{wordpressArticle:articleFields(article,pictures)}:{})} : null);
     if (fields.some(Boolean)) settings.bttyEditorFields=fields;
     else delete settings.bttyEditorFields;
     if (bound.length || settings.bttyEditorFields) settings.bttyPostVersions = layout;
@@ -906,6 +932,7 @@ export function SocialEditor({
     setVersions(rows=>rows.map(v=>({
       ...v,
       draftId:draftIds.get(v.key),
+      article:remapArticle(drafts.find(d=>d.key===v.key)?.article||[],v.pictures,(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:''})),true),
       targets:v.targets.map(t=>({...t,id:fresh.publications.find((p:any)=>p.clientId===t.clientId)?.id})),
       pictures:(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true})),
     })));

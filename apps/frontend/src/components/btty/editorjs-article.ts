@@ -1,8 +1,9 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {newArticleBlock,type ArticleBlock} from './wordpress-article';
-import {postUrl} from './social-versions';
+import {isArticleVideo,newArticleBlock,photoBackgrounds,type ArticleBlock} from './wordpress-article';
+import {postUrl,type Media} from './social-versions';
 
 const paths = {
+  gallery:'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1',
   checklist:'M3 7l2 2 4-5 M12 7h9 M3 16l2 2 4-5 M12 16h9',
   table:'M3 4h18v16H3z M3 10h18 M3 15h18 M10 4v16',
   file:'M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7 M9 17h5',
@@ -10,12 +11,14 @@ const paths = {
   delimiter:'M3 12h18',
 };
 const labels = {
-  checklist:'Чек-лист', table:'Таблица',
+  gallery:'Фото или видео', checklist:'Чек-лист', table:'Таблица',
   file:'Файл', spoiler:'Спойлер', delimiter:'Разделитель',
 };
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 
 export type ArticleControls = {
+  media:()=>Media[];
+  upload:(files:File[],complete:(media:Media[])=>void)=>void;
   changed:()=>void;
   canEdit:()=>boolean;
 };
@@ -26,7 +29,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
     static get enableLineBreaks(){return true;}
     static get toolbox(){
       return (Object.keys(labels) as ArticleBlock['kind'][]).map(kind=>({
-        title:labels[kind],icon:icon(paths[kind]),data:newArticleBlock(kind),
+        title:labels[kind],icon:icon(paths[kind]),data:{...newArticleBlock(kind),choose:kind==='gallery'},
       }));
     }
     private element=document.createElement('div');
@@ -34,13 +37,23 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
     private api:API;
     private block:BlockAPI;
     private readOnly:boolean;
-    constructor({data,api,block,readOnly}:{data:ArticleBlock;api:API;block:BlockAPI;readOnly:boolean}){
-      this.data=structuredClone(data);
+    private slide=0;
+    private choose:boolean;
+    constructor({data,api,block,readOnly}:{data:ArticleBlock & {choose?:boolean};api:API;block:BlockAPI;readOnly:boolean}){
+      this.choose=!!data.choose&&!readOnly;
+      const {choose,...blockData}=data;
+      this.data=structuredClone(blockData);
       this.api=api;
       this.block=block;
       this.readOnly=readOnly;
     }
     save(){return this.data;}
+    rendered(){
+      if(this.choose){
+        this.choose=false;
+        this.element.querySelector<HTMLInputElement>('input[type=file]')?.click();
+      }
+    }
     render(){
       const el=this.element;
       el.className='b-article-block cdx-block';
@@ -95,7 +108,9 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       const el=this.element;
       const data=this.data;
       el.replaceChildren();
-      if(data.kind==='checklist') {
+      if(data.kind==='gallery') {
+        this.mediaBlock(data);
+      } else if(data.kind==='checklist') {
         data.items.forEach((item,index)=>{
           const row=document.createElement('div');
           const check=document.createElement('input');
@@ -162,6 +177,83 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       el.append(url);
       el.append(this.field('Название файла',data.title,value=>data.title=value));
     }
+    private mediaBlock(data:Extract<ArticleBlock,{ids:string[]}>){
+      const el=this.element;
+      const picker=document.createElement('input');
+      picker.type='file';
+      picker.accept='image/*,video/mp4';
+      picker.multiple=true;
+      picker.hidden=true;
+      picker.setAttribute('aria-label','Загрузить фото или видео в статью');
+      picker.onchange=()=>{
+        const files=Array.from(picker.files||[]);
+        if(!files.length)return;
+        const add=el.querySelector<HTMLButtonElement>('.b-article-add');
+        if(add){add.disabled=true;add.textContent='…';add.setAttribute('aria-label','Загрузка…');}
+        controls.upload(files,media=>{
+          if(!el.isConnected)return;
+          data.ids.push(...media.map(m=>m.id));
+          data.videos.push(...media.filter(isArticleVideo).map(m=>m.id));
+          this.slide=Math.max(0,data.ids.length-2);
+          this.change();
+        });
+      };
+      el.append(picker);
+      const add=this.button('Добавить фото или видео',()=>picker.click(),'+');
+      add.className='b-article-add';
+      const frame=document.createElement('div');
+      frame.className='b-article-frame';
+      frame.dataset.background=data.background;
+      frame.classList.toggle('has-border',data.border);
+      frame.classList.toggle('is-stretched',data.stretch);
+      frame.classList.toggle('is-gallery',data.ids.length>1);
+      if(!data.ids.length){
+        frame.classList.add('is-empty');
+        frame.append(add);
+        el.append(frame);
+        return;
+      }
+      for(const id of data.ids.slice(this.slide,this.slide+2)){
+        const current=controls.media().find(m=>m.id===id);
+        if(!current)continue;
+        const tile=document.createElement('div');
+        tile.className='b-article-tile';
+        const video=data.videos.includes(id);
+        if(video){
+          const player=document.createElement('video');
+          player.controls=true;
+          player.preload='metadata';
+          player.src=current.path;
+          tile.append(player);
+        }else{
+          const image=document.createElement('img');
+          image.src=current.path;
+          image.alt=data.caption||'Фото в статье';
+          tile.append(image);
+        }
+        const remove=this.button(video?'Убрать видео':'Убрать фото',()=>{
+          data.ids=data.ids.filter(m=>m!==id);
+          data.videos=data.videos.filter(m=>m!==id);
+          this.slide=Math.min(this.slide,Math.max(0,data.ids.length-2));
+          this.change();
+        },'−');
+        remove.className='b-article-remove';
+        tile.append(remove);
+        frame.append(tile);
+      }
+      frame.append(add);
+      const actions=document.createElement('div');
+      actions.className='b-article-media-actions';
+      if(data.ids.length>2){
+        const move=(step:number)=>{this.slide=(this.slide+step+data.ids.length-1)%(data.ids.length-1);this.draw();};
+        actions.append(this.button('Предыдущие файлы',()=>move(-1),'‹'),(this.slide+1)+'–'+(this.slide+2)+' / '+data.ids.length,
+          this.button('Следующие файлы',()=>move(1),'›'));
+        frame.append(actions);
+      }
+      const caption=this.field('Подпись',data.caption,value=>data.caption=value);
+      caption.placeholder=data.ids.length>1?'Описание галереи':'Подпись';
+      el.append(frame,caption);
+    }
     renderSettings(){
       const data=this.data;
       const index=this.api.blocks.getBlockIndex(this.block.id);
@@ -174,6 +266,12 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         },
       });
       const settings=[];
+      if(data.kind==='gallery'){
+        settings.push(action('border','Обводка','M4 4h16v16H4z',()=>{data.border=!data.border;this.draw();},false,data.border),
+          action('stretch','На всю ширину','M3 12h18 M8 7l-5 5 5 5 M16 7l5 5-5 5',()=>{data.stretch=!data.stretch;this.draw();},false,data.stretch));
+        for(const [color,label] of Object.entries(photoBackgrounds))settings.push(action('bg-'+color,label,
+          'M3 4h18v16H3z M3 12h18',()=>{data.background=color as keyof typeof photoBackgrounds;this.draw();},false,color===data.background));
+      }
       if(data.kind==='table')settings.push(action('headings','Первая строка — заголовки',paths.table,
         ()=>{data.headings=!data.headings;this.draw();},false,data.headings));
       return [...settings,

@@ -199,7 +199,7 @@ type AttachmentProps = {
   disabled: boolean;
 };
 
-function AttachmentMenu({attachments={},change,disabled,openUpload}: AttachmentProps & {openUpload:()=>void}) {
+function AttachmentMenu({attachments={},change,disabled,openUpload}: AttachmentProps & {openUpload?:()=>void}) {
   const actions = {
     poll:()=>change({...attachments,poll:attachments.poll ?? {question:'',options:['','']}}),
     download:openUpload,
@@ -208,7 +208,7 @@ function AttachmentMenu({attachments={},change,disabled,openUpload}: AttachmentP
     repost:()=>change({...attachments,repost:attachments.repost ?? ''}),
   };
   return <SocialActionMenu label="Дополнительные инструменты" trigger={<SocialToolIcon name="more"/>} disabled={disabled}>
-    {(Object.keys(actions) as (keyof typeof actions)[]).map(key=>
+    {(Object.keys(actions) as (keyof typeof actions)[]).filter(key=>actions[key]).map(key=>
       <button key={key} type="button" role="menuitem" disabled={disabled} onClick={actions[key]}>
         <SocialToolIcon name={key}/>
         <span>{attachmentLabels[key]}{(key==='button'||key==='repost') && <small>{attachmentHints[key]}</small>}</span>
@@ -277,7 +277,8 @@ export function PostAttachmentFields({attachments={},change,disabled,urlUpload,c
 }
 
 export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComment,hasLocation,openLocation,formatText,settingsOpen,toggleSettings,crop,
-  attachments,changeAttachments,openUpload,quickCommands,text,body,replaceBody,insertText}: {
+  attachments,changeAttachments,openUpload,quickCommands,text,body,replaceBody,insertText,article}: {
+  article?:boolean;
   quickCommands: ReturnType<typeof useSocialQuickCommands>;
   text: string;
   body: string;
@@ -327,7 +328,7 @@ export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComm
     <div ref={tools} className="b-social-post-tools" role="group" aria-label="Инструменты публикации">
       <button type="button" aria-label="AI · Быстрые команды" title="Быстрые команды" aria-expanded={showQuickSettings}
         disabled={disabled} onClick={()=>setShowQuickSettings(!showQuickSettings)}><SocialToolIcon name="ai"/></button>
-      {tool('Прикрепить файл',<SocialToolIcon name="attachment"/>,upload)}
+      {!article && tool('Прикрепить файл',<SocialToolIcon name="attachment"/>,upload)}
       {tool('Выбрать формат',<SocialToolIcon name="photo"/>,()=>setFormatOpen(!formatOpen),formatOpen)}
       {tool(commentOpen?'Удалить первый комментарий':'Написать первый комментарий',
         <SocialToolIcon name="comment"/>,toggleComment,commentOpen)}
@@ -335,7 +336,7 @@ export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComm
         <SocialToolIcon name="location"/>,openLocation,hasLocation)}
       {tool('Типограф · кавычки, тире и пробелы',<SocialToolIcon name="typograph"/>,formatText)}
       {settingsOpen!==undefined && tool('Настройки публикации',<BttyIcon name="settings"/>,toggleSettings,settingsOpen)}
-      <AttachmentMenu attachments={attachments} change={changeAttachments} disabled={disabled} openUpload={openUpload}/>
+      <AttachmentMenu attachments={attachments} change={changeAttachments} disabled={disabled} openUpload={article?undefined:openUpload}/>
     </div>
     {formatOpen && <PhotoFormat photos={pictures.filter(p=>!/\.mp4(?:[?#]|$)/i.test(p.path))}
       disabled={disabled} apply={(media,file)=>{if(tools.current)crop(media,file);}} close={()=>setFormatOpen(false)}/>}

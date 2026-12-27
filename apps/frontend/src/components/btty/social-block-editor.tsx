@@ -5,10 +5,11 @@ import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSoc
 import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
-import {articleTool} from './editorjs-article';
-import {articleBlocks,type ArticleBlock,type ArticlePart} from './wordpress-article';
+import {articleTool,type ArticleControls} from './editorjs-article';
+import {articleBlocks,articleMediaIds,type ArticleBlock,type ArticlePart} from './wordpress-article';
 
-type ArticleEditor={
+type ArticleEditor=Pick<ArticleControls,'media'|'upload'> & {
+ remove:(ids:string[])=>void;
  parts:ArticlePart[];
  change:(body:string,parts:ArticlePart[])=>void;
 };
@@ -26,6 +27,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   const target=holder.current!;let disposed=false,ready=false,last='',editor:any;
   let releaseSelection:(()=>void)|undefined;
   const articleData=new WeakMap<HTMLElement,ArticleBlock>();
+  let placed=articleMediaIds(article?.parts||[]);
   const collect=()=>{
    const blocks:SocialBlock[]=[],parts:ArticlePart[]=[];
    for(const el of Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block,.b-article-block'))){
@@ -41,8 +43,13 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    const {html,parts,signature}=collect();
    if(signature===last)return;
    last=signature;
-   if(latest.current.article)latest.current.article.change(html,parts);
-   else latest.current.onChange(html);
+   if(latest.current.article){
+    const remaining=articleMediaIds(parts);
+    const removed=Array.from(placed).filter(id=>!remaining.has(id));
+    placed=remaining;
+    if(removed.length)latest.current.article.remove(removed);
+    latest.current.article.change(html,parts);
+   }else latest.current.onChange(html);
   };
   flushRef.current=publish;
   let savedRange:Range|undefined;
@@ -93,7 +100,8 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    const tools:any={
     ...socialBlockTools(blockControls),
     ...(article?{article:{class:articleTool({
-     ...blockControls,
+     ...blockControls,media:()=>latest.current.article?.media()||[],
+     upload:(files,complete)=>latest.current.article?.upload(files,complete),
     },articleData),inlineToolbar:false,tunes:false}}:{}),
     listBullet:blockFormatTool('ul','Маркированный список','bullet',blockControls),
     listNumber:blockFormatTool('ol','Нумерованный список','ordered',blockControls),

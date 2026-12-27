@@ -56,7 +56,10 @@ export class BttySnapshotsService {
     const joins=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,...(social?{contentItemId:p.contentItemId}:{caseId:p.caseId}),revisionId:r.id},orderBy:{position:'asc'},include:{assetVersion:true}});
     if (fingerprint(media)!==fingerprint(joins.map(x=>({assetVersionId:x.assetVersionId,cover:x.cover})))) throw conflict('BTTY_MEDIA_REFERENCE_MISMATCH');
     if (verifyBytes) {
-      if (hasUnfrozenMedia(r.body,joins.filter(x=>x.assetVersion.mime.startsWith('image/')).map(x=>x.assetVersionId))) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
+      const images=joins.filter(x=>x.assetVersion.mime.startsWith('image/')).map(x=>x.assetVersionId);
+      const videos=social&&p.platformKey==='wordpress'
+        ? joins.filter(x=>x.assetVersion.mime==='video/mp4').map(x=>x.assetVersionId) : [];
+      if (hasUnfrozenMedia(r.body,images,videos)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       for (const [k,v] of Object.entries((content as any).settings || {})) if (/cover|thumb|image|video|media/i.test(k) && typeof v==='string' && /^https?:/i.test(v)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       if(social) await this.assets.verifyContent(org,p.contentItemId,media.map((m:any)=>m.assetVersionId));
       else await this.assets.verify(org,p.caseId,media.map((m:any)=>m.assetVersionId));

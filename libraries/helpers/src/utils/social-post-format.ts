@@ -129,7 +129,27 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
     if(kind==='spoiler'&&spans.length===2) {
       return wrap(combine([wrap(inline(spans[0]),'summary'),inline(spans[1])],'\n'),'details');
     }
-    return empty;
+    if(kind!=='gallery')return empty;
+    const classes=(attribute(node,'class')||'').split(/\s+/);
+    const background=classes.find(c=>/^btty-bg-(gray|cream|blue|dark)$/.test(c));
+    const colors:Record<string,string>={'btty-bg-gray':'#e2e5e9','btty-bg-cream':'#f6ebd0','btty-bg-blue':'#d5ecff','btty-bg-dark':'#20252c'};
+    const style=[background?'background-color:'+colors[background]+';padding:18px':'',
+      classes.includes('btty-border')?'border:1px solid #9aa4af':''].filter(Boolean).join(';');
+    const images=children.flatMap(child=>{
+      if(child.tagName!=='img'&&child.tagName!=='a')return [];
+      const id=attribute(child,'data-btty-asset-version')||'';
+      const url='https://btty-assets.invalid/'+id;
+      if(!/^[a-f0-9-]{36}$/i.test(id)||attribute(child,child.tagName==='img'?'src':'href')!==url)return [];
+      const attrs=' src="'+url+'" data-btty-asset-version="'+id+'"';
+      return [child.tagName==='img'?'<img'+attrs+' alt=""'+(classes.includes('btty-stretch')?' style="width:100%"':'')+'>':
+        '<video controls preload="metadata"'+attrs+'></video>'];
+    });
+    if(!images.length)return empty;
+    const caption=spans.length?inline(spans[0]):empty;
+    const body=images.length===1?images[0]:images.map(img=>'<figure class="wp-block-image">'+img+'</figure>').join('');
+    const gallery=images.length>1?'wp-block-gallery has-nested-images':'wp-block-image';
+    return wrap({...caption,html:body+(caption.text?wrap(caption,'figcaption').html:'')},'figure',
+      ' class="'+gallery+'"'+(style?' style="'+style+'"':''));
   }
 
   const parts: Piece[] = [];
@@ -141,7 +161,7 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
   };
   for (const node of nodes) {
     const tag = node.tagName || '';
-    const article=(attribute(node,'class')||'').match(/^btty-article-(table|checklist|file|spoiler|delimiter)(?:\s|$)/);
+    const article=(attribute(node,'class')||'').match(/^btty-article-(gallery|table|checklist|file|spoiler|delimiter)(?:\s|$)/);
     if(article){
       flush();
       if(wordpress)parts.push(wordpressBlock(node,article[1]));

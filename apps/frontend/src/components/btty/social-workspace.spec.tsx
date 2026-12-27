@@ -859,14 +859,28 @@ test('first comment is separate from the post and appears only on VK, Instagram 
 test('default hashtags follow real text without opening AI or making requests',()=>{
  render(<SocialEditor/>);
  const badge=()=>version().queryByRole('button',{name:'Подобрать хэштеги'});
+ const ai=version().getByRole('button',{name:'AI · Быстрые команды'});
+ expect(ai.getAttribute('aria-expanded')).toBe('false');
  expect(badge()).toBeNull();
  body('<p><br></p>');
  expect(badge()).toBeNull();
  body('<p>Я</p>');
  expect(badge()).toBeTruthy();
- expect(version().queryByRole('button',{name:'Настройки быстрых команд'})).toBeNull();
+ expect(ai.getAttribute('aria-expanded')).toBe('true');
+ fireEvent.click(ai);
+ expect(ai.getAttribute('aria-expanded')).toBe('false');
+ expect(version().queryByRole('group',{name:'Быстрые команды'})).toBeNull();
+ body('<p>Я продолжил писать</p>');
+ expect(badge()).toBeNull();
+ fireEvent.click(ai);
+ expect(ai.getAttribute('aria-expanded')).toBe('true');
+ expect(badge()).toBeTruthy();
+ fireEvent.click(version().getByRole('button',{name:'Настройки быстрых команд'}));
+ expect(screen.getByRole('dialog',{name:'Настройки быстрых команд'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Закрыть'}));
  body('');
  expect(badge()).toBeNull();
+ expect(ai.getAttribute('aria-expanded')).toBe('false');
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
@@ -939,7 +953,12 @@ test('AI is first, sends only the selected version and inserts hashtags inline o
  expect(button(2,'Подобрать хэштеги')).toBeTruthy();
  expect(text().value).toBe('<p>Первый пост</p>');
  fireEvent.click(button(1,ai));
- expect(version().queryByRole('button',{name:'Настройки быстрых команд'})).toBeNull();
+ expect(button(1,ai).getAttribute('aria-expanded')).toBe('false');
+ expect(version().queryByRole('group',{name:'Быстрые команды'})).toBeNull();
+ expect(button(2,ai).getAttribute('aria-expanded')).toBe('true');
+ expect(button(2,'Подобрать хэштеги')).toBeTruthy();
+ fireEvent.click(button(1,ai));
+ expect(button(1,'Настройки быстрых команд')).toBeTruthy();
  expect(button(1,'Подобрать хэштеги')).toBeTruthy();
  fireEvent.click(button(2,'Story'));
  expect(version(2).queryByRole('button',{name:ai})).toBeNull();
@@ -987,7 +1006,6 @@ test('quick settings persist custom prompts, visibility and actions after moving
  click('Добавить');
  expect(text().value).toBe('<p>Яблони цветут.</p>');
  expect(screen.queryByRole('button',{name:'Новый пост'})).toBeNull();
- click('AI · Быстрые команды');
  click('Настройки быстрых команд');
  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Подобрать хэштеги'}));
  input('Промпт','Сделай теги для сада');

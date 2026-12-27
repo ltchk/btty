@@ -274,8 +274,17 @@ function QuickFeedback({text}: {text:string}) {
   </div>;
 }
 
-export function SocialQuickCommands({settings,showSettings,disabled,text,body,apply,insert}: {
-  settings:ReturnType<typeof useSocialQuickCommands>; showSettings:boolean; disabled:boolean; text:string; body:string;
+export function visibleQuickCommands(config:QuickConfig|undefined,text:string) {
+  if(!config)return [];
+  const filled=!!text.trim();
+  return config.groups.flatMap(group=>group.ids.map(id=>config.commands.find(c=>c.id===id)!)
+    .filter(c=>c.visibility==='always'||(c.visibility==='filled')===filled)
+    .map(item=>({item,group:group.id})));
+}
+
+export function SocialQuickCommands({settings,expanded,visible,disabled,text,body,apply,insert}: {
+  settings:ReturnType<typeof useSocialQuickCommands>; expanded:boolean; visible:ReturnType<typeof visibleQuickCommands>;
+  disabled:boolean; text:string; body:string;
   apply:(html:string)=>void; insert:(text:string)=>void;
 }) {
   const {request} = useBtty();
@@ -305,14 +314,8 @@ export function SocialQuickCommands({settings,showSettings,disabled,text,body,ap
       setResult(value=>value===loading?{...loading,error:message}:value);
     }
   };
-  if (!settings.config) return showSettings
-    ? <div className="b-social-quick" role="status">{settings.error || 'Загрузка команд…'}</div>
-    : null;
-  const {groups,commands} = settings.config;
-  const visible = groups.flatMap(group=>group.ids.map(id=>commands.find(c=>c.id===id)!)
-    .filter(c=>c.visibility==='always'||(c.visibility==='filled')===!!text.trim())
-    .map(item=>({item,group:group.id})));
-  if (!showSettings && !current && !visible.length) return null;
+  if (!expanded) return null;
+  if (!settings.config) return <div className="b-social-quick" role="status">{settings.error || 'Загрузка команд…'}</div>;
   const close = ()=>{setResult(undefined);setTopic('');};
   const actionLabel = action==='append'?'Добавить':action==='cursor'?'Вставить в курсор':body?'Заменить текст':'Вставить';
   const overLimit = action==='cursor'?body.length+next.length>100000:next.length>100000;
@@ -321,7 +324,7 @@ export function SocialQuickCommands({settings,showSettings,disabled,text,body,ap
       data-group-start={index>0 && visible[index-1].group!==group}
       aria-label={item.name} aria-busy={pending && command===item}
       disabled={disabled||pending} aria-expanded={showFrame && command===item}
-      title={command===item ? item.name : 'Передать текст в Polza.ai'}
+      title={command===item ? item.name : item.type==='console' ? 'Указать тему для нового текста' : 'Применить команду к тексту публикации'}
       onClick={()=>{
         if (current) return;
         if (item.type==='console') setResult({command:item,body,text:'',enteringTopic:true});
@@ -332,7 +335,7 @@ export function SocialQuickCommands({settings,showSettings,disabled,text,body,ap
         : <SocialToolIcon name={item.icon}/>}
       {item.name}
     </button>)}
-    {showSettings && !current && <button type="button" disabled={disabled||pending} aria-label="Настройки быстрых команд" title="Настройки быстрых команд"
+    {!current && <button type="button" disabled={disabled||pending} aria-label="Настройки быстрых команд" title="Настройки быстрых команд"
       onClick={()=>setConfiguring(true)}><BttyIcon name="settings"/></button>}
     {configuring && <QuickSettings settings={settings} close={()=>setConfiguring(false)}/>}
     {current && pending && <button type="button" aria-label="Закрыть результат" title="Закрыть" onClick={close}>

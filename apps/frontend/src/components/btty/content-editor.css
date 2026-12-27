@@ -204,6 +204,7 @@ body:not(.dark) .b-social-account-tip[data-above="false"]::after { border-bottom
 }
 .btty.b-pmp .b-social-quick-command svg { width:14px; height:14px; color:#9474df; }
 .btty.b-pmp .b-social-quick button:hover { color:var(--b-heading); }
+body:not(.dark) .btty.b-pmp .b-social-quick .b-social-quick-command { color:var(--b-ink); }
 .btty.b-pmp .b-dialog:has(.b-social-quick-settings,.b-social-quick-form,.b-social-location-form,.b-social-post-plan,.b-social-rubric-confirm) {
   width:min(672px,100%); background:var(--b-bg); padding:28px; border-radius:10.5px;
   max-height:calc(100dvh - 40px); --quick-row:var(--b-control); --quick-field:var(--b-control);
@@ -298,7 +299,7 @@ body.dark .btty.b-pmp .b-dialog:has(.b-social-quick-settings,.b-social-quick-for
 }
 .btty.b-pmp .b-social-quick-form footer { margin-top:24.5px; }
 .btty.b-pmp .b-social-quick-settings footer button:last-child,
-.btty.b-pmp .b-social-quick-form footer button { background:var(--b-accent); color:white; }
+.btty.b-pmp .b-social-quick-form footer button:last-child { background:var(--b-accent); color:white; }
 .btty.b-pmp .b-social-quick-icons { display:flex; flex-wrap:wrap; gap:5.25px; }
 .btty.b-pmp .b-social-quick-icons button {
   border:1px solid #62707f; background:none; width:35px; min-height:35px; height:35px;

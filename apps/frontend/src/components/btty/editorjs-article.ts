@@ -19,6 +19,7 @@ const labels = {
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 
 export type ArticleControls = {
+  reorder?:(ids:string[])=>void;
   editImage?:(dialog:{value:ImageDetails;featured:boolean;save:(value:ImageDetails)=>void})=>void;
   uploadPdf:(file:File)=>Promise<Media>;
   media:()=>Media[];
@@ -33,6 +34,70 @@ export function articleToolbox(){
   }));
 }
 
+// Keep the tiles in the DOM while dragging. Only commit the order on release,
+// so cancellation leaves the article and its recovery copy untouched.
+function bindGalleryDrag(strip:HTMLElement,move:(from:number,to:number)=>void){
+  const tiles=Array.from(strip.querySelectorAll<HTMLElement>('.b-article-tile'));
+  tiles.forEach((tile,from)=>{
+    tile.tabIndex=0;
+    tile.onkeydown=event=>{
+      if(event.target!==tile || !['ArrowLeft','ArrowRight'].includes(event.key))return;
+      event.preventDefault();
+      event.stopPropagation();
+      const to=from+(event.key==='ArrowLeft'?-1:1);
+      if(tiles[to])move(from,to);
+    };
+    tile.onpointerdown=event=>{
+      if(event.button!==0 || !event.isPrimary || (event.target as Element).closest('button,video'))return;
+      const {pointerId,clientX:startX,clientY:startY}=event;
+      const startScroll=strip.scrollLeft;
+      const bounds=tiles.map(item=>item.getBoundingClientRect());
+      const origin=bounds[from];
+      const gap=parseFloat(getComputedStyle(strip).columnGap)||0;
+      let x=startX,y=startY,to=from,active=false,frame=0;
+      const update=()=>{
+        const area=strip.getBoundingClientRect();
+        const delta=x-startX+strip.scrollLeft-startScroll;
+        // Make room once a quarter of the smaller photo overlaps its neighbour.
+        const overlap=(index:number)=>Math.min(origin.width,bounds[index].width)/4;
+        to=from;
+        while(to<tiles.length-1 && origin.right+delta>=bounds[to+1].left+overlap(to+1))to++;
+        while(to>0 && origin.left+delta<=bounds[to-1].right-overlap(to-1))to--;
+        tile.style.translate=delta+'px '+(y-startY)+'px';
+        tiles.forEach((item,index)=>{
+          if(index===from)return;
+          const shift=index>from&&index<=to?-1:index<from&&index>=to?1:0;
+          item.style.translate=shift ? shift*(origin.width+gap)+'px' : '';
+        });
+        const step=x>area.right-28?10:x<area.left+28?-10:0;
+        const before=strip.scrollLeft;
+        strip.scrollLeft+=step;
+        if(strip.scrollLeft!==before)frame=requestAnimationFrame(update);
+      };
+      const finish=(commit:boolean)=>{
+        cancelAnimationFrame(frame);
+        tile.onpointermove=tile.onpointerup=tile.onpointercancel=tile.onlostpointercapture=null;
+        if(!active)return;
+        tiles.forEach(item=>item.style.translate='');
+        tile.classList.remove('is-dragging');
+        if(commit&&from!==to)move(from,to);
+      };
+      tile.setPointerCapture(pointerId);
+      tile.onpointermove=next=>{
+        if(next.pointerId!==pointerId)return;
+        x=next.clientX;y=next.clientY;
+        if(!active && Math.abs(x-startX)<4)return;
+        active=true;
+        tile.classList.add('is-dragging');
+        cancelAnimationFrame(frame);
+        update();
+      };
+      tile.onpointerup=next=>{if(next.pointerId===pointerId)finish(true);};
+      tile.onpointercancel=tile.onlostpointercapture=()=>finish(false);
+    };
+  });
+}
+
 export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement,ArticleBlock>) {
   return class {
     static get isReadOnlySupported(){return true;}
@@ -43,7 +108,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
     private api:API;
     private block:BlockAPI;
     private readOnly:boolean;
-    private slide=0;
+    private galleryScroll=0;
     private choose:boolean;
     constructor({data,api,block,readOnly}:{data:ArticleBlock & {choose?:boolean};api:API;block:BlockAPI;readOnly:boolean}){
       this.choose=!!data.choose&&!readOnly;
@@ -318,7 +383,6 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           if(!el.isConnected)return;
           data.ids.push(...media.map(m=>m.id));
           data.videos.push(...media.filter(isArticleVideo).map(m=>m.id));
-          this.slide=Math.max(0,data.ids.length-2);
           this.change();
         });
       };
@@ -338,7 +402,14 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         el.append(frame);
         return;
       }
-      for(const id of data.ids.slice(this.slide,this.slide+2)){
+      const gallery=data.ids.length>1;
+      const strip=gallery?document.createElement('div'):frame;
+      if(gallery){
+        strip.className='b-article-strip';
+        strip.classList.toggle('has-more',data.ids.length>2);
+        frame.append(strip);
+      }
+      for(const id of data.ids){
         const current=controls.media().find(m=>m.id===id);
         if(!current)continue;
         const tile=document.createElement('div');
@@ -382,7 +453,6 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         const remove=this.button(video?'Убрать видео':'Убрать фото',()=>{
           data.ids=data.ids.filter(m=>m!==id);
           data.videos=data.videos.filter(m=>m!==id);
-          this.slide=Math.min(this.slide,Math.max(0,data.ids.length-2));
           if(data.details){
             delete data.details[id];
             const remaining=data.details[data.ids[0]];
@@ -397,7 +467,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         remove.innerHTML=icon(paths.trash);
         buttons.append(remove);
         tile.append(buttons);
-        frame.append(tile);
+        strip.append(tile);
       }
       const first=frame.querySelector('.b-article-photo-buttons')||frame;
       first.prepend(add);
@@ -414,13 +484,39 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         settings.innerHTML='<svg viewBox="'+gear.viewBox+'" fill="'+gear.fill+'" stroke-width="1.5" aria-hidden="true">'+gear.body+'</svg>';
         add.after(settings);
       }
-      const actions=document.createElement('div');
-      actions.className='b-article-media-actions';
-      if(data.ids.length>2){
-        const move=(step:number)=>{this.slide=(this.slide+step+data.ids.length-1)%(data.ids.length-1);this.draw();};
-        actions.append(this.button('Предыдущие файлы',()=>move(-1),'‹'),(this.slide+1)+'–'+(this.slide+2)+' / '+data.ids.length,
-          this.button('Следующие файлы',()=>move(1),'›'));
-        frame.append(actions);
+      if(gallery){
+        if(!this.readOnly)bindGalleryDrag(strip,(from,to)=>{
+          if(!controls.canEdit())return;
+          const [id]=data.ids.splice(from,1);
+          data.ids.splice(to,0,id);
+          controls.reorder?.(data.ids);
+          this.galleryScroll=strip.scrollLeft;
+          this.change();
+        });
+        if(data.ids.length>2){
+          const scroll=(step:number)=>strip.scrollBy({left:step*strip.clientWidth*.8,behavior:'smooth'});
+          const previous=this.button('Предыдущие файлы',()=>scroll(-1),'');
+          const next=this.button('Следующие файлы',()=>scroll(1),'');
+          previous.innerHTML=icon('M15 6l-6 6 6 6');
+          next.innerHTML=icon('M9 6l6 6-6 6');
+          const actions=document.createElement('div');
+          actions.className='b-article-media-actions';
+          actions.append(previous,next);
+          frame.append(actions);
+          const sync=()=>{
+            this.galleryScroll=strip.scrollLeft;
+            previous.disabled=strip.scrollLeft<1;
+            next.disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1;
+          };
+          strip.onscroll=sync;
+          requestAnimationFrame(()=>{
+            if(!strip.isConnected)return;
+            strip.scrollLeft=this.galleryScroll;
+            sync();
+          });
+        }
+      }else{
+        this.galleryScroll=0;
       }
       const caption=this.field('Подпись',data.caption,value=>data.caption=value);
       caption.placeholder=data.ids.length>1?'Описание галереи':'Подпись';

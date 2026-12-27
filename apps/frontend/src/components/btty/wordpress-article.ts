@@ -132,6 +132,15 @@ export function articleMediaIds(parts:ArticlePart[]) {
   return new Set(parts.flatMap(({block})=>block.kind==='gallery'?block.ids:[]));
 }
 
+// Other channels share the media list. Change only the slots belonging to
+// the reordered gallery, keeping other blocks and their attachments in place.
+export function reorderGalleryMedia(media:Media[],ids:string[]) {
+  const members=new Map(media.filter(item=>ids.includes(item.id)).map(item=>[item.id,item]));
+  if(members.size!==ids.length)return media;
+  let index=0;
+  return media.map(item=>members.has(item.id)?members.get(ids[index++])!:item);
+}
+
 export function articlePdfIds(parts:ArticlePart[]) {
   return [...new Set(parts.flatMap(({block})=>block.kind==='file'&&block.assetId?[block.assetId]:[]))];
 }

@@ -9,7 +9,7 @@ import {articleTool,articleToolbox,type ArticleControls} from './editorjs-articl
 import {articleBlocks,articleMediaIds,type ArticleBlock,type ArticlePart} from './wordpress-article';
 import {Dialog} from './dialog';
 
-type ArticleEditor=Pick<ArticleControls,'media'|'upload'|'uploadPdf'> & {
+type ArticleEditor=Pick<ArticleControls,'media'|'upload'|'uploadPdf'|'reorder'> & {
  remove:(ids:string[])=>void;
  parts:ArticlePart[];
  change:(body:string,parts:ArticlePart[])=>void;
@@ -130,6 +130,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
     ...(article?{article:{class:articleTool({
      ...blockControls,media:()=>latest.current.article?.media()||[],
      editImage:setImage,
+     reorder:ids=>latest.current.article?.reorder?.(ids),
      upload:(files,complete)=>latest.current.article?.upload(files,complete),
      uploadPdf:file=>latest.current.article!.uploadPdf(file),
     },articleData),inlineToolbar:false,tunes:false}}:{}),

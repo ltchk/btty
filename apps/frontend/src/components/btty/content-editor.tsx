@@ -38,7 +38,7 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
-import {articleFields,articlePdfIds,remapArticle,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
+import {articleFields,articlePdfIds,remapArticle,reorderGalleryMedia,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
@@ -430,7 +430,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           textEditor={({onFiles,registerCommands})=>{
             if (story) return null;
             uploadFiles.current=onFiles;
-            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision+':'+pictures.filter(m=>m.frozen).map(m=>m.id).join(','):editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
+            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision+':'+pictures.filter(m=>m.frozen).map(m=>m.id).sort().join(','):editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
               textCommands.current=commands;
               registerCommands(commands);
             }}
@@ -443,6 +443,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
                   onFiles(files);
                 },
                 remove:ids=>update(v=>({...v,pictures:v.pictures.filter(m=>!ids.includes(m.id))})),
+                reorder:ids=>update(v=>({...v,pictures:reorderGalleryMedia(v.pictures,ids)})),
                 change:changeArticle,
               }:undefined}
               limitBody={caption} limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;

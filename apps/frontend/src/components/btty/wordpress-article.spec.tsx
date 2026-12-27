@@ -1,6 +1,6 @@
 import React from 'react';
 import {fireEvent,render,screen} from '@testing-library/react';
-import {articleBlocks,articleFields,readArticleFields,remapArticle,sharedArticleText,socialArticleHtml,socialTableText,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
+import {articleBlocks,articleFields,readArticleFields,remapArticle,reorderGalleryMedia,sharedArticleText,socialArticleHtml,socialTableText,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
 import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import {readSocialVersions} from './social-versions';
@@ -143,6 +143,51 @@ test('WordPress preview shows the photos in place, the full caption and an expan
   expect(screen.getByRole('columnheader',{name:'Цена'})).toBeTruthy();
   fireEvent.click(screen.getByText('Подробнее'));
   expect(container.querySelector('details')?.open).toBe(true);
+});
+
+test('dragging a photo moves its neighbours and commits the new order only on release',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const pictures=[...media,{id:'third',path:'/third.jpg'}];
+  const controls={media:()=>pictures,upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn(),reorder:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const block=new Tool({data:{kind:'gallery',ids:pictures.map(m=>m.id),videos:[],caption:'Галерея',
+    details:{third:{alt:'Третье фото',description:'Описание',title:'Заголовок'}}} as any,
+    api:{} as any,block:{} as any,readOnly:false});
+  const root=block.render();
+  const tiles=Array.from(root.querySelectorAll<HTMLElement>('.b-article-tile'));
+  expect(tiles).toHaveLength(3);
+  const strip=tiles[0].parentElement!;
+  strip.getBoundingClientRect=()=>({left:0,right:320} as DOMRect);
+  tiles.forEach((tile,index)=>{
+    tile.getBoundingClientRect=()=>({left:index*110,right:index*110+100,width:100} as DOMRect);
+    tile.setPointerCapture=jest.fn();
+  });
+  const pointer=(type:'pointerdown'|'pointermove'|'pointerup'|'pointercancel',x:number,target:Element=tiles[2])=>{
+    const event={target,button:0,clientX:x,clientY:10,pointerId:1,isPrimary:true} as unknown as PointerEvent;
+    tiles[2][`on${type}`]?.(event);
+  };
+  pointer('pointerdown',270,tiles[2].querySelector('button')!);
+  expect(tiles[2].setPointerCapture).not.toHaveBeenCalled();
+  pointer('pointerdown',270);
+  pointer('pointermove',235);
+  expect(tiles[1].style.translate).toBe('100px');
+  expect(tiles[0].style.translate).toBe('');
+  pointer('pointermove',50);
+  expect(tiles[0].style.translate).toBe('100px');
+  expect(controls.changed).not.toHaveBeenCalled();
+  pointer('pointercancel',50);
+  expect(tiles[0].style.translate).toBe('');
+  expect(controls.changed).not.toHaveBeenCalled();
+  pointer('pointerdown',270);
+  pointer('pointermove',50);
+  pointer('pointerup',50);
+  expect(controls.changed).toHaveBeenCalledTimes(1);
+  expect(controls.reorder).toHaveBeenCalledWith(['third',...ids]);
+  expect(root.querySelector('img')?.alt).toBe('Третье фото');
+  expect(block.save()).toMatchObject({ids:['third',...ids],caption:'Галерея',details:{third:{description:'Описание'}}});
+  const other={id:'other',path:'/other.jpg'};
+  expect(reorderGalleryMedia([media[0],other,media[1],pictures[2]],['third',...ids]))
+    .toEqual([pictures[2],other,...media]);
 });
 
 test('inserting media opens the picker once and rehydrating an existing photo never opens it',()=>{

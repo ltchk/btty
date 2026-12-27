@@ -18,6 +18,10 @@ test('adjacent inline markup stays in one paragraph; pasted paragraphs are not w
  expect(socialBlocksToHtml(htmlToSocialBlocks('Привет <b>мир</b>!'))).toBe('<p>Привет <b>мир</b>!</p>');
  expect(socialBlocksToHtml([{type:'paragraph',data:{tag:'p',text:'<p>Один</p><p>Два</p>'}}])).toBe('<p>Один</p><p>Два</p>');
 });
+test('a paragraph left outside the last item in older drafts reopens as a separate block',()=>{
+ const blocks=htmlToSocialBlocks('<ul><li>Первый</li>Текст <b>после</b></ul><ol start="4"><li>Второй</li>Ещё</ol>');
+ expect(socialBlocksToHtml(blocks)).toBe('<ul><li>Первый</li></ul><p>Текст <b>после</b></p><ol start="4"><li>Второй</li></ol><p>Ещё</p>');
+});
 test('numbered lists retain a negative starting number',()=>{
  expect(socialBlocksToHtml(htmlToSocialBlocks('<ol start="-2"><li>Пункт</li></ol>'))).toBe('<ol start="-2"><li>Пункт</li></ol>');
 });

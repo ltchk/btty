@@ -14,7 +14,15 @@ export function htmlToSocialBlocks(html:string):SocialBlock[]{
  for(const node of Array.from(doc.body.childNodes)){
   const el=node.nodeType===1?node as HTMLElement:null,tag=el?.tagName.toLowerCase();
   if(tag&&['p','ul','ol','blockquote','pre','h1','h2','h3','h4','h5','h6'].includes(tag)){
-   flush();blocks.push({type:typeFor(tag),data:{text:el!.innerHTML,tag,...(el!.hasAttribute('start')?{start:el!.getAttribute('start')!}:{})}});
+   flush();
+   // Older drafts can contain a paragraph appended directly after the last li.
+   if(tag==='ul'||tag==='ol'){
+    const last=el!.querySelector(':scope > li:last-of-type');
+    while(last?.nextSibling)inline.append(last.nextSibling);
+    if(!inline.textContent?.trim()&&!inline.querySelector('br'))inline.replaceChildren();
+   }
+   blocks.push({type:typeFor(tag),data:{text:el!.innerHTML,tag,...(el!.hasAttribute('start')?{start:el!.getAttribute('start')!}:{})}});
+   flush();
   }else if(node.nodeType!==3||node.textContent?.trim()||inline.childNodes.length)inline.append(node.cloneNode(true));
  }
  flush();

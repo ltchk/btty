@@ -52,6 +52,55 @@ test.each(['ul','ol'])('Enter exits an empty final %s item into a paragraph befo
  }finally{editor.destroy();holder.remove();}
 },15000);
 
+test.each(['ul','ol'])('Backspace and Delete respect %s items and the paragraph boundary',async tag=>{
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const holder=document.createElement('div');document.body.append(holder);
+ const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const html='<'+tag+'><li>Первый</li><li><b>Второй</b></li><li><br></li><li>&nbsp;</li></'+tag+'><p>Текст</p>';
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},
+  tools:socialBlockTools({roots,canEdit:()=>true,changed:jest.fn()})} as any);
+ const selection=window.getSelection()!;
+ const press=(target:Element,key:string,atEnd=false)=>{
+  selection.selectAllChildren(target);
+  if(atEnd)selection.collapseToEnd();
+  else selection.collapseToStart();
+  const event=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+ };
+ try{
+  await editor.isReady;
+  const [list,paragraph]=roots();
+  expect(press(paragraph,'Backspace')).toBe(true);
+  expect(roots()).toEqual([list,paragraph]);
+  expect(paragraph.textContent).toBe('Текст');
+  expect(press(list.lastElementChild!,'Delete')).toBe(true);
+  expect(list.children).toHaveLength(3);
+  expect(press(list.lastElementChild!,'Backspace')).toBe(true);
+  expect(list.children).toHaveLength(2);
+  expect(list.lastElementChild!.contains(selection.anchorNode)).toBe(true);
+  expect(press(list.lastElementChild!,'Backspace',true)).toBe(false);
+  expect(press(list.lastElementChild!,'Delete',true)).toBe(true);
+  expect(roots()).toEqual([list,paragraph]);
+  paragraph.innerHTML='<br>';
+  expect(press(paragraph,'Backspace')).toBe(true);
+  expect(roots()).toEqual([list]);
+  expect(list.lastElementChild!.contains(selection.anchorNode)).toBe(true);
+  const beforeCaret=document.createRange();
+  beforeCaret.selectNodeContents(list.lastElementChild!);
+  beforeCaret.setEnd(selection.anchorNode!,selection.anchorOffset);
+  expect(beforeCaret.toString()).toBe('Второй');
+  expect(press(list.lastElementChild!,'Backspace')).toBe(true);
+  expect(list.children).toHaveLength(1);
+  expect(list.firstElementChild!.innerHTML).toBe('Первый<b>Второй</b>');
+  expect(selection.anchorOffset).toBe(1);
+  list.firstElementChild!.innerHTML='<br>';
+  expect(press(list.firstElementChild!,'Backspace')).toBe(true);
+  expect(roots().map(root=>root.dataset.bttyTag)).toEqual(['p']);
+ }finally{editor.destroy();holder.remove();}
+},15000);
+
 test('inline block formats replace only selected real Core blocks synchronously, retain IDs and toggle off',async()=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;

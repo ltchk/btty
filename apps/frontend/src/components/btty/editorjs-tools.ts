@@ -4,22 +4,114 @@ import type {API,BlockAPI} from '@editorjs/editorjs';
 const icon=(name:keyof typeof referenceIcons)=>{const i=referenceIcons[name];return `<svg viewBox="${i.viewBox}" fill="${i.fill}" width="20" height="20">${i.body}</svg>`;};
 type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void};
 
-function exitList(event:KeyboardEvent,list:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls){
- if(event.key!=='Enter'||event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
- if(list.getAttribute('contenteditable')!=='true'||controls?.canEdit()===false)return;
- const selection=window.getSelection(),last=list.lastElementChild;
- if(!selection?.isCollapsed||!last?.matches('li')||!last.contains(selection.anchorNode))return;
- // Browsers can leave a line break, a nonbreaking space or an empty inline mark in a new item.
- if(last.textContent?.replace(/[\u200b\ufeff]/g,'').trim()||last.querySelector('ul,ol,img'))return;
+function emptyItem(element:HTMLElement){
+ return !element.textContent?.replace(/[\u200b\ufeff]/g,'').trim()&&!element.querySelector('ul,ol,img');
+}
+
+function atEdge(element:HTMLElement,selection:Selection,start:boolean){
+ const range=document.createRange();
+ range.selectNodeContents(element);
+ if(start)range.setEnd(selection.anchorNode!,selection.anchorOffset);
+ else range.setStart(selection.anchorNode!,selection.anchorOffset);
+ const fragment=range.cloneContents();
+ return !fragment.textContent?.replace(/[\u200b\ufeff]/g,'')&&!fragment.querySelector('br');
+}
+
+function listItemAt(list:HTMLElement,selection:Selection){
+ const node=selection.anchorNode!;
+ const item=node===list?list.childNodes[selection.anchorOffset]||list.lastElementChild:
+  (node instanceof Element?node:node.parentElement)?.closest('li');
+ return item instanceof HTMLElement&&item.parentElement===list&&item.matches('li')?item:null;
+}
+
+function placeCaret(item:Element,selection:Selection,atEnd:boolean){
+ selection.selectAllChildren(item);
+ if(atEnd)selection.collapseToEnd();
+ else selection.collapseToStart();
+}
+
+function removeItem(item:HTMLElement,selection:Selection,controls?:BlockControls){
+ const previous=item.previousElementSibling;
+ const neighbor=previous||item.nextElementSibling;
+ if(!neighbor)return;
+ item.remove();
+ placeCaret(neighbor,selection,!!previous);
+ controls?.changed();
+}
+
+function joinItems(first:HTMLElement,second:HTMLElement,selection:Selection,controls?:BlockControls){
+ if(emptyItem(first))first.replaceChildren();
+ const offset=first.childNodes.length;
+ if(!emptyItem(second))first.append(...second.childNodes);
+ second.remove();
+ selection.collapse(first,offset);
+ controls?.changed();
+}
+
+function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls){
+ if(event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
+ const back=event.key==='Backspace',forward=event.key==='Delete';
+ if(!back&&!forward&&event.key!=='Enter')return;
+ if(root.getAttribute('contenteditable')!=='true'||controls?.canEdit()===false)return;
+ const selection=window.getSelection();
+ if(!selection?.isCollapsed||!root.contains(selection.anchorNode))return;
  const index=api.blocks.getBlockIndex(block.id);
  if(index<0)return;
- event.preventDefault();
+ if(root.dataset.bttyTag==='p'){
+  if(!back||index===0||(!emptyItem(root)&&!atEdge(root,selection,true)))return;
+  const previous=api.blocks.getBlockByIndex(index-1);
+  const list=previous?.holder.querySelector('ul.b-editorjs-block,ol.b-editorjs-block');
+  if(!previous||!list)return;
+  // A paragraph following a list must never become loose text inside the list.
+  event.preventDefault();
+  event.stopPropagation();
+  if(emptyItem(root)){
+   api.blocks.delete(index);
+   api.caret.setToBlock(previous,'end');
+   // The Core can still have a removed li cached as its last input.
+   if(list.lastElementChild)placeCaret(list.lastElementChild,selection,true);
+   controls?.changed();
+  }
+  return;
+ }
+ const item=listItemAt(root,selection);
+ if(!item)return;
+ const empty=emptyItem(item);
+ if(event.key==='Enter'&&(!empty||item.nextElementSibling))return;
+ // Editor.js treats each li as a separate input and otherwise only moves the caret.
  event.stopPropagation();
- const replace=!last.previousElementSibling;
- if(!replace)last.remove();
- const paragraph=api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,replace?index:index+1,true,replace,replace?block.id:undefined);
- api.caret.setToBlock(paragraph,'start');
- controls?.changed();
+ if(empty){
+  event.preventDefault();
+  const replace=!item.previousElementSibling&&!item.nextElementSibling;
+  if(event.key!=='Enter'&&!replace){
+   removeItem(item,selection,controls);
+   return;
+  }
+  if(!replace)item.remove();
+  const paragraph=api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,replace?index:index+1,true,replace,replace?block.id:undefined);
+  api.caret.setToBlock(paragraph,'start');
+  controls?.changed();
+  return;
+ }
+ if(!atEdge(item,selection,back))return;
+ const neighbor=back?item.previousElementSibling:item.nextElementSibling;
+ if(neighbor instanceof HTMLElement&&neighbor.matches('li')){
+  event.preventDefault();
+  joinItems(back?neighbor:item,back?item:neighbor,selection,controls);
+ }else if(back){
+  event.preventDefault();
+ }else if(forward){
+  const next=api.blocks.getBlockByIndex(index+1);
+  const paragraph=next?.holder.querySelector<HTMLElement>('.b-editorjs-block[data-btty-tag="p"]');
+  if(!paragraph)return;
+  event.preventDefault();
+  if(emptyItem(paragraph)){
+   api.blocks.delete(index+1);
+   api.caret.setToBlock(block,'end');
+   placeCaret(item,selection,true);
+   controls?.changed();
+  }
+ }
 }
 
 // Tools retain BTTY HTML semantics; Editor.js owns block ordering and selection.
@@ -31,10 +123,10 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   static get sanitize(){return {text:editorJsHtmlRules,tag:false,start:false};}
   static get conversionConfig(){return {export:(data:SocialBlock['data'])=>['ul','ol'].includes(tag)?Array.from(new DOMParser().parseFromString(data.text,'text/html').querySelectorAll('li')).map(li=>li.innerHTML).join('<br>'):data.text,import:'text'};}
   element!:HTMLElement;data:SocialBlock['data'];readOnly:boolean;
-  private readonly onListKeyDown:(event:KeyboardEvent)=>void;
+  private readonly onBlockKeyDown:(event:KeyboardEvent)=>void;
   constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
    this.data=data||{text:''};this.readOnly=readOnly;
-   this.onListKeyDown=event=>exitList(event,this.element,api,block,controls);
+   this.onBlockKeyDown=event=>handleBlockKey(event,this.element,api,block,controls);
    if(controls)this.renderSettings=()=>blockSettings(api,block,this.element,controls);
   }
   renderSettings?:()=>ReturnType<typeof blockSettings>;
@@ -48,13 +140,19 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
    el.innerHTML=cleanBlockHtml(this.data.text||defaultText);
    if(actual==='ul'||actual==='ol'){
     if(!el.querySelector('li'))el.innerHTML='<li>'+el.innerHTML+'</li>';
-    el.addEventListener('keydown',this.onListKeyDown,true);
    }
+   if(actual==='p'||actual==='ul'||actual==='ol')el.addEventListener('keydown',this.onBlockKeyDown,true);
    if(actual==='pre'&&this.data.tag!=='pre')el.textContent=el.textContent;
    return el;
   }
   save(){return {text:cleanBlockHtml(this.element.innerHTML),tag:this.element.dataset.bttyTag,...(this.element.hasAttribute('start')?{start:this.element.getAttribute('start')!}:{})};}
-  merge(data:SocialBlock['data']){this.element.insertAdjacentHTML('beforeend',cleanBlockHtml(data.text||''));}
+  merge(data:SocialBlock['data']){
+   const html=cleanBlockHtml(data.text||'');
+   const last=this.element.lastElementChild;
+   if((tag==='ul'||tag==='ol')&&last?.matches('li')&&data.tag!=='ul'&&data.tag!=='ol'){
+    last.insertAdjacentHTML('beforeend',html);
+   }else this.element.insertAdjacentHTML('beforeend',html);
+  }
  };
 }
 

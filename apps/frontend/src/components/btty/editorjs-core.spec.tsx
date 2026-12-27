@@ -54,6 +54,48 @@ test.each(['ul','ol'])('Enter exits an empty final %s item into a paragraph befo
  }finally{editor.destroy();holder.remove();}
 },15000);
 
+test.each(['ul','ol'])('a second Enter extracts the split %s tail and preserves the remaining items',async tag=>{
+ const holder=document.createElement('div');document.body.append(holder);
+ const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const changed=jest.fn();
+ const html='<'+tag+(tag==='ol'?' start="3"':'')+'><li>Первый</li><li>До <b>переноса</b></li><li>Последний</li></'+tag+'><p>Дальше</p>';
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},
+  tools:socialBlockTools({roots,canEdit:()=>true,changed})} as any);
+ const selection=window.getSelection()!;
+ const enter=(node:Node,offset:number)=>{
+  selection.collapse(node,offset);
+  const event=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+  (node instanceof Element?node:node.parentElement!).dispatchEvent(event);
+  return event.defaultPrevented;
+ };
+ try{
+  await editor.isReady;
+  const [list,after]=roots();
+  const original=list.children[1];
+  const next=editor.blocks.getBlockByIndex(1)!.id;
+  expect(enter(original.firstChild!,2)).toBe(false);
+  // jsdom does not perform the browser's default contenteditable split.
+  original.innerHTML='До';
+  original.insertAdjacentHTML('afterend','<li><b>переноса</b></li>');
+  const tail=original.nextElementSibling!;
+  expect(enter(tail.querySelector('b')!.firstChild!,0)).toBe(true);
+  const [before,paragraph,continued,last]=roots();
+  expect(before).toBe(list);
+  expect(Array.from(before.children,item=>item.innerHTML)).toEqual(['Первый','До']);
+  expect(paragraph.dataset.bttyTag).toBe('p');
+  expect(paragraph.innerHTML).toBe('<b>переноса</b>');
+  expect(paragraph.contains(selection.anchorNode)).toBe(true);
+  expect(selection.anchorOffset).toBe(0);
+  expect(continued.dataset.bttyTag).toBe(tag);
+  expect(Array.from(continued.children,item=>item.innerHTML)).toEqual(['Последний']);
+  if(tag==='ol')expect(continued.getAttribute('start')).toBe('5');
+  expect(last).toBe(after);
+  expect(editor.blocks.getBlockByIndex(3)!.id).toBe(next);
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(enter(continued.firstElementChild!,0)).toBe(false);
+ }finally{editor.destroy();holder.remove();}
+},15000);
+
 test.each(['ul','ol'])('Backspace and Delete respect %s items and the paragraph boundary',async tag=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;

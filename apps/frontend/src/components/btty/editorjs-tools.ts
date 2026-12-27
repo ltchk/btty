@@ -49,7 +49,30 @@ function joinItems(first:HTMLElement,second:HTMLElement,selection:Selection,cont
  controls?.changed();
 }
 
-function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls){
+function exitListItem(root:HTMLElement,item:HTMLElement,api:API,block:BlockAPI,index:number,controls?:BlockControls){
+ const tag=root.dataset.bttyTag as 'ol'|'ul';
+ const items=Array.from(root.children);
+ const position=items.indexOf(item);
+ const following=items.slice(position+1);
+ const text=emptyItem(item)?'':cleanBlockHtml(item.innerHTML);
+ const replace=position===0;
+ // Keep the original list before the paragraph and continue its numbering
+ // after the paragraph. Only the text at the caret loses its marker.
+ if(!replace){
+  item.remove();
+  following.forEach(next=>next.remove());
+ }
+ const at=replace?index:index+1;
+ const paragraph=api.blocks.insert('paragraph',{text,tag:'p'},undefined,at,true,replace,replace?block.id:undefined);
+ if(following.length){
+  const start=tag==='ol'?String((root as HTMLOListElement).start+position):undefined;
+  api.blocks.insert(blockNames[tag],{tag,text:following.map(next=>next.outerHTML).join(''),start},undefined,at+1,false);
+ }
+ api.caret.setToBlock(paragraph,'start');
+ controls?.changed();
+}
+
+function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls,previousEnter?:HTMLElement){
  if(event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
  const back=event.key==='Backspace',forward=event.key==='Delete';
  if(!back&&!forward&&event.key!=='Enter')return;
@@ -78,20 +101,29 @@ function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:Block
  const item=listItemAt(root,selection);
  if(!item)return;
  const empty=emptyItem(item);
- if(event.key==='Enter'&&(!empty||item.nextElementSibling))return;
+ if(event.key==='Enter'&&!empty){
+  // The browser splits a non-empty item on the first Enter. A second Enter
+  // at the start of the new tail should extract it instead of inserting a blank li.
+  const previous=item.previousElementSibling;
+  const split=previous===previousEnter || (previousEnter===item && previous instanceof HTMLElement && emptyItem(previous));
+  // Let the browser split the li, without Editor.js handling the same key
+  // as a request to insert a separate block at the end of the list.
+  event.stopPropagation();
+  if(!split||!atEdge(item,selection,true))return atEdge(item,selection,false)?undefined:item;
+  event.preventDefault();
+  if(previous instanceof HTMLElement&&emptyItem(previous))previous.remove();
+  exitListItem(root,item,api,block,index,controls);
+  return;
+ }
  // Editor.js treats each li as a separate input and otherwise only moves the caret.
  event.stopPropagation();
  if(empty){
   event.preventDefault();
-  const replace=!item.previousElementSibling&&!item.nextElementSibling;
-  if(event.key!=='Enter'&&!replace){
+  if(event.key!=='Enter'&&(item.previousElementSibling||item.nextElementSibling)){
    removeItem(item,selection,controls);
    return;
   }
-  if(!replace)item.remove();
-  const paragraph=api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,replace?index:index+1,true,replace,replace?block.id:undefined);
-  api.caret.setToBlock(paragraph,'start');
-  controls?.changed();
+  exitListItem(root,item,api,block,index,controls);
   return;
  }
  if(!atEdge(item,selection,back))return;
@@ -135,9 +167,10 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   }
   element!:HTMLElement;data:SocialBlock['data'];readOnly:boolean;
   private readonly onBlockKeyDown:(event:KeyboardEvent)=>void;
+  private previousEnter?:HTMLElement;
   constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
    this.data=data||{text:''};this.readOnly=readOnly;
-   this.onBlockKeyDown=event=>handleBlockKey(event,this.element,api,block,controls);
+   this.onBlockKeyDown=event=>{this.previousEnter=handleBlockKey(event,this.element,api,block,controls,this.previousEnter);};
    if(controls)this.renderSettings=()=>blockSettings(api,block,this.element,controls);
   }
   renderSettings?:()=>ReturnType<typeof blockSettings>;
@@ -151,6 +184,7 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
    el.innerHTML=cleanBlockHtml(this.data.text||defaultText);
    if(actual==='ul'||actual==='ol'){
     if(!el.querySelector('li'))el.innerHTML='<li>'+el.innerHTML+'</li>';
+    el.addEventListener('pointerdown',()=>{this.previousEnter=undefined;});
    }
    if(actual==='p'||actual==='ul'||actual==='ol')el.addEventListener('keydown',this.onBlockKeyDown,true);
    if(actual==='pre'&&this.data.tag!=='pre')el.textContent=el.textContent;

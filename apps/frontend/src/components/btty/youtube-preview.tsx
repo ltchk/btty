@@ -18,7 +18,7 @@ function YoutubeCover({src}:{src?:string}){
     const video=event.target as HTMLVideoElement;
     if(video.tagName==='VIDEO')setDuration(youtubeDuration(video.duration));
   }}>
-    {src&&<VideoOrImage src={src} autoplay={false}/>}
+    {src&&<VideoOrImage loading="lazy" src={src} autoplay={false}/>}
     {duration&&<span className="b-youtube-duration">{duration}</span>}
   </div>;
 }
@@ -66,7 +66,7 @@ export function YoutubeShortsPreview({name,picture,title,body,format='html',medi
     <article className="b-youtube-shorts" aria-label="Публикация YouTube Shorts">
       <div className="b-youtube-short-body">
         <div className="b-youtube-short-media">
-          {media[0]&&<VideoOrImage src={media[0].path} autoplay={false} isContain/>}
+          {media[0]&&<VideoOrImage loading="lazy" src={media[0].path} autoplay={false} isContain/>}
           <div className="b-youtube-short-overlay">
             <header><ShortsAvatar name={name} picture={picture}/><strong>@{name.replace(/^@/,'').replace(/\s+/g,'')}</strong></header>
             {typeof title==='string'&&title&&<div className="b-youtube-short-title">{title}</div>}

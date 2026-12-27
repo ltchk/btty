@@ -208,7 +208,7 @@ function socialCaption(version:SocialVersion) {
   return formatKey==='post'&&article?.length?socialArticleHtml(content.body,article):content.body;
 }
 
-function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typeof useSocialMediaSizes>) {
+function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typeof useSocialMediaSizes>['sizes']) {
   const {targets,content,formatKey,pictures} = version;
   const body = socialCaption(version);
   const accountFor = (target: Destination) => accounts.find(a=>a.integrationId===target.integrationId);
@@ -242,7 +242,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   version: SocialVersion;
   number: number;
   accounts: any[];
-  sizes: ReturnType<typeof useSocialMediaSizes>;
+  sizes: ReturnType<typeof useSocialMediaSizes>['sizes'];
   disabled: boolean;
   readOnly: boolean;
   update: (change: (version: SocialVersion) => SocialVersion) => void;
@@ -797,7 +797,16 @@ export function SocialEditor({
     setActionNotice(undefined);
     setPreview(undefined);
   };
-  const mediaSizes = useSocialMediaSizes(versions.flatMap(v=>v.pictures));
+  const {sizes:mediaSizes,record:recordSize} = useSocialMediaSizes(versions.flatMap(v=>
+    v.formatKey==='story'&&v.targets.some(t=>t.platformKey==='telegram')&&v.pictures.length===1?v.pictures:[]));
+  const measureThumbnail=(event:React.SyntheticEvent)=>{
+    const media=event.target;
+    if(!(media instanceof HTMLImageElement||media instanceof HTMLVideoElement))return;
+    const path=media.getAttribute('src');
+    if(!path || !media.closest('.b-social-media-thumb,.b-social-preview-frame'))return;
+    if(media instanceof HTMLImageElement)recordSize(path,media.naturalWidth,media.naturalHeight);
+    else recordSize(path,media.videoWidth,media.videoHeight);
+  };
   const updateVersion = (key:string, change:(version:SocialVersion)=>SocialVersion) => {
     edit();
     setVersions(rows=>rows.map(v=>v.key===key?change(v):v));
@@ -1125,6 +1134,7 @@ export function SocialEditor({
   const opening = tab==='edit' && !opened && !loadFailed && item?.type!=='ARTICLE';
   return (
     <BttyNativeLocale><section onClickCapture={flushAll} onPointerDownCapture={flushAll} onKeyDownCapture={flushAll}
+      onLoadCapture={measureThumbnail} onLoadedMetadataCapture={measureThumbnail}
       onInputCapture={flushAll} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}
       data-opening={opening} aria-busy={opening}>
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>

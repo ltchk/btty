@@ -21,7 +21,7 @@ export function MaxPreview({body,format='html',media}: {
     <div className="b-max-label">Max</div>
     {!!(body||media.length)&&<article className="b-max-post" aria-label="Публикация MAX">
       {!!media.length&&<div className="b-max-media" data-count={media.length}>
-        {media.map((item,index)=><div className="b-max-media-item" key={item.id||item.path+index}><VideoOrImage src={item.path} autoplay={false}/></div>)}
+        {media.map((item,index)=><div className="b-max-media-item" key={item.id||item.path+index}><VideoOrImage loading="lazy" src={item.path} autoplay={false}/></div>)}
       </div>}
       {!!body&&<div className="b-max-body"><RichPreview body={html} format={ready?'html':format}/></div>}
     </article>}

@@ -64,7 +64,7 @@ export function StoryPreview({platform,name,picture,body,format='html',media,tim
       onPointerDown={event=>{if((event.target as Element).closest('button,a')||media.length<2)return;start.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}}
       onPointerCancel={()=>{start.current=null;}}
       onPointerUp={event=>{const from=start.current;start.current=null;if(!from)return;const x=event.clientX-from.x,y=event.clientY-from.y;if(Math.abs(x)>40&&Math.abs(x)>Math.abs(y)*1.3)setIndex(i=>Math.max(0,Math.min(media.length-1,i+(x<0?1:-1))));}}>
-      {!!media.length&&<div className="b-story-media"><VideoOrImage src={media[selected].path} autoplay={false} isContain={provider==='instagram'||provider==='telegram'}/></div>}
+      {!!media.length&&<div className="b-story-media"><VideoOrImage loading="lazy" src={media[selected].path} autoplay={false} isContain={provider==='instagram'||provider==='telegram'}/></div>}
       {arrows}
       {provider!=='telegram'&&<>
         <header className="b-story-header">

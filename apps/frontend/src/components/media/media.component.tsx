@@ -948,6 +948,8 @@ export const MultiMediaComponent: FC<{
                         <img
                           className="w-full h-full object-cover rounded-[4px] mobile:rounded-[8px]"
                           alt={props.thumbnailRatios?'Медиа публикации':undefined}
+                          loading={props.thumbnailRatios?'lazy':undefined}
+                          decoding={props.thumbnailRatios?'async':undefined}
                           draggable={props.thumbnailRatios?false:undefined}
                           src={mediaDirectory.set(media?.path)}
                         />

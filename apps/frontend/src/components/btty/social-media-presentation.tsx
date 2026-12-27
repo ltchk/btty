@@ -10,13 +10,18 @@ export function telegramStoryIssues(media:{path:string}[],sizes:Record<string,Me
   if(media.some(m=>{const s=sizes[m.path];return s&&s.width*16>s.height*9+16;}))issues.push({tone:'warning',message:telegramStoryWide});
   return issues;
 }
-export function useSocialMediaSizes(media:{path:string}[]){
+export function useSocialMediaSizes(stories:{path:string}[]){
   const [sizes,setSizes]=useState<Record<string,MediaSize>>({});
-  const signature=JSON.stringify(Array.from(new Set(media.map(m=>m.path))).sort());
+  const record=(path:string,width:number,height:number)=>{
+    if(width>0&&height>0)setSizes(old=>old[path]?.width===width&&old[path]?.height===height?old:{...old,[path]:{width,height}});
+  };
+  // Only a Telegram Story requires validation even when its preview is hidden.
+  // Other photos are measured from their own lazy-loaded thumbnails.
+  const signature=JSON.stringify(Array.from(new Set(stories.map(m=>m.path))).sort());
   useEffect(()=>{
     let live=true;const cleanups:(()=>void)[]=[];
     for(const path of JSON.parse(signature) as string[]){
-      const save=(width:number,height:number)=>{if(live&&width>0&&height>0)setSizes(old=>old[path]?.width===width&&old[path]?.height===height?old:{...old,[path]:{width,height}});};
+      const save=(width:number,height:number)=>{if(live)record(path,width,height);};
       if(/\.mp4(?:[?#]|$)/i.test(path)){
         const video=document.createElement('video');video.preload='metadata';video.muted=true;
         video.onloadedmetadata=()=>save(video.videoWidth,video.videoHeight);video.src=path;
@@ -27,7 +32,7 @@ export function useSocialMediaSizes(media:{path:string}[]){
     }
     return()=>{live=false;cleanups.forEach(fn=>fn());};
   },[signature]);
-  return sizes;
+  return {sizes,record};
 }
 function UploadIcon({name}:{name:string}){return <svg viewBox="0 0 24 24" aria-hidden="true"><use href={'/btty-preview/story/upload-icons.svg#ico-'+name}/></svg>;}
 export function StoryUploadBar({upload,paste,disabled}:{upload:()=>void;paste:()=>Promise<void>;disabled:boolean}){

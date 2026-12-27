@@ -38,7 +38,7 @@ export function InstagramFeedPreview({name,picture,body,format='html',media,time
         const image=event.target as HTMLImageElement;
         if(media.length===1&&image.tagName==='IMG'&&image.naturalWidth&&image.naturalHeight)setRatio(image.naturalWidth/image.naturalHeight);
       }}>
-        <SliderComponent key={media.map(item=>item.id||item.path).join('|')} className="b-inst-slider" list={media.map((item,index)=><VideoOrImage key={item.id||item.path+index} src={item.path} autoplay={false} isContain/>)}/>
+        <SliderComponent key={media.map(item=>item.id||item.path).join('|')} className="b-inst-slider" list={media.map((item,index)=><VideoOrImage loading="lazy" key={item.id||item.path+index} src={item.path} autoplay={false} isContain/>)}/>
       </div>}
       <div className="b-inst-body">
         <div className="b-inst-actions" aria-label="Реакции в предпросмотре">

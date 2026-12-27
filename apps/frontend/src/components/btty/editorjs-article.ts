@@ -424,6 +424,9 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         }else{
           const image=document.createElement('img');
           image.draggable=false;
+          image.loading='lazy';
+          image.decoding='async';
+          image.onload=()=>{image.dataset.loaded='true';};
           image.src=current.path;
           image.alt=data.details?.[id]?.alt??(data.caption||'Фото в статье');
           image.title=data.details?.[id]?.title??'';

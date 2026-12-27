@@ -136,6 +136,7 @@ test('older gallery backgrounds become blue and full-width photos lose their bac
 test('WordPress preview shows the photos in place, the full caption and an expandable spoiler',()=>{
   const {container}=render(<WordpressArticlePreview body={body} format="html" parts={parts} media={media}/>);
   expect(container.querySelector('figure')?.previousElementSibling?.textContent).toBe('Первый абзац');
+  expect(container.querySelector('figure img')?.getAttribute('loading')).toBe('lazy');
   expect(container.querySelector('figure')?.nextElementSibling?.textContent).toBe('Второй абзац');
   expect(container.querySelector('figcaption')?.textContent).toBe('Вид с <площадки>');
   fireEvent.click(screen.getByRole('button',{name:'Следующее фото'}));
@@ -156,6 +157,7 @@ test('dragging a photo moves its neighbours and commits the new order only on re
   const root=block.render();
   const tiles=Array.from(root.querySelectorAll<HTMLElement>('.b-article-tile'));
   expect(tiles).toHaveLength(3);
+  expect(tiles.every(tile=>tile.querySelector('img')?.loading==='lazy')).toBe(true);
   const strip=tiles[0].parentElement!;
   strip.getBoundingClientRect=()=>({left:0,right:320} as DOMRect);
   tiles.forEach((tile,index)=>{

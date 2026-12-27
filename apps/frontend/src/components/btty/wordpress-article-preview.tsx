@@ -17,7 +17,7 @@ function ArticleMedia({block,media}:{block:Extract<ArticleBlock,{ids:string[]}>;
       <div className={'b-article-frame'+(block.border?' has-border':'')+(block.stretch?' is-stretched':'')} data-background={block.background}>
         {block.videos.includes(current.id)
           ? <video src={current.path} controls preload="metadata"/>
-          : <img src={current.path} alt={details?.alt??(block.caption||'Фото в статье')} title={details?.title||undefined}/>}
+          : <img loading="lazy" decoding="async" src={current.path} alt={details?.alt??(block.caption||'Фото в статье')} title={details?.title||undefined}/>}
         {items.length>1&&<div className="b-article-media-actions">
           <button type="button" aria-label="Предыдущее фото" onClick={()=>move(-1)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>

@@ -21,7 +21,7 @@ export function ThreadsPreview({name,picture,body,format='html',media,firstComme
       </header>
       {!!text&&<div className="b-threads-body"><LimitedPreviewText text={text}/></div>}
       {!!media.length&&<div className="b-threads-media" data-count={media.length}>
-        {media.map((item,index)=><div className="b-threads-media-item" key={item.id||item.path+index}><VideoOrImage src={item.path} autoplay={false}/></div>)}
+        {media.map((item,index)=><div className="b-threads-media-item" key={item.id||item.path+index}><VideoOrImage loading="lazy" src={item.path} autoplay={false}/></div>)}
       </div>}
       <FirstCommentPreview platform="threads" name={name} picture={picture} text={firstComment}/>
     </article>

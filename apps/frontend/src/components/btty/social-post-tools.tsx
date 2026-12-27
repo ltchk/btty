@@ -174,7 +174,7 @@ function PhotoFormat({photos,disabled,apply,close}: {
       {photos.length>1 && <div className="b-social-photo-choices">{photos.map((p,index)=>
         <button type="button" key={p.id} disabled={busy} aria-label={'Фото '+(index+1)}
           aria-pressed={p.id===photo.id} onClick={()=>{setSelected(p.id);setError('');}}>
-          <img src={p.path} alt=""/>
+          <img loading="lazy" decoding="async" src={p.path} alt=""/>
         </button>)}</div>}
       <div className="b-social-format-options">{ratios.map(value=>
         <button type="button" key={value} disabled={busy} aria-pressed={value===ratio} onClick={()=>setRatio(value)}>{value}</button>)}</div>

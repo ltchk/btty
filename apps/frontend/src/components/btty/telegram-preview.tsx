@@ -47,7 +47,7 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
         {tail}
         <header className="b-telegram-channel">{name}</header>
         {photo?<div className="b-telegram-single-photo"><PreviewPhoto src={photo.path} ratio={ratio} onRatio={setRatio}/></div>:!!media.length&&<div className="b-telegram-media" data-count={media.length}>
-          {media.map((item,index)=><div className="b-telegram-media-item" key={item.id||item.path+index}><VideoOrImage src={item.path} autoplay={false}/></div>)}
+          {media.map((item,index)=><div className="b-telegram-media-item" key={item.id||item.path+index}><VideoOrImage loading="lazy" src={item.path} autoplay={false}/></div>)}
         </div>}
         {!!body&&<div className="b-telegram-body"><RichPreview body={html} format={created?'html':format} telegramSpoilers/></div>}
         {!media.length&&<SocialLinkCard body={body} settings={settings}/>}

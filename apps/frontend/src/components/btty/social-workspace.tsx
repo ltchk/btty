@@ -66,7 +66,7 @@ export function SocialPreview({format, name, platform, picture, body, media, chi
 }) {
   if (!['story','short_video'].includes(format)) return <>{children}</>;
   return <div className="b-social-portrait-preview">
-    {media[0] ? <VideoOrImage src={media[0].path} autoplay={false} /> : <div className="b-social-portrait-placeholder"><BttyIcon name="media" /><span>Добавьте {format === 'story' ? 'фото или видео' : 'видео'}</span></div>}
+    {media[0] ? <VideoOrImage loading="lazy" src={media[0].path} autoplay={false} /> : <div className="b-social-portrait-placeholder"><BttyIcon name="media" /><span>Добавьте {format === 'story' ? 'фото или видео' : 'видео'}</span></div>}
     <header><AccountAvatar name={name} platform={platform} picture={picture} /><strong>{name}</strong></header>
     {!!body && <p>{stripHtmlValidation('normal', body, true)}</p>}
     {media.length > 1 && <span className="b-social-preview-media-count">Медиа: {media.length}</span>}

@@ -1874,6 +1874,10 @@ body.dark .btty.b-pmp :is(.b-article-block,.b-article-preview) { --b-table-line:
 .btty.b-pmp :is(.b-article-block,.b-article-preview) hr { border:0; border-top:1px solid var(--b-border); width:100%; }
 .btty.b-pmp .b-article-frame { position:relative; overflow:hidden; }
 .btty.b-pmp .b-article-frame img { border-radius:0; }
+.btty.b-pmp .b-article-block .b-article-frame:not(.is-gallery) .b-article-tile:has(img:not([data-loaded])) {
+  width:100%; aspect-ratio:4/3;
+}
+.btty.b-pmp .b-article-block .b-article-frame:not(.is-gallery) img:not([data-loaded]) { width:100%; height:100%; }
 .btty.b-pmp .b-article-frame.has-border { border:1px solid var(--b-border); }
 .btty.b-pmp .b-article-frame[data-background=blue]:not(.is-stretched) { background:#d5ecff; padding:18px; }
 .btty.b-pmp :is(.b-article-block,.b-article-preview) :is(img,video) { display:block; max-width:100%; max-height:460px; margin:auto; object-fit:contain; }

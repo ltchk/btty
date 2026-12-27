@@ -6,6 +6,7 @@ export const VideoOrImage: FC<{
   autoplay: boolean;
   isContain?: boolean;
   imageClassName?: string;
+  loading?: 'lazy' | 'eager';
   videoClassName?: string;
 }> = (props) => {
   const { src, autoplay, isContain, imageClassName, videoClassName } = props;
@@ -22,6 +23,8 @@ export const VideoOrImage: FC<{
   }
   return (
     <img
+      loading={props.loading}
+      decoding={props.loading === 'lazy' ? 'async' : undefined}
       className={clsx(
         isContain ? 'object-contain' : 'object-cover',
         'w-full h-full',

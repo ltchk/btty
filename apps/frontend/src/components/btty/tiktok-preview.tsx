@@ -16,7 +16,7 @@ function TiktokMedia({src,children}:{src:string;children:React.ReactNode}){
  return <div className="b-tiktok-media" data-landscape={ratio>1||undefined} style={{'--tt-media-ratio':ratio} as React.CSSProperties}
   onLoadCapture={event=>{const img=event.target as HTMLImageElement;if(img.tagName==='IMG')dimensions(img.naturalWidth,img.naturalHeight);}}
   onLoadedMetadataCapture={event=>{const video=event.target as HTMLVideoElement;if(video.tagName==='VIDEO')dimensions(video.videoWidth,video.videoHeight);}}>
-  <VideoOrImage src={src} autoplay={false} isContain/>{children}<div className="b-tiktok-progress" aria-hidden="true"/>
+  <VideoOrImage loading="lazy" src={src} autoplay={false} isContain/>{children}<div className="b-tiktok-progress" aria-hidden="true"/>
  </div>;
 }
 // All three composer formats use the observed TikTok visual. This is not a

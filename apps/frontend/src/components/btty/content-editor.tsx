@@ -63,7 +63,7 @@ import {newSocialVersion,readSocialVersions,postUrl,type Content,type Destinatio
 import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachmentFields} from './social-post-tools';
 import {SocialToolIcon} from './social-tool-icons';
 import {SocialPollPreview} from './social-poll';
-import {SocialPostActions,readRubric,readPostSchedule,type Rubric,type PostSchedule} from './social-post-actions';
+import {SocialPostActions,readRubric,readPostSchedule,scheduleDetails,type Rubric,type PostSchedule} from './social-post-actions';
 
 const labels: Record<string, string> = {
   post: 'Пост',
@@ -1058,6 +1058,7 @@ export function SocialEditor({
               <section className="b-home-panel b-stack b-social-planning" id="b-social-planning" aria-label="Планирование тестовых публикаций">
                 <h2>Планирование</h2>
                 <p>{!sendNow && plan ? 'Дата публикации · '+dateText(plan.at,plan.timeZone) : 'Отправка после подтверждения'}</p>
+                {!sendNow && plan && scheduleDetails(plan) && <p>{scheduleDetails(plan)}</p>}
                 <p className="b-muted">Только тестовая отправка. {selected.length ? 'Выбрано аккаунтов: ' + selected.length : 'Все подходящие аккаунты материала'}. Для отправки требуется действующее согласование.</p>
                 <WriteOnly>
                 <div className="b-social-account-times b-stack">
@@ -1136,6 +1137,23 @@ export function SocialEditor({
                     {dateText(c.scheduledAt)} · {c.timeZone} ·{' '}
                     {c.errorCode || ''}
                   </p>
+                  {c.effect && <>
+                    <p>{scheduleDetails(c.effect.plan)}{c.effect.plan.repeat && ' · Следующий повтор '+dateText(c.effect.dueAt,c.timeZone)}</p>
+                    {writable && <Action secondary disabled={busy} onClick={()=>void run(async()=>{
+                      await request('/dispatch/'+c.id+'/cancel','POST',{expectedVersion:c.version,key:id()});
+                      setHistory(await request('/content/'+materialId.current+'/delivery-history'));
+                    },'Расписание отменено')}>
+                      {c.status==='SENT' ? c.effect.plan.repeat ? 'Остановить повторы' : 'Отменить удаление' : 'Отменить планирование'}
+                    </Action>}
+                  </>}
+                  {history.events?.filter((e:any)=>e.details?.commandId===c.id && [
+                    'FAKE_PUBLICATION_DELETED','FAKE_PUBLICATION_REPEATED','FAKE_SCHEDULE_CANCELLED','FAKE_SCHEDULE_BLOCKED',
+                  ].includes(e.action)).map((e:any)=><p key={e.id}>
+                    {e.action==='FAKE_PUBLICATION_DELETED' ? 'Публикация удалена' :
+                      e.action==='FAKE_PUBLICATION_REPEATED' ? 'Повтор № '+e.details.number :
+                      e.action==='FAKE_SCHEDULE_CANCELLED' ? 'Расписание отменено' : 'Расписание остановлено'}
+                    {' · '}{dateText(e.createdAt,c.timeZone)}
+                  </p>)}
                   <Link href="/btty/calendar">Открыть календарь</Link>
                 </div>
               ))}
@@ -1198,6 +1216,7 @@ export function SocialEditor({
             {preview.plans?.map((p: any) => (
               <p key={p.publicationId}>
                 {p.when === 'NOW' ? 'Сейчас' : dateText(p.at,p.timeZone)} · {p.timeZone}
+                {scheduleDetails(p) && <><br/>{scheduleDetails(p)}</>}
               </p>
             ))}
             <Action

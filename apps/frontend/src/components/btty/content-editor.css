@@ -699,6 +699,23 @@ body.dark .btty.b-pmp .b-dialog:has(.b-social-post-plan) {
 .b-social-plan-clock small { color:var(--b-muted); }
 .b-social-plan-time { display:grid; justify-items:center; gap:2px; }
 .btty.b-pmp .b-social-plan-time input { width:49.5px; text-align:center; padding:0 !important; background:var(--quick-field); }
+.b-social-plan-options,.b-social-plan-repeat { display:grid; gap:12px; }
+.b-social-plan-options label { display:flex; align-items:center; gap:7px; cursor:pointer; color:var(--b-nav); }
+.btty.b-pmp .b-social-plan-toggle input[type=checkbox] {
+  appearance:none; padding:0 !important; flex:0 0 28px; width:28px; height:15.75px; min-height:0;
+  margin:0; border:0; border-radius:9px; background:var(--b-muted); cursor:pointer; display:flex; align-items:center;
+}
+.b-social-plan-toggle input::before {
+  content:''; width:11px; height:11px; margin-left:2.4px; background:white; border-radius:50%; transition:transform .15s;
+}
+.btty.b-pmp .b-social-plan-toggle input:checked { background:var(--b-accent); }
+.b-social-plan-toggle input:checked::before { transform:translateX(12px); }
+.b-social-plan-repeat { margin-top:7px; }
+.b-social-plan-repeat > div:first-of-type { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:17.5px; }
+.b-social-plan-repeat > div > label + label,.b-social-plan-repeat .b-social-plan-picker { margin-top:12px; }
+.btty.b-pmp .b-social-plan-repeat input[type=radio] { width:16px; height:16px; min-height:0; margin:0; accent-color:var(--b-accent); }
+.btty.b-pmp .b-social-plan-repeat :is(input[type=number],select) { background:var(--quick-field); width:100%; min-width:0; }
+.btty.b-pmp .b-social-plan-repeat label input[type=number] { width:100px; }
 .b-social-post-plan > p { grid-column:1/-1; margin:0; color:#fb5050; }
 .b-social-post-plan > button {
   grid-column:1/-1; justify-self:center; padding:0 14px; height:36.75px;

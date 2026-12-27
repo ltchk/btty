@@ -2,7 +2,7 @@ import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { fingerprint, parse } from '../cases/contracts';
-import { configureSchema, confirmSchema, instant, previewSchema } from './contracts';
+import { configureSchema, confirmSchema, instant, previewSchema, validatePlan } from './contracts';
 import { assertContentEditable, lockContent, rethrowWriteConflict } from './write-lock';
 import { BttySnapshotsService, conflict, Tx } from './snapshots.service';
 import { BttyDeliveryClock } from './clock';
@@ -62,8 +62,8 @@ export class BttyReviewService {
         const plans=data.schedule?view.members.map(m=>({...(data.plans?.find(p=>p.publicationId===m.publicationId)||data.schedule),publicationId:m.publicationId})):data.plans?data.plans.filter(p=>view.members.some(m=>m.publicationId===p.publicationId)):view.members.map(m=>({publicationId:m.publicationId,when:'NOW' as const,at:undefined,timeZone:'UTC'}));
         if(plans.length!==view.members.length)throw new UnprocessableEntityException({code:'BTTY_PLAN_SELECTION_MISMATCH'});
         for (const plan of plans) {
-          if (plan.when==='SCHEDULE') {if (!plan.at || instant({at:plan.at,timeZone:plan.timeZone})<=this.clock.now()) throw conflict('BTTY_SCHEDULE_IN_PAST');}
-          else if (plan.at) throw new UnprocessableEntityException({code:'BTTY_NOW_HAS_NO_DATE'});
+          const at=validatePlan(plan);
+          if(at && at<=this.clock.now()) throw conflict('BTTY_SCHEDULE_IN_PAST');
         }
         data.plans=plans;
       }

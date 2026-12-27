@@ -3,7 +3,8 @@ import { randomUUID } from 'crypto';
 import { Prisma, BttyDeliveryState } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { fingerprint, parse } from '../cases/contracts';
-import { commandActionSchema, confirmSchema, instant, rescheduleSchema } from './contracts';
+import { commandActionSchema, confirmSchema, DeliveryPlan, instant, rescheduleSchema, validatePlan } from './contracts';
+import {nextEffect, ScheduledEffect} from './schedule';
 import { assertContentEditable, lockContent, isTransactionConflict } from './write-lock';
 import { BttyReviewService } from './review.service';
 import { BttySnapshotsService, conflict, Tx } from './snapshots.service';
@@ -35,15 +36,25 @@ export class BttyDeliveryService {
         const dedupKey=fingerprint([org,p.id,s.snapshot.platform,p.integrationId,target.mode,target.recipientKey]);
         if(await tx.bttyDispatchCommand.count({where:{organizationId:org,dedupKey,status:{in:occupied}}}))throw conflict('BTTY_DELIVERY_DUPLICATE');
         let at=this.clock.now(),timeZone='UTC';
+        let plan:DeliveryPlan|undefined;
         if(purpose==='DISPATCH'){
-          const plan=envelope.input.plans.find((v:any)=>v.publicationId===p.id);timeZone=plan.timeZone;
-          if(plan.when==='SCHEDULE'){at=instant({at:plan.at,timeZone});if(at<=this.clock.now())throw conflict('BTTY_SCHEDULE_IN_PAST');}
+          plan=envelope.input.plans.find((v:any)=>v.publicationId===p.id);
+          if(!plan)throw conflict('BTTY_PLAN_SELECTION_MISMATCH');
+          timeZone=plan.timeZone;
+          const scheduled=validatePlan(plan);
+          if(scheduled && scheduled<=this.clock.now())throw conflict('BTTY_SCHEDULE_IN_PAST');
+          if(scheduled) at=scheduled;
         }else{at=instant(envelope.input.manual);timeZone=envelope.input.manual.timeZone;if(at>this.clock.now())throw conflict('BTTY_MANUAL_DATE_IN_FUTURE');}
         const c=await tx.bttyDispatchCommand.create({data:{organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:s.revision.id,approvalId:p.activeApprovalId!,snapshotHash:s.hash,
           dedupKey,mode:target.mode,platformKey:s.snapshot.platform!,recipientKey:target.recipientKey,status:purpose==='MANUAL_RECORD'?'MANUAL_RECORDED':'READY',scheduledAt:at,timeZone,requestedById:actor}});
         if(purpose==='MANUAL_RECORD')await tx.bttyDispatchAttempt.create({data:{organizationId:org,caseId:p.caseId,publicationId:p.id,commandId:c.id,number:1,claimToken:randomUUID(),mode:'MANUAL',platformKey:c.platformKey,recipientKey:c.recipientKey,revisionId:c.revisionId,
           status:'MANUAL_RECORDED',startedAt:this.clock.now(),completedAt:this.clock.now(),publishedAt:at,remoteUrl:envelope.input.manual.url,resultSource:'USER_CONFIRMATION'}});
         await this.snapshots.event(tx,org,actor,purpose==='MANUAL_RECORD'?'MANUAL_PUBLICATION_RECORDED':'DISPATCH_REQUESTED',{commandId:c.id,revisionId:c.revisionId,approvalId:c.approvalId,snapshotHash:s.hash,scheduledAt:at,timeZone,source:purpose==='MANUAL_RECORD'?'USER_CONFIRMATION':'FAKE_API',note:data.note},p);
+        if(plan?.repeat || plan?.deleteAt){
+          const effect=nextEffect(c.id,plan,1,at);
+          if(!effect)throw conflict('BTTY_SCHEDULE_EMPTY');
+          await this.queueEffect(tx,p,effect,actor);
+        }
         commands.push(c);
       }
       const result={purpose,commands,excluded:view.excluded};await this.snapshots.event(tx,org,actor,'DELIVERY_BATCH',result,undefined,{key:data.key,hash:requestHash});return result;
@@ -68,7 +79,10 @@ export class BttyDeliveryService {
         tx.bttyActionEvent.findMany({where,orderBy:[{createdAt:'desc'},{id:'asc'}],take:limit,skip:offset}),
         tx.bttyDispatchCommand.groupBy({by:['status'],where,_count:{_all:true}}),
       ]);
-      return {contentItemId:id,approvals,commands,events,outcomes:outcomes.map(x=>({status:x.status,count:x._count._all}))};
+      const pending=await this.pendingEffects(tx,org,id);
+      return {contentItemId:id,approvals,commands:commands.map(c=>({
+        ...c,effect:pending.find(e=>e.commandId===c.id),
+      })),events,outcomes:outcomes.map(x=>({status:x.status,count:x._count._all}))};
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   }
   async action(org:string,actor:string,id:string,input:unknown,action:'CANCEL'|'RESCHEDULE'|'RETRY') {
@@ -80,8 +94,18 @@ export class BttyDeliveryService {
       await lockContent(tx,org,found.contentItemId);await this.snapshots.human(tx,org,actor,true);
       const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id}});
       if(c.version!==data.expectedVersion)throw conflict('BTTY_VERSION_CONFLICT');
-      if(['EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED'].includes(c.status))throw conflict(c.status==='UNKNOWN'?'BTTY_RECONCILIATION_REQUIRED':'BTTY_EXTERNAL_MAY_HAVE_STARTED');
       const p=await this.snapshots.publication(tx,org,c.publicationId);
+      const pending=(await this.pendingEffects(tx,org,c.contentItemId)).find(e=>e.commandId===c.id);
+      if(pending && action==='CANCEL' && c.status!=='EXECUTING'){
+        await this.recordEffect(tx,p,pending,'FAKE_SCHEDULE_CANCELLED',actor);
+        if(c.status==='SENT'){
+          const result=await tx.bttyDispatchCommand.update({where:{id},data:{version:{increment:1}}});
+          await this.snapshots.event(tx,org,actor,action,{command:result},p,{key:data.key,hash:requestHash});
+          return result;
+        }
+      }
+      if(['EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED'].includes(c.status))throw conflict(c.status==='UNKNOWN'?'BTTY_RECONCILIATION_REQUIRED':'BTTY_EXTERNAL_MAY_HAVE_STARTED');
+      if(pending && action!=='CANCEL')throw conflict('BTTY_SCHEDULE_RECONFIRM_REQUIRED');
       let update:any={version:{increment:1}};
       if(action==='CANCEL')update={...update,status:'CANCELLED',errorCode:'USER_CANCELLED'};
       else{
@@ -153,8 +177,8 @@ export class BttyDeliveryService {
       });
     }
   }
-  async recoverExpired() {
-    const rows=await this.db.bttyDispatchCommand.findMany({where:{status:'EXECUTING',leaseUntil:{lte:this.clock.now()}},take:50});
+  async recoverExpired(organizationId?:string) {
+    const rows=await this.db.bttyDispatchCommand.findMany({where:{organizationId,status:'EXECUTING',leaseUntil:{lte:this.clock.now()}},take:50});
     for(const found of rows)await this.db.$transaction(async tx=>{
       await lockContent(tx,found.organizationId,found.contentItemId);const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:found.id}});
       if(c.status!=='EXECUTING' || !c.leaseUntil || c.leaseUntil>this.clock.now())return;
@@ -163,9 +187,76 @@ export class BttyDeliveryService {
       await this.finish(tx,c,a.id,{outcome:'UNKNOWN',errorCode:'WORKER_LEASE_EXPIRED',retryStatus:'RECONCILE_REQUIRED'});
     });
   }
-  async pump() {
-    await this.recoverExpired();
-    const due=await this.db.bttyDispatchCommand.findMany({where:{mode:'FAKE',status:'READY',scheduledAt:{lte:this.clock.now()}},orderBy:[{scheduledAt:'asc'},{id:'asc'}],take:10});
+  // The journal is append-only. A pending effect has exactly one terminal receipt.
+  private effectKey(effect:ScheduledEffect) {
+    return '!fake:'+effect.commandId+':'+effect.number;
+  }
+  private async queueEffect(tx:Tx,p:any,effect:ScheduledEffect,actor:string) {
+    await this.snapshots.event(tx,p.organizationId,actor,'FAKE_SCHEDULED',effect,p,
+      {key:this.effectKey(effect),hash:fingerprint(effect)});
+  }
+  private async recordEffect(tx:Tx,p:any,effect:ScheduledEffect,action:string,actor:string,extra:object={}) {
+    await this.snapshots.event(tx,p.organizationId,actor,action,{...effect,...extra},p,
+      {key:this.effectKey(effect)+':done',hash:fingerprint(effect)});
+  }
+  private pendingEffects(tx:Tx,org?:string,contentItemId?:string) {
+    const scope=org ? Prisma.sql`AND e."organizationId"=${org}` : Prisma.empty;
+    const filter=contentItemId ? Prisma.sql`AND e."contentItemId"=${contentItemId}`
+      : Prisma.sql`AND e.details->>'dueAt'<=${this.clock.now().toISOString()}`;
+    return tx.$queryRaw<{effect:ScheduledEffect}[]>`
+      SELECT e.details AS effect FROM btty_action_events e
+      WHERE e.action='FAKE_SCHEDULED' ${scope} ${filter}
+      AND NOT EXISTS (SELECT 1 FROM btty_action_events r
+        WHERE r."organizationId"=e."organizationId" AND r."requestKey"=e."requestKey"||':done')
+      ORDER BY e.details->>'dueAt' ${contentItemId ? Prisma.empty : Prisma.sql`LIMIT 10`}
+    `.then(rows=>rows.map(row=>row.effect));
+  }
+  private async runEffect(effect:ScheduledEffect,org?:string) {
+    const found=await this.db.bttyDispatchCommand.findFirst({where:{id:effect.commandId,organizationId:org,mode:'FAKE'}});
+    if(!found)return;
+    await this.db.$transaction(async tx=>{
+      const {organizationId,contentItemId}=found;
+      await lockContent(tx,organizationId,contentItemId);
+      const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:found.id}});
+      const pending=await this.pendingEffects(tx,organizationId,contentItemId);
+      if(!pending.some(e=>fingerprint(e)===fingerprint(effect)) || new Date(effect.dueAt)>this.clock.now())return;
+      const p=await this.snapshots.publication(tx,organizationId,c.publicationId);
+      const actor='system:worker';
+      const block=(errorCode:string)=>this.recordEffect(tx,p,effect,'FAKE_SCHEDULE_BLOCKED',actor,{errorCode});
+      if(c.status!=='SENT' || c.mode!=='FAKE' || !c.recipientKey.startsWith('fake:'))return block('BTTY_FAKE_ONLY');
+      const {plan,number}=effect;
+      const start=validatePlan(plan);
+      if(!start || start.getTime()!==c.scheduledAt.getTime() || plan.timeZone!==c.timeZone)
+        return block('BTTY_SCHEDULE_CHANGED');
+      let snapshot;
+      try{
+        await this.snapshots.human(tx,organizationId,c.requestedById,true);
+        snapshot=await this.snapshots.gate(tx,organizationId,p,c.approvalId,c.snapshotHash,true);
+      }catch(error){return block(this.errorCode(error));}
+      const target=snapshot.snapshot.target;
+      if(target?.mode!=='FAKE' || target.recipientKey!==c.recipientKey || snapshot.snapshot.platform!==c.platformKey)
+        return block('BTTY_FAKE_ONLY');
+      if(plan.deleteAt){
+        const sent=await tx.bttyDispatchAttempt.findFirst({where:{organizationId,contentItemId,commandId:c.id,status:'SENT',mode:'FAKE'}});
+        if(sent?.externalId!=='fake:'+c.id)return block('BTTY_FAKE_TARGET_MISMATCH');
+        await this.fake.remove(c,sent.externalId);
+        return this.recordEffect(tx,p,effect,'FAKE_PUBLICATION_DELETED',actor,{externalId:sent.externalId});
+      }
+      if(!plan.repeat)return block('BTTY_INVALID_SCHEDULE');
+      const post=p.kind==='STANDALONE' && supportsSocialPostLayout(c.platformKey)
+        ? formatSocialPost(snapshot.revision.body,snapshot.revision.format,c.platformKey)
+        : undefined;
+      const result=await this.fake.send({...c,id:c.id+':'+number},{number:number+1},target,post);
+      if(result.outcome!=='SENT')return block(result.errorCode);
+      await this.recordEffect(tx,p,effect,'FAKE_PUBLICATION_REPEATED',actor,{externalId:result.externalId});
+      const next=nextEffect(c.id,plan,number+1,this.clock.now());
+      if(next)await this.queueEffect(tx,p,next,actor);
+    },{timeout:30000});
+  }
+  async pump(org?:string) {
+    await this.recoverExpired(org);
+    const due=await this.db.bttyDispatchCommand.findMany({where:{organizationId:org,mode:'FAKE',status:'READY',scheduledAt:{lte:this.clock.now()}},orderBy:[{scheduledAt:'asc'},{id:'asc'}],take:10});
     for(const c of due){const claim=await this.claim(c.id);if(claim)await this.execute(claim);}
+    for(const effect of await this.pendingEffects(this.db,org))await this.runEffect(effect,org);
   }
 }

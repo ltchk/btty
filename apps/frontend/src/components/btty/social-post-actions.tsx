@@ -10,7 +10,18 @@ import {dateText} from './ui';
 const rubricColors = ['#80868e','#fa7c3d','#fbc156','#73c657','#fa9e2e','#ef61b6',
   '#fb5b68','#d63359','#aec22e','#a2cf4a','#9a8fc7','#3a91e9'];
 export type Rubric = {name:string;color:string};
-export type PostSchedule = {when:'SCHEDULE';at:string;timeZone:string};
+const repeatUnits = {day:'День',week:'Неделя',month:'Месяц',year:'Год'};
+type RepeatRule = {interval:number;unit:keyof typeof repeatUnits;until?:string;count?:number};
+export type PostSchedule = {when:'SCHEDULE';at:string;timeZone:string;deleteAt?:string;repeat?:RepeatRule};
+
+const positive = (n:number)=>Number.isInteger(n) && n>0 && n<=999;
+export function scheduleDetails(plan:PostSchedule) {
+  if (plan.deleteAt) return 'Удалить публикацию · '+dateText(plan.deleteAt,plan.timeZone);
+  const rule = plan.repeat;
+  if (!rule) return '';
+  const end = rule.count ? 'Повторов · '+rule.count : rule.until ? 'По '+rule.until.split('-').reverse().join('.') : 'Без окончания';
+  return 'Повторять с интервалом · '+rule.interval+' '+repeatUnits[rule.unit].toLowerCase()+' · '+end;
+}
 type SavedTemplate = {id:string;title:string};
 type PostLibrary = {rubrics:Rubric[];templates:SavedTemplate[]};
 
@@ -24,9 +35,22 @@ export function readPostSchedule(value:unknown): PostSchedule|undefined {
   const plan = value as PostSchedule;
   if (plan?.when!=='SCHEDULE' || typeof plan.at!=='string' || typeof plan.timeZone!=='string') return;
   try {
-    const wall = localInput(plan.at,plan.timeZone);
-    if (Date.parse(resolveScheduleTime(wall,plan.timeZone,plan.at))===Date.parse(plan.at))
-      return {when:'SCHEDULE',at:plan.at,timeZone:plan.timeZone};
+    const {at,timeZone,deleteAt,repeat} = plan;
+    const valid = (value:string)=>typeof value==='string' &&
+      Date.parse(resolveScheduleTime(localInput(value,timeZone),timeZone,value))===Date.parse(value);
+    if (!valid(at)) return;
+    if (deleteAt!==undefined) {
+      if (repeat || !valid(deleteAt) || Date.parse(deleteAt)<=Date.parse(at)) return;
+      return {when:'SCHEDULE',at,timeZone,deleteAt};
+    }
+    if (repeat!==undefined) {
+      if (!repeat || !positive(repeat.interval) || !Object.hasOwn(repeatUnits,repeat.unit)) return;
+      if (repeat.count!==undefined && (!positive(repeat.count) || repeat.until!==undefined)) return;
+      if (repeat.until!==undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(repeat.until) ||
+        new Date(repeat.until).toISOString().slice(0,10)!==repeat.until || repeat.until<localInput(at,timeZone).slice(0,10))) return;
+      return {when:'SCHEDULE',at,timeZone,repeat};
+    }
+    return {when:'SCHEDULE',at,timeZone};
   } catch {
     return;
   }
@@ -157,19 +181,62 @@ function PostPlanning({plan,zone,close,save}: {
   const timeZone = plan?.timeZone || zone;
   const today = localInput(new Date(),timeZone).slice(0,10);
   const [wall,setWall] = useState(()=>localInput(plan && Date.parse(plan.at)>Date.now() ? plan.at : new Date(Date.now()+15*60000),timeZone));
+  const [mode,setMode] = useState(plan?.deleteAt ? 'delete' : plan?.repeat ? 'repeat' : '');
+  const [deletion,setDeletion] = useState(()=>plan?.deleteAt ? localInput(plan.deleteAt,timeZone) : '');
+  const [unit,setUnit] = useState(plan?.repeat?.unit || 'day');
+  const [interval,setIntervalValue] = useState(String(plan?.repeat?.interval ?? 1));
+  const [end,setEnd] = useState(plan?.repeat?.until ? 'date' : plan?.repeat?.count ? 'count' : 'never');
+  const [count,setCount] = useState(String(plan?.repeat?.count ?? 30));
+  const [until,setUntil] = useState(plan?.repeat?.until || '');
   const day = wall.slice(0,10);
+  const nextDay = new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+  const removeWall = deletion || nextDay+(wall.length===16 ? wall.slice(10) : 'T12:00');
   const resolve = (value:string,original?:string)=>{
     try {return resolveScheduleTime(value,timeZone,original);}
     catch {return undefined;}
   };
   const at = resolve(wall,plan?.at);
-  const reason = !at || Date.parse(at)<=Date.now() ? 'Выберите дату и время в будущем.' : '';
+  const deleteAt = mode==='delete' ? resolve(removeWall,plan?.deleteAt) : undefined;
+  const repeat = mode==='repeat' ? {unit,interval:Number(interval),
+    ...(end==='date' ? {until:until || nextDay} : end==='count' ? {count:Number(count)} : {})} : undefined;
+  const reason = !at || Date.parse(at)<=Date.now() ? 'Выберите дату и время в будущем.'
+    : mode==='delete' && (!deleteAt || Date.parse(deleteAt)<=Date.parse(at)) ? 'Укажите время удаления после публикации.'
+    : repeat && (!positive(repeat.interval) || (end==='count' && !positive(Number(count)))) ? 'Укажите целое число от 1 до 999.'
+    : repeat?.until && repeat.until<=day ? 'Выберите дату окончания после публикации.' : '';
+  const toggle = (id:string,label:string)=><label className="b-social-plan-toggle">
+    <input type="checkbox" checked={mode===id} onChange={e=>setMode(e.target.checked ? id : '')}/>{label}
+  </label>;
+  const numberField = (label:string,value:string,set:(next:string)=>void)=>
+    <input type="number" min="1" max="999" step="1" aria-label={label} value={value}
+      onChange={e=>set(e.target.value)}/>;
   return <Dialog title="Планирование" close={close}>
     <div className="b-social-post-plan">
       <PlanningCalendar label="Дата публикации" value={wall} change={setWall} today={today} minimum={today} zone={timeZone}/>
+      <div className="b-social-plan-options">
+        {toggle('delete','Удалить публикацию по расписанию')}
+        {mode==='delete' && <PlanningCalendar label="Дата удаления" value={removeWall} change={setDeletion}
+          today={today} minimum={day} zone={timeZone}/>}
+        {toggle('repeat','Повторяющиеся публикации')}
+        {repeat && <div className="b-social-plan-repeat">
+          <span>Повторять с интервалом</span>
+          <div>{numberField('Интервал',interval,setIntervalValue)}
+            <select aria-label="Единица времени" value={unit} onChange={e=>setUnit(e.target.value as RepeatRule['unit'])}>
+              {Object.entries(repeatUnits).map(([key,title])=><option key={key} value={key}>{title}</option>)}
+            </select>
+          </div>
+          <span>Окончание</span>
+          {Object.entries({never:'Никогда',date:'Дата',count:'После'}).map(([key,title])=><div key={key}>
+            <label><input type="radio" name="repeat-end" checked={end===key} onChange={()=>setEnd(key)}/>{title}</label>
+            {end===key && key==='date' && <PlanningCalendar onlyDate label="Дата окончания" value={until || nextDay}
+              change={setUntil} today={today} minimum={nextDay} zone={timeZone}/>}
+            {end===key && key==='count' && <label>Повторов {numberField('Повторов',count,setCount)}</label>}
+          </div>)}
+        </div>}
+      </div>
       {reason && <p role="alert">{reason}</p>}
       <button type="button" disabled={!!reason} onClick={()=>{
-        if (at && !reason && Date.parse(at)>Date.now()) save({when:'SCHEDULE',at,timeZone});
+        if (at && !reason && Date.parse(at)>Date.now()) save({when:'SCHEDULE',at,timeZone,
+          ...(deleteAt ? {deleteAt} : {}),...(repeat ? {repeat} : {})});
       }}>Сохранить</button>
     </div>
   </Dialog>;

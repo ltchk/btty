@@ -5,6 +5,11 @@ import type { formatSocialPost } from '@gitroom/helpers/utils/social-post-format
 export class BttyFakeProvider {
   readonly calls = new Map<string,number>();
   readonly effects = new Map<string,number>();
+  async remove(command:{id:string;mode:string;recipientKey:string},externalId:string) {
+    if(command.mode!=='FAKE' || !command.recipientKey.startsWith('fake:') || externalId!=='fake:'+command.id)
+      throw new Error('BTTY_FAKE_ONLY');
+    this.effects.delete(command.id);
+  }
   async send(command:any,attempt:any,target:any,post?:ReturnType<typeof formatSocialPost>) {
     if (command.mode!=='FAKE' || target.mode!=='FAKE' || !target.recipientKey.startsWith('fake:')) throw new Error('BTTY_FAKE_ONLY');
     if(post && post.format==='text' && post.message!==post.text)throw new Error('BTTY_INVALID_PLAIN_TEXT');

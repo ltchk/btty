@@ -128,6 +128,6 @@ let fixtures,sessions=new Map();
  const {streamUploadOptions}=require(dist+'libraries/nestjs-libraries/src/upload/multer.stream.engine');
  const upload=require('/app/node_modules/multer')(streamUploadOptions()).single('file');
  await app.listen(3000,'0.0.0.0');
- let running=false;setInterval(async()=>{if(running)return;running=true;try{const due=await db.bttyDispatchCommand.findMany({where:{organizationId:fixtures.org,mode:'FAKE',status:'READY',scheduledAt:{lte:new Date()}},take:10});for(const c of due){const claim=await delivery.claim(c.id);if(claim)await delivery.execute(claim);}}catch(e){console.error('Preview fake worker:',e.message);}finally{running=false;}},1500).unref();
+ let running=false;setInterval(async()=>{if(running)return;running=true;try{await delivery.pump(fixtures.org);}catch(e){console.error('Preview fake worker:',e.message);}finally{running=false;}},1500).unref();
  console.log('Isolated BTTY visual acceptance API ready; fixture session entry /preview; fake transport only');
 })().catch(e=>{console.error(e);process.exit(1);});

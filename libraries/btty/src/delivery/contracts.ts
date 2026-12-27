@@ -23,7 +23,35 @@ const selection = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('ALL_CURRENT_CASE'),caseId:z.string().uuid()}).strict(),
   z.object({kind:z.literal('ALL_CURRENT_CONTENT'),contentItemId:z.string().uuid()}).strict(),
 ]);
-export const planSchema=z.object({when:z.enum(['NOW','SCHEDULE']),at:z.string().datetime({offset:true}).optional(),timeZone:zone.default('UTC')}).strict();
+const positive=z.number().int().min(1).max(999);
+const repeatSchema=z.object({
+  interval:positive,
+  unit:z.enum(['day','week','month','year']),
+  until:z.string().date().optional(),
+  count:positive.optional(),
+}).strict();
+export const planSchema=z.object({
+  when:z.enum(['NOW','SCHEDULE']),
+  at:z.string().datetime({offset:true}).optional(),
+  timeZone:zone.default('UTC'),
+  deleteAt:timeSchema.shape.at.optional(),
+  repeat:repeatSchema.optional(),
+}).strict();
+export type DeliveryPlan=z.infer<typeof planSchema>;
+
+export function validatePlan(plan:DeliveryPlan) {
+  const {at,timeZone,deleteAt,repeat}=plan;
+  const invalid=()=>new UnprocessableEntityException({code:'BTTY_INVALID_SCHEDULE'});
+  if(plan.when==='NOW'){
+    if(at || deleteAt || repeat) throw invalid();
+    return;
+  }
+  if(!at || (deleteAt && repeat)) throw invalid();
+  const start=instant({at,timeZone});
+  if(deleteAt && instant({at:deleteAt,timeZone})<=start) throw invalid();
+  if(repeat?.until && (repeat.count || repeat.until<=at.slice(0,10))) throw invalid();
+  return start;
+}
 export const previewSchema = z.object({
   purpose:z.enum(['SUBMIT','APPROVE','RETURN','REVOKE','DISPATCH','MANUAL_RECORD']),selection,
   schedule:planSchema.optional(),

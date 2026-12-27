@@ -39,7 +39,7 @@ export function postUrl(input: string) {
   }
 }
 
-function readAttachments(value: any): PostAttachments {
+export function readAttachments(value: any): PostAttachments {
   const result: PostAttachments = {};
   if (typeof value?.link==='string') result.link=value.link;
   if (typeof value?.repost==='string') result.repost=value.repost;

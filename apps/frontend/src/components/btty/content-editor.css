@@ -884,6 +884,17 @@ body.dark .btty.b-pmp .b-dialog:has(.b-social-post-plan) {
 .b-social-notices { display:flex; flex-direction:column; gap:14px; }
 .b-social-notice { --b-notice-bg:#fff6e8; --b-notice-ink:#f5a400; padding:14px; border:0; border-radius:8.75px; background:var(--b-notice-bg); color:var(--b-notice-ink); }
 .b-social-notice[data-tone="info"] { --b-notice-bg:#e6f2ff; --b-notice-ink:#218cff; }
+.b-social-backup {
+  display:flex; align-items:center; gap:5.25px; margin-bottom:-14px; min-height:60px;
+}
+.btty.b-pmp .b-social-backup p { flex:1; font-weight:400; }
+.btty.b-pmp .b-social-backup button {
+  flex:none; height:32px; min-height:0; border-radius:7px; padding:0 12px; color:inherit;
+  background:transparent; border:1.75px solid currentColor; font:400 12.25px/17px var(--b-font);
+}
+.btty.b-pmp .b-social-backup button:last-child { display:grid; place-items:center; border:0; width:32px; padding:0; }
+.b-social-backup button svg { width:21px; height:21px; transform:rotate(45deg); }
+.btty.b-pmp .b-social-backup button:hover { background:#218cff1a; }
 .b-social-notice[data-tone="danger"] { --b-notice-bg:#fff0ef; --b-notice-ink:#cf3344; }
 .btty.b-pmp .b-social-notice p { margin:0; color:inherit; font-size:14px; font-weight:500; line-height:19.6px; overflow-wrap:anywhere; }
 .b-social-notice-help { margin-top:14px; }

@@ -74,8 +74,71 @@ beforeEach(()=>{
 });
 afterEach(()=>{
  cleanup();mockRole='ADMIN';mockRequest.mockReset();
+ for(const key of Object.keys(localStorage)) if(key.startsWith('btty.social.backup.v1.')) localStorage.removeItem(key);
  localStorage.removeItem('btty.social.quick-commands.'+JSON.stringify(mockCommands.scope));
  localStorage.removeItem('btty.social.library.'+JSON.stringify(mockCommands.scope));
+});
+
+test('draft backup restores all unsaved versions, channels, uploaded media and schedule, then rolls back',()=>{
+ const first=render(<SocialEditor/>);
+ body('<p>Первый <strong>пост</strong></p>');
+ pick('Редакция');
+ fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ add();body('Вторая версия',2);pick('Новости',2);
+ fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
+ fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
+ const date=screen.getByRole('button',{name:/\d{2}\.\d{2}\.\d{4}/}).textContent!;
+ first.unmount();
+ render(<SocialEditor/>);
+ expect(screen.getByText('Резервная копия восстановлена!')).toBeTruthy();
+ expect(text().value).toBe('<p>Первый <strong>пост</strong></p>');
+ expect(text(2).value).toBe('Вторая версия');
+ expect(version().getByTestId('media-count').textContent).toBe('1');
+ expect(version(2).getByRole('button',{name:'Аккаунт: Новости'}).getAttribute('aria-pressed')).toBe('true');
+ expect(screen.getByRole('button',{name:date})).toBeTruthy();
+ expect(screen.getByText('Не сохранено')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Откат'}));
+ expect(text().value).toBe('');
+ expect(screen.queryByRole('region',{name:'Версия поста 2'})).toBeNull();
+ expect(screen.queryByRole('button',{name:date})).toBeNull();
+ expect(screen.queryByText('Не сохранено')).toBeNull();
+ cleanup();render(<SocialEditor/>);
+ expect(screen.queryByRole('button',{name:'Откат'})).toBeNull();
+ expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('draft backup respects the material revision and restores the server version on rollback',()=>{
+ mockLoaded={id:'loaded-social',type:'SOCIAL',version:1,formatKey:'post',title:'Материал',
+   common:{content:{body:'С сервера',format:'html'}},publications:[]};
+ const open=()=>render(<SocialEditor contentId="loaded-social"/>);
+ open();body('Незавершённое изменение');cleanup();
+ render(<SocialEditor/>);expect(text().value).toBe('');cleanup();
+ mockLoaded={...mockLoaded,version:2,common:{content:{body:'Новая редакция',format:'html'}}};
+ open();expect(text().value).toBe('Новая редакция');cleanup();
+ mockLoaded={...mockLoaded,version:1,common:{content:{body:'С сервера',format:'html'}}};
+ open();expect(text().value).toBe('Незавершённое изменение');
+ fireEvent.click(screen.getByRole('button',{name:'Откат'}));
+ expect(text().value).toBe('С сервера');
+ expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('draft backup dismissal keeps the post, and manual saving clears the recovery copy',async()=>{
+ mockRequest.mockImplementation(async(path:string,method:string,data:any)=>{
+   if(path==='/content' && method==='POST')return {id:'post'};
+   if(method==='PATCH'){mockLoaded={id:'post',version:2,formatKey:'post',title:'Текст',common:{content:data.common},publications:[]};return {};}
+   return mockLoaded || {id:'post',version:1,publications:[]};
+ });
+ render(<SocialEditor/>);body('До сохранения');cleanup();
+ render(<SocialEditor/>);
+ fireEvent.click(screen.getByRole('button',{name:'Закрыть уведомление'}));
+ expect(text().value).toBe('До сохранения');
+ cleanup();render(<SocialEditor/>);
+ expect(screen.getByRole('button',{name:'Откат'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.queryByText('Не сохранено')).toBeNull());
+ cleanup();render(<SocialEditor/>);
+ expect(text().value).toBe('');
+ expect(screen.queryByRole('button',{name:'Откат'})).toBeNull();
 });
 
 test('the footer and annotations follow only the channels in their editor',()=>{
@@ -274,6 +337,7 @@ test('post actions save a rubric and a reusable template through the protected c
  cleanup();render(<SocialEditor/>);
  click('Выбрать рубрику');click('Сад');
  cleanup();render(<SocialEditor/>);
+ click('Откат');
  fireEvent.click(screen.getByLabelText('Действия с черновиком',{selector:'summary'}));
  expect(screen.getByRole('menuitem',{name:'Из шаблона «Текст»'})).toBeTruthy();
 });

@@ -64,6 +64,7 @@ import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachm
 import {SocialToolIcon} from './social-tool-icons';
 import {SocialPollPreview} from './social-poll';
 import {SocialPostActions,readRubric,readPostSchedule,scheduleDetails,type Rubric,type PostSchedule} from './social-post-actions';
+import {SocialDraftBackup,type DraftSnapshot} from './social-draft-backup';
 
 const labels: Record<string, string> = {
   post: 'Пост',
@@ -563,6 +564,9 @@ export function SocialEditor({
     [title, setTitle] = useState(''),
     [versions,setVersions] = useState(()=>[newSocialVersion('initial',labels[initialFormat] ? initialFormat : 'post')]),
     [dirty, setDirty] = useState(false),
+    [beforeRestore,setBeforeRestore] = useState<DraftSnapshot>(),
+    [backupError,setBackupError] = useState(false),
+    [editorGeneration,setEditorGeneration] = useState(0),
     [rubric,setRubric] = useState<Rubric>(),
     [plan,setPlan] = useState<PostSchedule>(),
     [sendNow,setSendNow] = useState(false),
@@ -592,6 +596,7 @@ export function SocialEditor({
   const flushers = useRef(new Set<() => void>());
   const quickCommands = useSocialQuickCommands();
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
+  const backup = useRef<SocialDraftBackup>();
   const snapshots = useRef(new Map<string,string>());
   const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
@@ -630,7 +635,70 @@ export function SocialEditor({
       for (const v of a.versions) assetMime.current[v.id] = v.mime;
     setVersions(rows=>rows.map(v=>({...v,pictures:v.pictures.map(m=>m.frozen?{...m,path:url(m.id)}:m)})));
   },[mediaState.data]);
+  function applySnapshot(snapshot:DraftSnapshot) {
+    snapshots.current.clear();
+    setTitle(snapshot.title);
+    setVersions(snapshot.versions);
+    setRubric(snapshot.rubric);
+    setPlan(snapshot.plan);
+    setEditorGeneration(value=>value+1);
+    setPreview(undefined);
+    setDeliveryNotice(undefined);
+    setActionNotice(undefined);
+  }
+  useEffect(()=>{
+    if(!writable || !quickCommands.scope || !accounts.data || (contentId && !item) || item?.type==='ARTICLE') return;
+    const copy=new SocialDraftBackup(quickCommands.scope,item?.id,item?.version);
+    backup.current=copy;
+    try {
+      const restored=copy.read(asset=>url(asset,item?.id));
+      if(restored && !dirty){
+        setBeforeRestore({title,versions,rubric,plan});
+        applySnapshot(restored);
+        setDirty(true);
+      }
+    } catch {
+      setBackupError(true);
+    }
+    return ()=>{backup.current=undefined;};
+  },[writable,quickCommands.scope,accounts.data,item?.id,item?.version]);
+  const currentVersions = () => versions.map(v=>snapshots.current.has(v.key)
+    ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
   useUnsaved(dirty||uploading);
+  useEffect(()=>{
+    if(!dirty || !backup.current) return;
+    const copy=backup.current;
+    const store=()=>{
+      try {
+        setBackupError(!copy.write({title,versions:currentVersions(),rubric,plan}));
+      } catch {
+        setBackupError(true);
+      }
+    };
+    const flush=()=>{flushAll();store();};
+    store();
+    window.addEventListener('pagehide',flush);
+    window.addEventListener('beforeunload',flush);
+    return ()=>{
+      window.removeEventListener('pagehide',flush);
+      window.removeEventListener('beforeunload',flush);
+    };
+  },[dirty,versions,title,rubric,plan,quickCommands.scope,accounts.data,writable,item?.id,item?.version]);
+  function clearBackup() {
+    try {
+      backup.current?.clear();
+      setBackupError(false);
+    } catch {
+      setBackupError(true);
+    }
+    setBeforeRestore(undefined);
+  }
+  function rollback() {
+    if(!beforeRestore) return;
+    clearBackup();
+    applySnapshot(beforeRestore);
+    setDirty(false);
+  }
   const edit = () => {
     setDirty(true);
     setDeliveryNotice(undefined);
@@ -726,8 +794,7 @@ export function SocialEditor({
   async function save() {
     flushAll();
     if (uploading) throw new Error('Дождитесь окончания загрузки файлов.');
-    const drafts = versions.map(v=>snapshots.current.has(v.key)
-      ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
+    const drafts = currentVersions();
     const unassigned = drafts.find(v=>!v.targets.length);
     const warnings = drafts.flatMap(v=>v.targets.map(t=>formatWarning(t,v.formatKey,accounts.data?.find(a=>a.integrationId===t.integrationId)))).filter(Boolean);
     if (warnings.length) throw new Error(warnings.join(' ')+' Выберите поддерживаемый формат или снимите выбор этого аккаунта, чтобы сохранить материал.');
@@ -804,6 +871,7 @@ export function SocialEditor({
       destinations: bound,
     });
     const fresh = await request('/content/' + owner);
+    clearBackup();
     setItem(fresh);
     setTitle(materialTitle);
     setDirty(false);
@@ -963,7 +1031,14 @@ export function SocialEditor({
             <SocialPreviewColumns empty={!versions.some(v=>v.targets.length)} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
                 <div className="b-social-compose-stack">
-                  {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={version.key}
+                  {beforeRestore && <section className="b-social-notice b-social-backup" data-tone="info" role="status">
+                    <p>Резервная копия восстановлена!</p>
+                    <button type="button" disabled={busy||uploading} onClick={rollback}>Откат</button>
+                    <button type="button" aria-label="Закрыть уведомление" onClick={()=>setBeforeRestore(undefined)}>
+                      <SocialToolIcon name="quickPlus"/>
+                    </button>
+                  </section>}
+                  {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={editorGeneration+':'+version.key}
                     showAccountNotice={deliveryNotice!==noRecipientsMessage}
                     version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
@@ -978,7 +1053,7 @@ export function SocialEditor({
                       rubric={rubric} selectRubric={value=>{setRubric(value);edit();}}
                       plan={plan} zone={zone} saveDraft={saveDraft} saveTemplate={saveTemplate} useTemplate={useTemplate}
                       canUseTemplate={!dirty && !item} selectPlan={value=>{setPlan(value);edit();}}
-                      deliveryNotice={deliveryNotice || actionNotice}
+                      deliveryNotice={deliveryNotice || actionNotice || (backupError ? 'Резервная копия недоступна. Сохраните пост в черновик.' : undefined)}
                       success={!!actionNotice && !deliveryNotice && !error}
                       schedule={()=>openDelivery('schedule')}
                       publish={()=>openDelivery('publish')} review={()=>openDelivery('review')} history={item?openHistory:undefined}>

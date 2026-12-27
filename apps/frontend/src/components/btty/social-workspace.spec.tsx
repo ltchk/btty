@@ -384,6 +384,9 @@ test('post actions save a rubric and a reusable template through the protected c
  fireEvent.change(screen.getByRole('textbox',{name:'Название'}),{target:{value:'Сад'}});
  fireEvent.click(screen.getByRole('radio',{name:'Цвет 3'}));
  click('Сохранить');
+ expect(screen.getByRole('button',{name:'Выбрать рубрику',expanded:true})).toBeTruthy();
+ click('Сад');
+ expect(screen.getByRole('button',{name:'Убрать рубрику'})).toBeTruthy();
  fireEvent.click(screen.getByLabelText('Действия с черновиком',{selector:'summary'}));
  fireEvent.click(screen.getByRole('menuitem',{name:'Сохранить в шаблон'}));
  await waitFor(()=>expect(mockRequest).toHaveBeenCalledWith('/content/post/duplicate','POST',
@@ -391,8 +394,22 @@ test('post actions save a rubric and a reusable template through the protected c
  expect(saved.common.settings.bttyRubric).toEqual({name:'Сад',color:'#fbc156'});
  cleanup();render(<SocialEditor/>);
  click('Выбрать рубрику');click('Сад');
+ click('Убрать рубрику');
+ click('Выбрать рубрику');
+ expect(screen.getByRole('button',{name:'Сад',pressed:false})).toBeTruthy();
+ click('Редактировать Сад');
+ fireEvent.change(screen.getByRole('textbox',{name:'Название'}),{target:{value:'Деревья'}});
+ click('Сохранить');
+ click('Деревья');
  cleanup();render(<SocialEditor/>);
  click('Откат');
+ click('Выбрать рубрику');click('Редактировать Деревья');click('Удалить рубрику');
+ click('Отменить');
+ expect(screen.getByRole('textbox',{name:'Название'})).toHaveProperty('value','Деревья');
+ click('Удалить рубрику');click('Подтвердить');
+ click('Выбрать рубрику');
+ expect(screen.queryByRole('button',{name:'Деревья'})).toBeNull();
+ click('Выбрать рубрику');
  fireEvent.click(screen.getByLabelText('Действия с черновиком',{selector:'summary'}));
  expect(screen.getByRole('menuitem',{name:'Из шаблона «Текст»'})).toBeTruthy();
 });

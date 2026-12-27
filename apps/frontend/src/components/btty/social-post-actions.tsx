@@ -69,40 +69,100 @@ function readLibrary(key:string):PostLibrary {
   }
 }
 
-function RubricPicker({value,items,disabled,select}: {
-  value?:Rubric;items:Rubric[];disabled:boolean;select:(rubric?:Rubric)=>void;
+function RubricPicker({value,items,disabled,select,save}: {
+  value?:Rubric;items:Rubric[];disabled:boolean;select:(rubric?:Rubric)=>void;save:(items:Rubric[])=>boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open,setOpen] = useState(false);
-  const [editing,setEditing] = useState(false);
+  const [editing,setEditing] = useState<Rubric>();
+  const [confirming,setConfirming] = useState(false);
   const [name,setName] = useState('');
   const [color,setColor] = useState(rubricColors[0]);
-  const close = ()=>{setOpen(false);setEditing(false);};
+  const [drag,setDrag] = useState<number>();
+  const all = value && !items.some(item=>item.name===value.name) ? [value,...items] : items;
+  const duplicate = all.some(item=>item!==editing && item.name.toLowerCase()===name.trim().toLowerCase());
+  const close = ()=>{setOpen(false);setEditing(undefined);setDrag(undefined);};
   useEffect(()=>{
-    if (!open) return;
+    if (!open || confirming) return;
     const outside = (event:PointerEvent)=>{
       if (!root.current?.contains(event.target as Node)) close();
     };
+    const position = ()=>{
+      if (!root.current || !popup.current) return;
+      const area = root.current.closest('.b-social-edit-area')?.getBoundingClientRect();
+      const bounds = root.current.getBoundingClientRect();
+      const right = area?.right ?? window.innerWidth;
+      popup.current.style.left = Math.min(0,right-bounds.left-popup.current.offsetWidth-14)+'px';
+      const below = (area?.bottom ?? window.innerHeight)-bounds.bottom;
+      popup.current.dataset.above = String(below<popup.current.offsetHeight+2 && bounds.top>popup.current.offsetHeight+2);
+    };
+    position();
     document.addEventListener('pointerdown',outside);
-    return ()=>document.removeEventListener('pointerdown',outside);
-  },[open]);
-  const choose = (item?:Rubric)=>{select(item);close();};
-  const all = value && !items.some(item=>item.name===value.name) ? [value,...items] : items;
+    window.addEventListener('resize',position);
+    return ()=>{
+      document.removeEventListener('pointerdown',outside);
+      window.removeEventListener('resize',position);
+    };
+  },[open,confirming,editing,items.length,duplicate]);
+  const choose = (item?:Rubric)=>{
+    if (item && !items.includes(item)) save(all);
+    select(item);
+    close();
+    trigger.current?.focus();
+  };
+  const edit = (item?:Rubric)=>{
+    const draft = item || {name:'',color:rubricColors[0]};
+    setName(draft.name);
+    setColor(draft.color);
+    setEditing(draft);
+  };
+  const commit = (item?:Rubric)=>{
+    const next = all.filter(entry=>entry!==editing);
+    if (item) next.splice(editing?.name ? all.indexOf(editing) : next.length,0,item);
+    if (!save(next)) return;
+    if (value && value.name===editing?.name) select(item);
+    setConfirming(false);
+    setEditing(undefined);
+    if (!item) close();
+    trigger.current?.focus();
+  };
+  const move = (from:number,to:number)=>{
+    if (from===to || to<0 || to>=all.length) return;
+    const next = [...all];
+    const [item] = next.splice(from,1);
+    next.splice(to,0,item);
+    save(next);
+  };
+  const tag = (item:Rubric)=><span className="b-social-rubric-tag" style={{background:item.color}}>{item.name}</span>;
   return <div ref={root} className="b-social-rubric" onKeyDown={event=>{
-    if (event.key==='Escape') {close();root.current?.querySelector('button')?.focus();}
-  }} onBlur={event=>{if (!event.currentTarget.contains(event.relatedTarget)) close();}}>
-    <button className="b-social-cta" type="button" aria-expanded={open} disabled={disabled}
-      onClick={()=>open ? close() : setOpen(true)}>
-      {value && <span style={{background:value.color}}/>}{value?.name || 'Выбрать рубрику'}
-    </button>
-    {open && <div className="b-social-rubric-popup">
+    if (event.key==='Escape' && !confirming) {
+      close();
+      trigger.current?.focus();
+    }
+  }} onBlur={event=>{
+    if (!confirming && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
+  }}>
+    <div className="b-social-split-action">
+      <button ref={trigger} className="b-social-cta" type="button" aria-expanded={open} disabled={disabled}
+        title={value?.name} onClick={()=>open ? close() : setOpen(true)}>
+        {value ? tag(value) : 'Выбрать рубрику'}
+      </button>
+      {value && <button type="button" className="b-social-clear-date" disabled={disabled}
+        aria-label="Убрать рубрику" title="Убрать рубрику" onClick={()=>choose()}>
+        <SocialToolIcon name="quickPlus"/>
+      </button>}
+    </div>
+    {open && <div ref={popup} className="b-social-rubric-popup">
       {editing ? <form onSubmit={event=>{
         event.preventDefault();
-        if (name.trim()) choose({name:name.trim(),color});
+        if (name.trim() && !duplicate) commit({name:name.trim(),color});
       }}>
-        <label><input autoFocus maxLength={60} value={name} onChange={event=>setName(event.target.value)} placeholder=" "/>
+        <label><input maxLength={60} value={name} onChange={event=>setName(event.target.value)} placeholder=" "/>
           <span>Название</span>
         </label>
+        {duplicate && <div role="alert">Такая рубрика уже есть</div>}
         <div className="b-social-rubric-colors" role="radiogroup" aria-label="Цвет рубрики">
           {rubricColors.map((shade,index)=><label key={shade} style={{background:shade}}>
             <input type="radio" name="rubric-color" aria-label={'Цвет '+(index+1)} checked={shade===color}
@@ -110,17 +170,50 @@ function RubricPicker({value,items,disabled,select}: {
           </label>)}
         </div>
         <footer>
-          <button type="button" aria-label="Назад" onClick={()=>setEditing(false)}><SocialToolIcon name="arrowLeft"/></button>
-          <button type="submit" disabled={!name.trim()}>Сохранить</button>
+          <button type="button" aria-label="Назад" onClick={()=>setEditing(undefined)}><SocialToolIcon name="arrowLeft"/></button>
+          {editing.name && <button type="button" aria-label="Удалить рубрику" onClick={()=>setConfirming(true)}>
+            <SocialToolIcon name="trash"/>
+          </button>}
+          <button type="submit" disabled={!name.trim() || duplicate}>Сохранить</button>
         </footer>
       </form> : <>
-        {all.map(item=><button type="button" key={item.name} aria-pressed={value?.name===item.name}
-          onClick={()=>choose(item)}><span style={{background:item.color}}/>{item.name}</button>)}
-        {value && <button type="button" onClick={()=>choose()}>Убрать рубрику</button>}
+        {all.map((item,index)=><div className="b-social-rubric-row" key={item.name}
+          onDragOver={event=>{if (drag!==undefined) event.preventDefault();}}
+          onDrop={event=>{
+            event.preventDefault();
+            if (drag!==undefined) move(drag,index);
+            setDrag(undefined);
+          }}>
+          <button type="button" draggable={all.length>1} aria-label={'Переместить '+item.name}
+            onDragStart={event=>{
+              event.dataTransfer.setData('text/plain',item.name);
+              event.dataTransfer.effectAllowed='move';
+              setDrag(index);
+            }} onDragEnd={()=>setDrag(undefined)}
+            onKeyDown={event=>{
+              if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+                event.preventDefault();
+                move(index,index+(event.key==='ArrowDown'?1:-1));
+              }
+            }}><SocialToolIcon name="drag"/></button>
+          <button type="button" aria-pressed={value?.name===item.name} onClick={()=>choose(item)}>{tag(item)}</button>
+          <button type="button" aria-label={'Редактировать '+item.name} title="Редактировать" onClick={()=>edit(item)}>
+            <SocialToolIcon name="pen"/>
+          </button>
+        </div>)}
         <button type="button" className="b-social-rubric-new" title="Создать рубрику" aria-label="Создать рубрику"
-          onClick={()=>{setName('');setColor(rubricColors[0]);setEditing(true);}}><SocialToolIcon name="quickPlus"/></button>
+          onClick={()=>edit()}><SocialToolIcon name="quickPlus"/></button>
       </>}
     </div>}
+    {confirming && <Dialog title="Удалить" close={()=>setConfirming(false)}>
+      <div className="b-social-rubric-confirm">
+        <p>Удалить рубрику «{editing?.name}»?</p>
+        <footer>
+          <button type="button" onClick={()=>setConfirming(false)}>Отменить</button>
+          <button type="button" onClick={()=>commit()}>Подтвердить</button>
+        </footer>
+      </div>
+    </Dialog>}
   </div>;
 }
 
@@ -268,18 +361,17 @@ export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric
       localStorage.setItem(key,JSON.stringify(data));
       setLibrary(data);
       setError('');
+      return true;
     } catch {
       setError('Браузер не смог сохранить список рубрик и шаблонов.');
+      return false;
     }
-  };
-  const choose = (item?:Rubric)=>{
-    if (item) remember({...library,rubrics:[item,...library.rubrics.filter(r=>r.name!==item.name)]});
-    selectRubric(item);
   };
   return <>
     <div className="b-social-version-row">
       {children}
-      <RubricPicker disabled={disabled||!key} value={rubric} items={library.rubrics} select={choose}/>
+      <RubricPicker disabled={disabled||!key} value={rubric} items={library.rubrics}
+        select={selectRubric} save={rubrics=>remember({...library,rubrics})}/>
     </div>
     {feedback && <div className="b-social-delivery-notice" ref={notice}>
       <SocialNotice tone={success ? 'info' : 'danger'}>{feedback}</SocialNotice>

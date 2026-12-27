@@ -894,6 +894,8 @@ body.dark .btty.b-pmp .b-dialog:has(.b-social-post-plan) {
 .b-social-notice-help a { text-decoration:underline; }
 .btty.b-pmp:has(.b-social-workspace) .b-alert { padding:14px; border:0; border-radius:8.75px; background:#e6f2ff; color:#218cff; font-size:14px; font-weight:500; line-height:19.6px; }
 .btty.b-pmp:has(.b-social-workspace) .b-alert.b-danger, .btty.b-pmp:has(.b-social-workspace) .b-alert[role="alert"] { background:#fff0ef; color:#cf3344; }
+.btty.b-pmp:has(.b-social-savebar, .b-social-page .b-a-dialog-body > .b-social-notice) > .b-alert { display:none; }
+.b-social-compose-stack > .b-alert { margin-block:-14px; }
 
 /* Light SOCIAL controls use primary ink, not the global navigation's muted alias. */
 body:not(.dark) .btty.b-pmp .b-social-workspace { --b-nav:#454545; --b-control-ink:#454545; color:#454545; }

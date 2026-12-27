@@ -243,12 +243,12 @@ function PostPlanning({plan,zone,close,save}: {
 }
 
 export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric,selectRubric,plan,zone,
-  saveDraft,saveTemplate,useTemplate,selectPlan,schedule,publish,review,history,deliveryNotice}: {
+  saveDraft,saveTemplate,useTemplate,selectPlan,schedule,publish,review,history,deliveryNotice,success}: {
   scope?:string[];disabled:boolean;canUseTemplate:boolean;children:React.ReactNode;
   rubric?:Rubric;selectRubric:(rubric?:Rubric)=>void;plan?:PostSchedule;zone:string;
   saveDraft:()=>void;saveTemplate:(done:(template:SavedTemplate)=>void)=>void;useTemplate:(template:SavedTemplate)=>void;
   selectPlan:(plan?:PostSchedule)=>void;schedule:()=>void;publish:()=>void;review:()=>void;history?:()=>void;
-  deliveryNotice?:string;
+  deliveryNotice?:string;success:boolean;
 }) {
   const key = scope ? 'btty.social.library.'+JSON.stringify(scope) : '';
   const [library,setLibrary] = useState<PostLibrary>({rubrics:[],templates:[]});
@@ -282,7 +282,7 @@ export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric
       <RubricPicker disabled={disabled||!key} value={rubric} items={library.rubrics} select={choose}/>
     </div>
     {feedback && <div className="b-social-delivery-notice" ref={notice}>
-      <SocialNotice tone="danger">{feedback}</SocialNotice>
+      <SocialNotice tone={success ? 'info' : 'danger'}>{feedback}</SocialNotice>
     </div>}
     <footer className="b-social-savebar">
       <div className="b-social-draft-group b-social-split-action">

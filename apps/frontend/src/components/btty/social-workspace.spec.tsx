@@ -13,6 +13,7 @@ const mockAccounts = [
 ];
 let mockRole = 'ADMIN';
 let mockLoaded: any;
+let mockFeedback: {error?:string;message?:string} = {};
 const mockRequest = jest.fn();
 const mockCommands = {scope:['test','editor'],prompts:{
   hashtags:'Подбери хэштеги',generate:'Напиши пост',shorter:'Сократи',surprise:'Удиви',
@@ -21,7 +22,7 @@ const mockCommands = {scope:['test','editor'],prompts:{
 jest.mock('next/link', () => ({__esModule:true,default:({children,href,...p}:any)=><a href={href} {...p}>{children}</a>}));
 jest.mock('next/navigation', () => ({useRouter:()=>({push:jest.fn(),refresh:jest.fn()})}));
 jest.mock('@gitroom/react/helpers/variable.context', () => ({useVariables:()=>({backendUrl:'/api'})}));
-jest.mock('./api', () => ({useBtty:()=>({request:mockRequest,run:async(fn:any)=>fn(),busy:false,role:mockRole}),useBttyData:(path:string)=>({data:path === '/content/quick-commands' ? mockCommands : path === '/content/capabilities' ? mockAccounts : path === '/content/loaded-social' ? mockLoaded : undefined,loading:false,error:'',reload:jest.fn()})}));
+jest.mock('./api', () => ({useBtty:()=>({request:mockRequest,run:async(fn:any)=>fn(),busy:false,role:mockRole,...mockFeedback}),useBttyData:(path:string)=>({data:path === '/content/quick-commands' ? mockCommands : path === '/content/capabilities' ? mockAccounts : path === '/content/loaded-social' ? mockLoaded : undefined,loading:false,error:'',reload:jest.fn()})}));
 jest.mock('./ui', () => ({
   ...jest.requireActual('./ui'),
   Action:({children,secondary,loading,...p}:any)=><button {...p}>{children}</button>,
@@ -68,6 +69,7 @@ beforeEach(()=>{
   globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}} as any;
   Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
   mockLoaded=undefined;
+  mockFeedback={};
   mockRequest.mockResolvedValue({});
 });
 afterEach(()=>{
@@ -235,6 +237,19 @@ test('read-only role can inspect versions but cannot alter recipients/content/fo
   expect((screen.getByRole('button',{name:'Post',exact:true}) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button',{name:'В черновик'})).toBeNull();
   expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('post actions show server errors and save status directly above the buttons and clear them on edit',()=>{
+ const editor=render(<SocialEditor/>);
+ const actions=screen.getByRole('button',{name:'В черновик'}).closest('footer')!;
+ mockFeedback={error:'Не удалось сохранить черновик.'};
+ editor.rerender(<SocialEditor/>);
+ expect(actions.previousElementSibling?.querySelector('[role="alert"]')?.textContent).toBe(mockFeedback.error);
+ mockFeedback={message:'Черновик сохранён'};
+ editor.rerender(<SocialEditor/>);
+ expect(actions.previousElementSibling?.querySelector('[role="status"]')?.textContent).toBe(mockFeedback.message);
+ body('Продолжаю редактировать');
+ expect(screen.queryByText('Черновик сохранён')).toBeNull();
 });
 
 test('post actions save a rubric and a reusable template through the protected copy API',async()=>{

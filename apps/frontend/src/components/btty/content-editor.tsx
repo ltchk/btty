@@ -555,7 +555,7 @@ export function SocialEditor({
   initialFormat?: string;
 }) {
   const router = useRouter(),
-    { request, run, busy, role } = useBtty(),
+    { request, run, busy, role, error, message } = useBtty(),
     { backendUrl } = useVariables();
   const loaded = useBttyData(contentId ? '/content/' + contentId : null),
     accounts = useBttyData<any[]>('/content/capabilities');
@@ -567,6 +567,7 @@ export function SocialEditor({
     [plan,setPlan] = useState<PostSchedule>(),
     [sendNow,setSendNow] = useState(false),
     [deliveryNotice,setDeliveryNotice] = useState<string>(),
+    [actionNotice,setActionNotice] = useState<string>(),
     [selected, setSelected] = useState<string[]>([]),
     [zone] = useState(defaultZone),
     [offsets, setOffsets] = useState<Record<string, string>>({}),
@@ -581,6 +582,9 @@ export function SocialEditor({
     [sideMode, setSideMode] = useState<'preview'|'discussion'>('preview'),
     [sideCollapsed, setSideCollapsed] = useState(false),
     [topActions, setTopActions] = useState<HTMLElement | null>(null);
+  useEffect(()=>{
+    setActionNotice(error || message || undefined);
+  },[error,message]);
   useEffect(() => {
     setTopActions(document.getElementById('b-social-top-actions'));
     if (window.matchMedia?.('(max-width:820px)').matches) setSideCollapsed(true);
@@ -630,6 +634,7 @@ export function SocialEditor({
   const edit = () => {
     setDirty(true);
     setDeliveryNotice(undefined);
+    setActionNotice(undefined);
     setPreview(undefined);
   };
   const mediaSizes = useSocialMediaSizes(versions.flatMap(v=>v.pictures));
@@ -910,6 +915,7 @@ export function SocialEditor({
   }
   const openDelivery = (mode:'review'|'publish'|'schedule')=>{
     const issue = deliveryIssue(mode);
+    setActionNotice(undefined);
     setDeliveryNotice(issue);
     if (issue) return;
     void run(async()=>{
@@ -925,7 +931,7 @@ export function SocialEditor({
       } else {
         setTab('delivery');
       }
-    });
+    },'');
   };
   async function confirm() {
     await request(
@@ -946,8 +952,7 @@ export function SocialEditor({
       {topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
         onCollapse={()=>{setSideCollapsed(value=>!value);setMobilePane('editor');}} />, topActions)}
-      <LoadState {...loaded} />
-      <LoadState {...accounts} />
+      {tab!=='edit' && <><LoadState {...loaded} /><LoadState {...accounts} /></>}
       {item?.type === 'ARTICLE' ? (
         <Link href={'/btty/cases/' + item.caseId + '?tab=article'}>
           Открыть редактор статьи
@@ -966,12 +971,15 @@ export function SocialEditor({
                     selectAccounts={(selection,checked)=>selectAccounts(version,selection,checked)}
                     duplicate={versions.length>1?()=>duplicateVersion(version.key):undefined}
                     remove={versions.length>1?()=>removeVersion(version.key):undefined}/>)}
+                  <LoadState {...loaded} />
+                  <LoadState {...accounts} />
                   <WriteOnly>
                     <SocialPostActions scope={quickCommands.scope} disabled={busy||uploading||!!contentId&&!item}
                       rubric={rubric} selectRubric={value=>{setRubric(value);edit();}}
                       plan={plan} zone={zone} saveDraft={saveDraft} saveTemplate={saveTemplate} useTemplate={useTemplate}
                       canUseTemplate={!dirty && !item} selectPlan={value=>{setPlan(value);edit();}}
-                      deliveryNotice={deliveryNotice}
+                      deliveryNotice={deliveryNotice || actionNotice}
+                      success={!!actionNotice && !deliveryNotice && !error}
                       schedule={()=>openDelivery('schedule')}
                       publish={()=>openDelivery('publish')} review={()=>openDelivery('review')} history={item?openHistory:undefined}>
                       <button className="b-social-add-version" type="button" disabled={busy||uploading||!!contentId&&!item}
@@ -1218,6 +1226,7 @@ export function SocialEditor({
           close={() => setPreview(undefined)}
         >
           <div className="b-a-dialog-body b-stack">
+            {error && <SocialNotice tone="danger">{error}</SocialNotice>}
             {preview.members?.map((m: any) => (
               <div key={m.publicationId}>
                 {versionLabel(m.publicationId)}

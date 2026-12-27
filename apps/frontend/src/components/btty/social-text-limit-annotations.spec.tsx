@@ -8,6 +8,17 @@ jest.mock('@gitroom/frontend/components/ui/platform.icon.component',()=>({Platfo
 function editor(html:string){const root=document.createElement('div');root.innerHTML=html;return root;}
 const block=(html:string,tag='p')=>`<div class="b-editorjs-block" data-btty-tag="${tag}">${html}</div>`;
 afterEach(cleanup);
+test('a table contributes to the caption limit and the marker stays aligned with following text',()=>{
+ const holder=editor(block('До')+'<div class="b-article-block" data-kind="table"><table data-headings="true"><tbody>'+
+  '<tr><th><input value="Работа"></th><th><input value="Срок"></th></tr>'+
+  '<tr><td><input value="Проверка"></td><td><input value="1 день"></td></tr></tbody></table></div>'+block('После'));
+ const body='<p>До</p><p class="btty-article-table-text">Работа: Проверка · Срок: 1 день</p><p>После</p>';
+ const text=socialTextContent(body,'html','instagram');
+ expect(socialEditorTextMap(holder,'instagram').text).toBe(text);
+ const inTable=socialEditorLimitRange(holder,body,'instagram',10)!;
+ expect(inTable.head.intersectsNode(holder.querySelector('table')!)).toBe(true);
+ expect(socialEditorLimitRange(holder,body,'instagram',text.indexOf('После'))?.range.toString()).toBe('После');
+});
 test('DOM positions match semantic text across marks, entities, empty blocks, lists and line breaks',()=>{
  const holder=editor(block('А&amp;<b>Б</b>')+block('')+block('')+block('<li>В<br>Г</li><li>Д</li>','ul'));
  const body='<p>А&amp;<b>Б</b></p><p></p><p></p><ul><li>В<br>Г</li><li>Д</li></ul>';

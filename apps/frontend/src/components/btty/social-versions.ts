@@ -138,7 +138,7 @@ export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) =>
   const versions: SocialVersion[] = [];
   const append = (p: any, group?: SocialVersion) => {
     const {format, title} = p.content;
-    const body = p.platformKey==='wordpress'
+    const body = p.platformKey==='wordpress'||p.content.body.includes('btty-article-table-text')
       ? sharedArticleText(p.content.body) : p.content.body;
     const media = pictures(p.content);
     if (p.platformKey === null && !p.integrationId) {

@@ -112,6 +112,30 @@ export function withArticleMedia(parts:ArticlePart[], media:Media[]):ArticlePart
 const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const lines=(value:string)=>escape(value).replace(/\n/g,'<br>');
 
+export function socialTableText(table:Extract<ArticleBlock,{kind:'table'}>) {
+  const rows=table.rows.map(row=>row.map(cell=>cell.trim()));
+  const headings=table.headings?rows.shift():undefined;
+  const text=rows.filter(row=>row.some(Boolean)).map(row=>row.map((cell,index)=>{
+    const label=headings?.[index];
+    return label?label+': '+(cell||'—'):cell;
+  }).filter(Boolean).join(' · '));
+  if(!text.length&&headings)return headings.filter(Boolean).join(' · ');
+  return text.join('\n');
+}
+
+// Keep generated captions distinguishable from ordinary paragraphs so a
+// reopened mixed draft has one editable table, even when WordPress is second.
+export function socialArticleHtml(body:string,parts:ArticlePart[]) {
+  if(!parts.some(part=>part.block.kind==='table'))return body;
+  return articleBlocks(body,parts).map(entry=>{
+    if(entry.type!=='article')return socialBlocksToHtml([entry as SocialBlock]);
+    const block=entry.data as ArticleBlock;
+    if(block.kind!=='table')return '';
+    const text=socialTableText(block);
+    return text?'<p class="btty-article-table-text">'+lines(text)+'</p>':'';
+  }).join('');
+}
+
 export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
   if(!parts.length) return body;
   const render=(block:ArticleBlock)=>{

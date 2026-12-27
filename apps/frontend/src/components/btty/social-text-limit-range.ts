@@ -1,5 +1,6 @@
 import {socialTextBlock,socialTextIgnored,socialTextContent,splitSocialText} from './social-text-limits';
 import {layoutSocialPost,supportsSocialPostLayout,type SocialPostNode} from '@gitroom/helpers/utils/social-post-format';
+import {socialTableText} from './wordpress-article';
 
 type Run={node:Text;start:number;end:number};
 // Match the counter's semantic text while keeping positions in the original
@@ -12,7 +13,22 @@ function editorNode(node:Node):SocialPostNode{
 }
 export function socialEditorTextMap(holder:HTMLElement,platform=''){
  const roots=Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
- if(supportsSocialPostLayout(platform))return layoutSocialPost(roots.map(editorNode),platform);
+ const tables=new Map<Text,HTMLElement>();
+ if(supportsSocialPostLayout(platform)){
+  const nodes=Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block,.b-article-block[data-kind="table"]')).map(root=>{
+   if(!root.matches('.b-article-block'))return editorNode(root);
+   const table=root.querySelector('table');
+   if(!table)return editorNode(root);
+   const rows=Array.from(table.rows,row=>Array.from(row.cells,cell=>cell.querySelector('input')?.value||''));
+   const text=socialTableText({kind:'table',headings:table.dataset.headings==='true',rows});
+   // Inputs have no DOM text nodes. A synthetic source keeps offsets aligned,
+   // and the marker can anchor to the table when the limit falls inside it.
+   const source=document.createTextNode(text);
+   tables.set(source,table);
+   return {nodeName:'p',tagName:'p',childNodes:[editorNode(source)]};
+  });
+  return {...layoutSocialPost(nodes,platform),tables};
+ }
  let text='';const runs:Run[]=[];
  const newline=()=>{text+='\n';};
  const walk=(node:Node)=>{
@@ -38,7 +54,7 @@ export function socialEditorTextMap(holder:HTMLElement,platform=''){
   if(text&&!text.endsWith('\n'))newline();
   walk(root);
  }
- return {text:text.replace(/\n+$/,''),runs};
+ return {text:text.replace(/\n+$/,''),runs,tables};
 }
 
 // Align residual whitespace differences without matching unrelated text.
@@ -62,7 +78,15 @@ export function socialEditorLimitRange(holder:HTMLElement,body:string,platform:s
  const first=map.runs.find(r=>r.end>index),last=map.runs[map.runs.length-1];
  if(!first)return undefined;
  const offset=Math.max(0,index-first.start),range=document.createRange(),head=document.createRange();
- range.setStart(first.node,offset);range.setEnd(last.node,last.node.length);
- head.setStart(first.node,offset);head.setEnd(first.node,Math.min(first.node.length,offset+(first.node.data.codePointAt(offset)!>0xffff?2:1)));
+ const firstTable=map.tables.get(first.node),lastTable=map.tables.get(last.node);
+ if(firstTable){
+  range.setStartBefore(firstTable);
+  head.selectNode(firstTable);
+ }else{
+  range.setStart(first.node,offset);
+  head.setStart(first.node,offset);head.setEnd(first.node,Math.min(first.node.length,offset+(first.node.data.codePointAt(offset)!>0xffff?2:1)));
+ }
+ if(lastTable)range.setEndAfter(lastTable);
+ else range.setEnd(last.node,last.node.length);
  return {range,head};
 }

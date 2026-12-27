@@ -38,7 +38,7 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
-import {articleFields,articlePdfIds,remapArticle,withArticleMedia,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
+import {articleFields,articlePdfIds,remapArticle,socialArticleHtml,withArticleMedia,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
@@ -202,9 +202,15 @@ function MediaProgress({uppy,cropTarget,articleUpload}: {
 
 const noRecipientsMessage = 'Пожалуйста, выберите аккаунты для публикации.';
 
+function socialCaption(version:SocialVersion) {
+  const {content,formatKey,article}=version;
+  if(formatKey==='story')return '';
+  return formatKey==='post'&&article?.length?socialArticleHtml(content.body,article):content.body;
+}
+
 function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typeof useSocialMediaSizes>) {
   const {targets,content,formatKey,pictures} = version;
-  const body = formatKey==='story' ? '' : content.body;
+  const body = socialCaption(version);
   const accountFor = (target: Destination) => accounts.find(a=>a.integrationId===target.integrationId);
   const info = (target: Destination) => socialTextInfo(body,content.format,target.platformKey,limitFor(target,version));
   const infos = targets.map(info);
@@ -225,7 +231,7 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
     textWarnings.push({...target,platform:target.platformKey,label,accountName:accountFor(target)?.name||label,count,limit,excess,
       noticeId:'b-social-text-warning-'+target.clientId,message:'Вы превысили максимальную длину текста для '+label+'. Лишних символов — '+excess+'.'});
   }
-  return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings};
+  return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings,caption:body};
 }
 
 function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady,uploadPdf}: {
@@ -280,7 +286,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   mediaRef.current=pictures;
   const story = formatKey==='story';
   const body = story ? '' : content.body;
-  const {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings} = versionChecks(version,accounts,sizes);
+  const {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings,caption} = versionChecks(version,accounts,sizes);
   const hashtags = hashtagCount(counter.text);
   const thumbnailRatios = Object.fromEntries(Object.entries(sizes).map(([path,size])=>[path,size.width/size.height]));
   const settingsTargets = targets.map(target=>({...target,formatKey,name:accountFor(target)?.name}));
@@ -439,7 +445,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
                 remove:ids=>update(v=>({...v,pictures:v.pictures.filter(m=>!ids.includes(m.id))})),
                 change:changeArticle,
               }:undefined}
-              limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
+              limitBody={caption} limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
           }}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget} articleUpload={articleUpload}/>}
@@ -529,7 +535,7 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   const settings = formatKey!=='story' && version.attachments?.link
     ? {...target.settings,bttyAttachedLink:version.attachments.link} : target.settings;
   const {format} = content;
-  const body = formatKey==='story' ? '' : content.body;
+  const body = platform==='wordpress'&&formatKey==='post'?content.body:socialCaption(version);
   const name = account?.name || platforms[platform] || platform;
   const picture = account?.picture;
   const integration: any = {
@@ -918,6 +924,7 @@ export function SocialEditor({
       }
       layout.push(group);
       const postTitle = publicationTitle(draft);
+      const caption = socialCaption(draft);
       const article=remapArticle(draft.article||[],draft.pictures,media.map(m=>({id:m.assetVersionId,path:''})),true);
       for (const t of draft.targets) {
         const targetSettings = {...t.settings};
@@ -926,8 +933,8 @@ export function SocialEditor({
         if (draft.formatKey==='story') delete targetSettings.bttyLinkPreview;
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
-          overrides:{...draft.content,body:storySource?'':t.platformKey==='wordpress'&&draft.formatKey==='post'
-            ? wordpressArticleHtml(draft.content.body,article) : draft.content.body,title,settings:targetSettings,
+          overrides:{...draft.content,body:t.platformKey==='wordpress'&&draft.formatKey==='post'
+            ? wordpressArticleHtml(draft.content.body,article) : caption,title,settings:targetSettings,
             media:t.platformKey==='wordpress'&&draft.formatKey==='post'
               ? [...media,...articlePdfIds(article).map(assetVersionId=>({assetVersionId,cover:false}))] : media},
         });

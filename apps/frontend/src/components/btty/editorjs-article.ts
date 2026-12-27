@@ -141,6 +141,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         },'+ Пункт'));
       } else if(data.kind==='table') {
         const table=document.createElement('table');
+        table.dataset.headings=String(data.headings);
         data.rows.forEach((row,i)=>{
           const tr=table.insertRow();
           row.forEach((value,j)=>{

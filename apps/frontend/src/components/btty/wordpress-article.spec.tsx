@@ -1,6 +1,7 @@
 import React from 'react';
 import {fireEvent,render,screen} from '@testing-library/react';
-import {articleBlocks,articleFields,readArticleFields,remapArticle,sharedArticleText,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
+import {articleBlocks,articleFields,readArticleFields,remapArticle,sharedArticleText,socialArticleHtml,socialTableText,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
+import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import {readSocialVersions} from './social-versions';
 import {articleTool} from './editorjs-article';
@@ -25,7 +26,7 @@ test('the WordPress projection survives draft hydration without splitting the sh
   expect(sharedArticleText(html)).toBe(body);
   const publications=['wordpress','instagram','odnoklassniki'].map(platformKey=>({
     kind:'STANDALONE',platformKey,clientId:platformKey,integrationId:platformKey,formatKey:'post',
-    content:{body:platformKey==='wordpress'?html:body,format:'html',media:ids.map(assetVersionId=>({assetVersionId}))},
+    content:{body:platformKey==='wordpress'?html:socialArticleHtml(body,parts),format:'html',media:ids.map(assetVersionId=>({assetVersionId}))},
   }));
   const settings={bttyPostVersions:[publications.map(p=>p.clientId)],bttyEditorFields:[{wordpressArticle:articleFields(parts,media)}]};
   const versions=readSocialVersions({common:{content:{body:'',settings}},publications},id=>'/'+id);
@@ -34,6 +35,23 @@ test('the WordPress projection survives draft hydration without splitting the sh
   expect(versions[0].article).toEqual(parts);
   expect(versions[0].content.body).toBe(body);
   expect(articleBlocks(versions[0].content.body,parts).map(b=>b.type)).toEqual(['heading','paragraph','article','paragraph','article','article','article','article']);
+});
+
+test('social captions contain table rows in place, with column labels and no other article blocks',()=>{
+  const table:ArticlePart={after:1,block:{kind:'table',headings:true,rows:[
+    ['Работа','Срок'],['Осмотр','1 день'],['Обрезка','2 дня'],['',''],
+  ]}};
+  const html=socialArticleHtml('<p>До</p><p>После</p>',[table,parts[0],parts[3]]);
+  const expected='До\n\nРабота: Осмотр · Срок: 1 день\nРабота: Обрезка · Срок: 2 дня\n\nПосле';
+  for(const platform of ['instagram','odnoklassniki','telegram','vk','threads','youtube','max','tiktok']){
+    expect(formatSocialPost(html,'html',platform).text).toBe(expected);
+  }
+  expect(socialTableText({kind:'table',headings:false,rows:[['Яблоко','1 кг'],['Груша','2 кг']]})).toBe('Яблоко · 1 кг\nГруша · 2 кг');
+  expect(socialTableText({kind:'table',headings:true,rows:[['Имя','Цена'],['Дуб','']]})).toBe('Имя: Дуб · Цена: —');
+  expect(socialTableText({kind:'table',headings:true,rows:[['Имя','Цена']]})).toBe('Имя · Цена');
+  const escaped=socialArticleHtml('',[{after:0,block:{kind:'table',headings:false,rows:[['<img src=x>','A&B']]}}]);
+  expect(escaped).not.toContain('<img');
+  expect(formatSocialPost(escaped,'html','instagram').text).toBe('<img src=x> · A&B');
 });
 
 test('asset IDs follow freezing, reordering and duplication without changing placement',()=>{

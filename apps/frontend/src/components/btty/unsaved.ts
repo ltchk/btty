@@ -1,5 +1,5 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 const dirtyEditors = new Set<symbol>();
 let confirmedReload = false;
 export const confirmWorkspaceChange = () =>
@@ -11,13 +11,15 @@ export const confirmWorkspaceChange = () =>
 export const allowWorkspaceReload = () => {
   confirmedReload = true;
 };
-export function useUnsaved(dirty: boolean) {
+export function useUnsaved(dirty: boolean, canUnload?: () => boolean) {
+  const canLeave = useRef(canUnload);
+  canLeave.current = canUnload;
   useEffect(() => {
     if (!dirty) return;
     const token = Symbol();
     dirtyEditors.add(token);
     const unload = (e: BeforeUnloadEvent) => {
-      if (confirmedReload) return;
+      if (confirmedReload || canLeave.current?.()) return;
       e.preventDefault();
       e.returnValue = '';
     };

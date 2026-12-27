@@ -674,25 +674,23 @@ export function SocialEditor({
   },[prepared,opened,versions,readyVersions]);
   const currentVersions = () => versions.map(v=>snapshots.current.has(v.key)
     ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
-  useUnsaved(dirty||uploading);
+  function writeBackup() {
+    try {
+      return backup.current?.write({title,versions:currentVersions(),rubric,plan}) === true;
+    } catch {
+      return false;
+    }
+  }
+  function flushBackup() {
+    flushAll();
+    return writeBackup();
+  }
+  useUnsaved(dirty||uploading,()=>!uploading && flushBackup());
   useEffect(()=>{
     if(!dirty || !backup.current) return;
-    const copy=backup.current;
-    const store=()=>{
-      try {
-        setBackupError(!copy.write({title,versions:currentVersions(),rubric,plan}));
-      } catch {
-        setBackupError(true);
-      }
-    };
-    const flush=()=>{flushAll();store();};
-    store();
-    window.addEventListener('pagehide',flush);
-    window.addEventListener('beforeunload',flush);
-    return ()=>{
-      window.removeEventListener('pagehide',flush);
-      window.removeEventListener('beforeunload',flush);
-    };
+    setBackupError(!writeBackup());
+    window.addEventListener('pagehide',flushBackup);
+    return ()=>window.removeEventListener('pagehide',flushBackup);
   },[dirty,versions,title,rubric,plan,quickCommands.scope,accounts.data,writable,item?.id,item?.version]);
   function clearBackup() {
     try {

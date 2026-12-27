@@ -109,6 +109,31 @@ test('editor opening in Story does not wait for a text field',()=>{
  expect(screen.getByRole('button',{name:'В черновик'})).toBeTruthy();
 });
 
+test('draft backup allows reload without a warning and restores the latest text',()=>{
+ const first=render(<SocialEditor/>);
+ body('Ранняя редакция');
+ body('Текст перед обновлением');
+ const unload=new Event('beforeunload',{cancelable:true});
+ expect(window.dispatchEvent(unload)).toBe(true);
+ expect(unload.defaultPrevented).toBe(false);
+ first.unmount();
+ render(<SocialEditor/>);
+ expect(text().value).toBe('Текст перед обновлением');
+ expect(screen.getByRole('button',{name:'Откат'})).toBeTruthy();
+ expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('draft backup preserves the reload guard if browser storage cannot save the post',()=>{
+ const storage=jest.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Storage unavailable');});
+ try {
+   render(<SocialEditor/>);body('Несохранённый текст');
+   expect(screen.getByText('Резервная копия недоступна. Сохраните пост в черновик.')).toBeTruthy();
+   const unload=new Event('beforeunload',{cancelable:true});
+   expect(window.dispatchEvent(unload)).toBe(false);
+   expect(unload.defaultPrevented).toBe(true);
+ } finally {storage.mockRestore();}
+});
+
 test('draft backup restores all unsaved versions, channels, uploaded media and schedule, then rolls back',()=>{
  const first=render(<SocialEditor/>);
  body('<p>Первый <strong>пост</strong></p>');

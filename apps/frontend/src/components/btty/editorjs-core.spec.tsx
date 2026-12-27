@@ -101,6 +101,48 @@ test.each(['ul','ol'])('Backspace and Delete respect %s items and the paragraph 
  }finally{editor.destroy();holder.remove();}
 },15000);
 
+test.each(['ul','ol'])('Backspace at the start of the first %s item turns only that item into a paragraph',async tag=>{
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const holder=document.createElement('div');document.body.append(holder);
+ const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const html='<p>До</p><'+tag+(tag==='ol'?' start="4"':'')+'><li><b>Первый</b></li><li>Второй</li></'+tag+'><p>После</p>';
+ const changed=jest.fn();
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},
+  tools:socialBlockTools({roots,canEdit:()=>true,changed})} as any);
+ const selection=window.getSelection()!;
+ const backspace=(node:Node,offset:number)=>{
+  selection.collapse(node,offset);
+  const event=new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true});
+  (node instanceof Element?node:node.parentElement!).dispatchEvent(event);
+  return event.defaultPrevented;
+ };
+ try{
+  await editor.isReady;
+  const [before,list,after]=roots();
+  const id=editor.blocks.getBlockByIndex(1)!.id;
+  const first=list.querySelector('b')!.firstChild!;
+  expect(backspace(first,1)).toBe(false);
+  expect(backspace(first,0)).toBe(true);
+  const paragraph=roots()[1];
+  expect(roots()).toEqual([before,paragraph,list,after]);
+  expect(paragraph.dataset.bttyTag).toBe('p');
+  expect(paragraph.innerHTML).toBe('<b>Первый</b>');
+  expect(paragraph.contains(selection.anchorNode)).toBe(true);
+  expect(selection.anchorOffset).toBe(0);
+  expect(list.children).toHaveLength(1);
+  expect(list.textContent).toBe('Второй');
+  if(tag==='ol')expect(list.getAttribute('start')).toBe('4');
+  expect(editor.blocks.getBlockByIndex(2)!.id).toBe(id);
+  expect(backspace(list.firstElementChild!,0)).toBe(true);
+  expect(roots().map(root=>root.dataset.bttyTag)).toEqual(['p','p','p','p']);
+  expect(roots()[2].textContent).toBe('Второй');
+  expect(roots()[2].contains(selection.anchorNode)).toBe(true);
+  expect(editor.blocks.getBlockByIndex(2)!.id).toBe(id);
+  expect(changed).toHaveBeenCalledTimes(2);
+ }finally{editor.destroy();holder.remove();}
+},15000);
+
 test('inline block formats replace only selected real Core blocks synchronously, retain IDs and toggle off',async()=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;

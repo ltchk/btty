@@ -98,8 +98,14 @@ function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:Block
  if(neighbor instanceof HTMLElement&&neighbor.matches('li')){
   event.preventDefault();
   joinItems(back?neighbor:item,back?item:neighbor,selection,controls);
- }else if(back){
+ }else if(back&&!item.previousElementSibling){
   event.preventDefault();
+  const replace=!item.nextElementSibling;
+  const paragraph=api.blocks.insert('paragraph',{text:cleanBlockHtml(item.innerHTML),tag:'p'},
+   undefined,index,true,replace,replace?block.id:undefined);
+  if(!replace)item.remove();
+  api.caret.setToBlock(paragraph,'start');
+  controls?.changed();
  }else if(forward){
   const next=api.blocks.getBlockByIndex(index+1);
   const paragraph=next?.holder.querySelector<HTMLElement>('.b-editorjs-block[data-btty-tag="p"]');

@@ -51,6 +51,7 @@ import { TiktokPreview } from './tiktok-preview';
 import { StoryPreview } from './story-preview';
 import {SocialBlockEditor} from './social-block-editor';
 import {SocialEmoji} from './social-emoji';
+import {useSocialQuickCommands} from './social-quick-commands';
 import {SocialPlatformSettings,hasSocialPlatformSettings,showsSocialPlatformSettings,socialPlatformDefaults} from './social-platform-settings';
 import {SocialUploadProgress} from './social-upload-progress';
 import {useSocialMediaSizes,telegramStoryIssues,StoryUploadBar} from './social-media-presentation';
@@ -193,7 +194,8 @@ function MediaProgress({uppy,cropTarget}: {
   return <SocialUploadProgress uppy={uppy}/>;
 }
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots}: {
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands}: {
+  quickCommands: ReturnType<typeof useSocialQuickCommands>;
   version: SocialVersion;
   number: number;
   accounts: any[];
@@ -387,6 +389,8 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget}/>}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
             <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled}
+              quickCommands={quickCommands} text={counter.text} body={body} replaceBody={replaceBody}
+              insertText={value=>textCommands.current?.insertText(value)}
               attachments={version.attachments} changeAttachments={changeAttachments} openUpload={()=>setUrlUpload(true)}
               commentOpen={commentOpen} toggleComment={toggleComment} formatText={formatText}
               hasLocation={!!version.location} openLocation={()=>setLocationOpen(true)}
@@ -567,6 +571,7 @@ export function SocialEditor({
     if (window.matchMedia?.('(max-width:820px)').matches) setSideCollapsed(true);
   }, []);
   const flushers = useRef(new Set<() => void>());
+  const quickCommands = useSocialQuickCommands();
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
   const snapshots = useRef(new Map<string,string>());
   const flushAll = () => flushers.current.forEach(flush=>flush());
@@ -878,7 +883,7 @@ export function SocialEditor({
               <div className="b-social-edit-area">
                 <div className="b-social-compose-stack">
                   {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={version.key}
-                    version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes}
+                    version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
                     update={change=>updateVersion(version.key,change)}
                     selectAccounts={(selection,checked)=>selectAccounts(version,selection,checked)}

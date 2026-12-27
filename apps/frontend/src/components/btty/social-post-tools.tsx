@@ -8,6 +8,7 @@ import {LocationDialog, LocationMap} from './social-location';
 import {SocialActionMenu} from './social-workspace';
 import {SocialUrlUpload} from './social-url-upload';
 import {SocialPollEditor} from './social-poll';
+import {SocialQuickCommands, type useSocialQuickCommands} from './social-quick-commands';
 
 export function hashtagCount(text: string) {
   return text.match(/(?:^|[^\p{L}\p{N}_/#])#[\p{L}\p{N}_]+/gu)?.length ?? 0;
@@ -276,7 +277,12 @@ export function PostAttachmentFields({attachments={},change,disabled,urlUpload,c
 }
 
 export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComment,hasLocation,openLocation,formatText,settingsOpen,toggleSettings,crop,
-  attachments,changeAttachments,openUpload}: {
+  attachments,changeAttachments,openUpload,quickCommands,text,body,replaceBody,insertText}: {
+  quickCommands: ReturnType<typeof useSocialQuickCommands>;
+  text: string;
+  body: string;
+  replaceBody: (html: string)=>void;
+  insertText: (text: string)=>void;
   attachments?: PostAttachments;
   changeAttachments: (value: PostAttachments)=>void;
   openUpload:()=>void;
@@ -293,6 +299,7 @@ export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComm
   crop: (media: Media,file: File)=>void;
 }) {
   const [formatOpen,setFormatOpen] = useState(false);
+  const [showQuickSettings,setShowQuickSettings] = useState(false);
   const tools = useRef<HTMLDivElement>(null);
   useEffect(()=>{
     // The shared uploader renders the media library action as a clickable div.
@@ -315,7 +322,11 @@ export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComm
   const tool = (label: string,icon: React.ReactNode,action: ()=>void,active?:boolean) =>
     <button type="button" title={label} aria-label={label} aria-pressed={active} disabled={disabled} onClick={action}>{icon}</button>;
   return <>
+    <SocialQuickCommands settings={quickCommands} showSettings={showQuickSettings} disabled={disabled}
+      text={text} body={body} apply={replaceBody} insert={insertText}/>
     <div ref={tools} className="b-social-post-tools" role="group" aria-label="Инструменты публикации">
+      <button type="button" aria-label="AI · Быстрые команды" title="Быстрые команды" aria-expanded={showQuickSettings}
+        disabled={disabled} onClick={()=>setShowQuickSettings(!showQuickSettings)}><SocialToolIcon name="ai"/></button>
       {tool('Прикрепить файл',<SocialToolIcon name="attachment"/>,upload)}
       {tool('Выбрать формат',<SocialToolIcon name="photo"/>,()=>setFormatOpen(!formatOpen),formatOpen)}
       {tool(commentOpen?'Удалить первый комментарий':'Написать первый комментарий',

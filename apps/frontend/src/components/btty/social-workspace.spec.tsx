@@ -14,10 +14,14 @@ const mockAccounts = [
 let mockRole = 'ADMIN';
 let mockLoaded: any;
 const mockRequest = jest.fn();
+const mockCommands = {scope:['test','editor'],prompts:{
+  hashtags:'Подбери хэштеги',generate:'Напиши пост',shorter:'Сократи',surprise:'Удиви',
+  expand:'Расширь',expressive:'Сделай выразительнее',rewrite:'Перепиши',
+}};
 jest.mock('next/link', () => ({__esModule:true,default:({children,href,...p}:any)=><a href={href} {...p}>{children}</a>}));
 jest.mock('next/navigation', () => ({useRouter:()=>({push:jest.fn(),refresh:jest.fn()})}));
 jest.mock('@gitroom/react/helpers/variable.context', () => ({useVariables:()=>({backendUrl:'/api'})}));
-jest.mock('./api', () => ({useBtty:()=>({request:mockRequest,run:async(fn:any)=>fn(),busy:false,role:mockRole}),useBttyData:(path:string)=>({data:path === '/content/capabilities' ? mockAccounts : path === '/content/loaded-social' ? mockLoaded : undefined,loading:false,error:'',reload:jest.fn()})}));
+jest.mock('./api', () => ({useBtty:()=>({request:mockRequest,run:async(fn:any)=>fn(),busy:false,role:mockRole}),useBttyData:(path:string)=>({data:path === '/content/quick-commands' ? mockCommands : path === '/content/capabilities' ? mockAccounts : path === '/content/loaded-social' ? mockLoaded : undefined,loading:false,error:'',reload:jest.fn()})}));
 jest.mock('./ui', () => ({
   ...jest.requireActual('./ui'),
   Action:({children,secondary,loading,...p}:any)=><button {...p}>{children}</button>,
@@ -68,6 +72,7 @@ beforeEach(()=>{
 });
 afterEach(()=>{
  cleanup();mockRole='ADMIN';mockRequest.mockReset();
+ localStorage.removeItem('btty.social.quick-commands.'+JSON.stringify(mockCommands.scope));
 });
 
 test('the footer and annotations follow only the channels in their editor',()=>{
@@ -445,6 +450,149 @@ test('first comment is separate from the post and appears only on VK, Instagram 
  } finally {
    mockAccounts.splice(-channels.length);
  }
+});
+
+test('default hashtags follow real text without opening AI or making requests',()=>{
+ render(<SocialEditor/>);
+ const badge=()=>version().queryByRole('button',{name:'Подобрать хэштеги'});
+ expect(badge()).toBeNull();
+ body('<p><br></p>');
+ expect(badge()).toBeNull();
+ body('<p>Я</p>');
+ expect(badge()).toBeTruthy();
+ expect(version().queryByRole('button',{name:'Настройки быстрых команд'})).toBeNull();
+ body('');
+ expect(badge()).toBeNull();
+ expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('saved quick buttons appear automatically in new posts and respect the project and user scope',()=>{
+ const scope=mockCommands.scope;
+ const other=['test','another-user'];
+ const buttons=()=>[...document.querySelectorAll('.b-social-quick-command')].map(button=>button.textContent);
+ try {
+   render(<SocialEditor/>);
+   fireEvent.click(version().getByRole('button',{name:'AI · Быстрые команды'}));
+   fireEvent.click(version().getByRole('button',{name:'Настройки быстрых команд'}));
+   const dialog=within(screen.getByRole('dialog'));
+   fireEvent.change(dialog.getByLabelText('Переместить «Сделать короче»'),{target:{value:'hashtags'}});
+   fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+   cleanup();
+   render(<SocialEditor/>);
+   expect(buttons()).toEqual([]);
+   body('Текст');
+   expect(buttons()).toEqual(['Подобрать хэштеги','Сделать короче']);
+   add();
+   expect(buttons()).toEqual(['Подобрать хэштеги','Сделать короче','Подобрать хэштеги','Сделать короче']);
+   body('',2);
+   expect(buttons()).toEqual(['Подобрать хэштеги','Сделать короче']);
+   cleanup();
+   mockCommands.scope=other;
+   render(<SocialEditor/>);
+   body('Текст');
+   expect(buttons()).toEqual(['Подобрать хэштеги']);
+   expect(mockRequest).not.toHaveBeenCalled();
+ } finally {
+   mockCommands.scope=scope;
+ }
+});
+
+test('AI is first, sends only the selected version and inserts hashtags inline on confirmation',async()=>{
+ render(<SocialEditor/>);
+ const button = (n:number,name:string)=>version(n).getByRole('button',{name,exact:true});
+ const ai = 'AI · Быстрые команды';
+ expect(version().getByRole('group',{name:'Инструменты публикации'}).firstElementChild).toBe(button(1,ai));
+ fireEvent.click(button(1,ai));
+ expect(button(1,'Настройки быстрых команд')).toBeTruthy();
+ expect(version().queryByRole('button',{name:'Подобрать хэштеги'})).toBeNull();
+ body('<p>Первый пост</p>');
+ add();
+ body('<p><strong>Сад</strong> и яблони. #Сад</p>',2);
+ mockRequest.mockResolvedValueOnce({text:'#Яблони'});
+ fireEvent.click(button(2,'Подобрать хэштеги'));
+ const badge=button(2,'Подобрать хэштеги');
+ expect(within(badge).getByRole('status',{name:'Подготовка результата'})).toBeTruthy();
+ expect(badge.querySelector('svg')).toBeNull();
+ expect(badge.getAttribute('aria-expanded')).toBe('false');
+ expect(version(2).queryByRole('button',{name:'Настройки быстрых команд'})).toBeNull();
+ expect(mockRequest).toHaveBeenCalledWith('/content/quick-command','POST',{command:'hashtags',text:'Сад и яблони. #Сад'});
+ expect(await version(2).findByText('#Яблони')).toBeTruthy();
+ expect(badge.getAttribute('aria-expanded')).toBe('true');
+ expect(badge.querySelector('svg')).toBeTruthy();
+ expect(within(badge).queryByRole('status')).toBeNull();
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(text(2).value).toBe('<p><strong>Сад</strong> и яблони. #Сад</p>');
+ fireEvent.click(button(2,'Подобрать хэштеги'));
+ expect(mockRequest).toHaveBeenCalledTimes(1);
+ fireEvent.click(button(2,'Нравится'));
+ expect(button(2,'Нравится').getAttribute('aria-pressed')).toBe('true');
+ mockRequest.mockResolvedValueOnce({text:'#Яблони #Уход'});
+ fireEvent.click(button(2,'Переписать'));
+ expect(await version(2).findByText('#Яблони #Уход')).toBeTruthy();
+ expect(button(2,'Нравится').getAttribute('aria-pressed')).toBe('false');
+ fireEvent.click(button(2,'Добавить'));
+ expect(text(2).value).toBe('<p><strong>Сад</strong> и яблони. #Сад</p><p>#Яблони #Уход</p>');
+ expect(button(2,'Подобрать хэштеги')).toBeTruthy();
+ expect(text().value).toBe('<p>Первый пост</p>');
+ fireEvent.click(button(1,ai));
+ expect(version().queryByRole('button',{name:'Настройки быстрых команд'})).toBeNull();
+ expect(button(1,'Подобрать хэштеги')).toBeTruthy();
+ fireEvent.click(button(2,'Story'));
+ expect(version(2).queryByRole('button',{name:ai})).toBeNull();
+});
+
+test('closing a pending hashtag result ignores its late answer',async()=>{
+ render(<SocialEditor/>);
+ body('<p>Яблони</p>');
+ let finish!:(value:{text:string})=>void;
+ const delayed=new Promise<{text:string}>(resolve=>{finish=resolve;});
+ mockRequest.mockReturnValueOnce(delayed);
+ const click=(name:string)=>fireEvent.click(version().getByRole('button',{name,exact:true}));
+ click('Подобрать хэштеги');
+ click('Закрыть результат');
+ await act(async()=>finish({text:'#Яблони'}));
+ expect(version().queryByText('#Яблони')).toBeNull();
+ expect(text().value).toBe('<p>Яблони</p>');
+});
+
+test('quick settings persist custom prompts, visibility and actions after moving a command',async()=>{
+ const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name,exact:true}));
+ const input=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
+ render(<SocialEditor/>);
+ click('AI · Быстрые команды');
+ click('Настройки быстрых команд');
+ click('Добавить группу');
+ input('Название группы 2','Сад');
+ click('Создать команду в группе Сад');
+ input('Имя','Новый пост');
+ input('Промпт','Напиши про яблони');
+ fireEvent.click(screen.getByLabelText('Показывать только если в посте нет текста'));
+ fireEvent.click(screen.getByLabelText('Добавить в конец'));
+ click('Сохранить');
+ const row=screen.getByRole('button',{name:'Новый пост'}).parentElement!;
+ const transfer={setData:jest.fn(),effectAllowed:''};
+ fireEvent.dragStart(row,{dataTransfer:transfer});
+ fireEvent.drop(screen.getByLabelText('Название группы 1').closest('.b-social-quick-group')!,{dataTransfer:transfer});
+ click('Сохранить');
+ cleanup();
+ render(<SocialEditor/>);
+ mockRequest.mockResolvedValueOnce({text:'Яблони цветут.'});
+ click('Новый пост');
+ expect(mockRequest).toHaveBeenLastCalledWith('/content/quick-command','POST',{command:'custom',text:'',prompt:'Напиши про яблони'});
+ await screen.findByText('Яблони цветут.');
+ click('Добавить');
+ expect(text().value).toBe('<p>Яблони цветут.</p>');
+ expect(screen.queryByRole('button',{name:'Новый пост'})).toBeNull();
+ click('AI · Быстрые команды');
+ click('Настройки быстрых команд');
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Подобрать хэштеги'}));
+ input('Промпт','Сделай теги для сада');
+ click('Сохранить');
+ click('Сохранить');
+ mockRequest.mockResolvedValueOnce({text:'#Сад'});
+ click('Подобрать хэштеги');
+ expect(mockRequest).toHaveBeenLastCalledWith('/content/quick-command','POST',{command:'hashtags',text:'Яблони цветут.',prompt:'Сделай теги для сада'});
+ await screen.findByText('#Сад');
 });
 
 test('hashtags and typography preserve links and code',()=>{

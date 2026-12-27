@@ -44,6 +44,27 @@ test('asset IDs follow freezing, reordering and duplication without changing pla
   expect(remapArticle(updated,copy,[copy[1]])[0].block).toMatchObject({ids:['copy-1']});
 });
 
+test('a PDF stays in the WordPress article and is rebound to the new revision on duplication',()=>{
+  const file='00000000-0000-4000-8000-000000000003';
+  const copy='00000000-0000-4000-8000-000000000004';
+  const article:ArticlePart[]=[{after:1,block:{kind:'file',url:'',title:'Памятка.pdf',assetId:file,download:'/private/'+file}}];
+  const encoded=articleFields(article,media,[file]);
+  expect(encoded?.join('')).not.toContain(file);
+  const common={body:'',media:[{assetVersionId:copy}],settings:{bttyPostVersions:[['wp','ig']],bttyArticleFiles:1,
+    bttyEditorFields:[{wordpressArticle:encoded}]}};
+  const publications=['wp','ig'].map(clientId=>({
+    kind:'STANDALONE',clientId,platformKey:clientId==='wp'?'wordpress':'instagram',formatKey:'post',integrationId:clientId,
+    content:{body:clientId==='wp'?wordpressArticleHtml(body,article).replaceAll(file,copy):body,
+      format:'html',media:clientId==='wp'?common.media:[]},
+  }));
+  const versions=readSocialVersions({common:{content:common},publications},id=>'/private/'+id);
+  expect(versions).toHaveLength(1);
+  expect(versions[0].pictures).toHaveLength(0);
+  expect(versions[0].article?.[0].block).toMatchObject({assetId:copy,download:'/private/'+copy});
+  const {container}=render(<WordpressArticlePreview parts={versions[0].article!} body={body} format="html" media={[]}/>);
+  expect(container.querySelector('a')?.getAttribute('href')).toBe('/private/'+copy);
+});
+
 test('WordPress preview shows the photos in place, the full caption and an expandable spoiler',()=>{
   const {container}=render(<WordpressArticlePreview body={body} format="html" parts={parts} media={media}/>);
   expect(container.querySelector('figure')?.previousElementSibling?.textContent).toBe('Первый абзац');
@@ -59,7 +80,7 @@ test('WordPress preview shows the photos in place, the full caption and an expan
 test('inserting media opens the picker once and rehydrating an existing photo never opens it',()=>{
   const original=globalThis.structuredClone;
   globalThis.structuredClone=original||((value)=>deserialize(serialize(value)));
-  const controls={media:()=>media,upload:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const controls={media:()=>media,upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
   const Tool=articleTool(controls,new WeakMap());
   const choose=jest.spyOn(HTMLInputElement.prototype,'click').mockImplementation(()=>{});
   try{

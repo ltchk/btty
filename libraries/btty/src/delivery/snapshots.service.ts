@@ -59,7 +59,9 @@ export class BttySnapshotsService {
       const images=joins.filter(x=>x.assetVersion.mime.startsWith('image/')).map(x=>x.assetVersionId);
       const videos=social&&p.platformKey==='wordpress'
         ? joins.filter(x=>x.assetVersion.mime==='video/mp4').map(x=>x.assetVersionId) : [];
-      if (hasUnfrozenMedia(r.body,images,videos)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
+      const pdfs=social&&p.platformKey==='wordpress'
+        ? joins.filter(x=>x.assetVersion.mime==='application/pdf').map(x=>x.assetVersionId) : [];
+      if (hasUnfrozenMedia(r.body,images,videos,pdfs)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       for (const [k,v] of Object.entries((content as any).settings || {})) if (/cover|thumb|image|video|media/i.test(k) && typeof v==='string' && /^https?:/i.test(v)) throw new UnprocessableEntityException({code:'BTTY_EMBEDDED_MEDIA_UNFROZEN'});
       if(social) await this.assets.verifyContent(org,p.contentItemId,media.map((m:any)=>m.assetVersionId));
       else await this.assets.verify(org,p.caseId,media.map((m:any)=>m.assetVersionId));

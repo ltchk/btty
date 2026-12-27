@@ -1,10 +1,11 @@
 import { parseFragment } from 'parse5';
 // Inline images are allowed only as stable, non-fetchable references to the
 // same immutable asset versions already bound into the approval snapshot.
-export function hasUnfrozenMedia(body: string, ids: string[], videoIds: string[] = []): boolean {
+export function hasUnfrozenMedia(body: string, ids: string[], videoIds: string[] = [],pdfIds:string[]=[]): boolean {
   if (/<\s*(video|audio|source|iframe)\b|!\[|url\s*\(/i.test(body)) return true;
   const allowed = new Set(ids);
   const videos = new Set(videoIds);
+  const documents = new Set(pdfIds);
   let invalid = false;
   const stack: any[] = [...(parseFragment(body) as any).childNodes];
   while (stack.length) {
@@ -15,7 +16,8 @@ export function hasUnfrozenMedia(body: string, ids: string[], videoIds: string[]
           (n.tagName==='img'?attrs.src:attrs.href) || ''
         );
       const parentClass=n.parentNode?.attrs?.find((a:any)=>a.name==='class')?.value?.split(/\s+/)[0];
-      const permitted=n.tagName==='img'?allowed:parentClass==='btty-article-gallery'?videos:undefined;
+      const permitted=n.tagName==='img'?allowed:parentClass==='btty-article-file'?documents:
+        parentClass==='btty-article-gallery'?videos:undefined;
       if (
         !match ||
         !permitted?.has(match[1]) ||

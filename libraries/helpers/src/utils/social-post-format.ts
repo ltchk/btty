@@ -124,7 +124,15 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
       return wrap(wrap(wrap(combine(rows,'\n'),'tbody'),'table'),'figure',' class="wp-block-table"');
     }
     if(node.tagName!=='p')return empty;
-    if(kind==='file')return wrap(inline(node),'p',' class="wp-block-file"');
+    if(kind==='file'){
+      const link=children.find(n=>n.tagName==='a');
+      const id=link&&attribute(link,'data-btty-asset-version');
+      if(id&&/^[a-f0-9-]{36}$/i.test(id)&&attribute(link!,'href')==='https://btty-assets.invalid/'+id){
+        const label=combine((link!.childNodes||[]).map(child=>inline(child)));
+        return wrap(wrap(label,'a',' href="https://btty-assets.invalid/'+id+'" data-btty-asset-version="'+id+'" download'),'p',' class="wp-block-file"');
+      }
+      return wrap(inline(node),'p',' class="wp-block-file"');
+    }
     const spans=children.filter(n=>n.tagName==='span');
     if(kind==='spoiler'&&spans.length===2) {
       return wrap(combine([wrap(inline(spans[0]),'summary'),inline(spans[1])],'\n'),'details');

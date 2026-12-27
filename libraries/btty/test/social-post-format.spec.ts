@@ -11,6 +11,17 @@ test('a WordPress video can only point to a frozen MP4 from the same revision',(
   expect(formatSocialPost(body,'html','wordpress').message).toContain('<video controls preload="metadata"');
 });
 
+test('only an attached PDF can be used as a private WordPress document',()=>{
+  const id='00000000-0000-4000-8000-000000000001';
+  const html='<p class="btty-article-file"><a href="https://btty-assets.invalid/'+id+'" data-btty-asset-version="'+id+'">PDF</a></p>';
+  expect(hasUnfrozenMedia(html,[],[],[id])).toBe(false);
+  expect(hasUnfrozenMedia(html,[],[id])).toBe(true);
+  expect(hasUnfrozenMedia(html,[],[],[])).toBe(true);
+  expect(hasUnfrozenMedia(html.replace('btty-article-file','btty-article-gallery'),[],[],[id])).toBe(true);
+  expect(formatSocialPost(html,'html','wordpress').message).toContain(' download>');
+  expect(formatSocialPost(html,'html','instagram').message).toBe('');
+});
+
 const body = '<h2>Заголовок</h2>\n<p>Первый<br>абзац</p><p><br></p><p>Второй</p>' +
   '<ul>\n&nbsp;&nbsp;<li>Один</li>\n\n  <li>Два</li>\n</ul>' +
   '<ol start="3"><li>Три</li><li>Четыре</li></ol><p>Итог</p>';

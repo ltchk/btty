@@ -17,6 +17,7 @@ const labels = {
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 
 export type ArticleControls = {
+  uploadPdf:(file:File)=>Promise<Media>;
   media:()=>Media[];
   upload:(files:File[],complete:(media:Media[])=>void)=>void;
   changed:()=>void;
@@ -29,7 +30,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
     static get enableLineBreaks(){return true;}
     static get toolbox(){
       return (Object.keys(labels) as ArticleBlock['kind'][]).map(kind=>({
-        title:labels[kind],icon:icon(paths[kind]),data:{...newArticleBlock(kind),choose:kind==='gallery'},
+        title:labels[kind],icon:icon(paths[kind]),data:{...newArticleBlock(kind),choose:kind==='gallery'||kind==='file'},
       }));
     }
     private element=document.createElement('div');
@@ -171,10 +172,47 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
     }
     private fileBlock(data:Extract<ArticleBlock,{kind:'file'}>){
       const el=this.element;
-      const url=this.field('Ссылка на файл',data.url,value=>data.url=value);
-      url.setAttribute('type','url');
-      url.onblur=()=>url.setCustomValidity(!data.url||postUrl(data.url)?'':'Укажите адрес http:// или https://');
-      el.append(url);
+      const input=document.createElement('input');
+      input.type='file';
+      input.accept='application/pdf,.pdf';
+      input.hidden=true;
+      input.setAttribute('aria-label','Загрузить PDF в статью');
+      const choose=this.button(data.assetId?'Заменить PDF':'Загрузить PDF',()=>input.click());
+      const status=document.createElement('span');
+      status.setAttribute('role','status');
+      input.onchange=async()=>{
+        const file=input.files?.[0];
+        if(!file)return;
+        input.value='';
+        if(!file.size||file.size>10*1024*1024){status.textContent='Выберите PDF размером до 10 МБ';return;}
+        choose.disabled=true;
+        status.textContent='Загрузка…';
+        try {
+          const asset=await controls.uploadPdf(file);
+          if(!el.isConnected)return;
+          data.assetId=asset.id;
+          data.download=asset.path;
+          data.url='';
+          data.title=file.name;
+          this.change();
+        } catch {
+          status.textContent='Не удалось загрузить файл. Выберите PDF до 10 МБ и повторите.';
+          choose.disabled=false;
+        }
+      };
+      el.append(input,choose,status);
+      if(data.assetId&&data.download){
+        const link=document.createElement('a');
+        link.href=data.download;
+        link.download='';
+        link.textContent='Скачать PDF';
+        el.append(link);
+      }else{
+        const url=this.field('Ссылка на файл',data.url,value=>data.url=value);
+        url.setAttribute('type','url');
+        url.onblur=()=>url.setCustomValidity(!data.url||postUrl(data.url)?'':'Укажите адрес http:// или https://');
+        el.append(url);
+      }
       el.append(this.field('Название файла',data.title,value=>data.title=value));
     }
     private mediaBlock(data:Extract<ArticleBlock,{ids:string[]}>){

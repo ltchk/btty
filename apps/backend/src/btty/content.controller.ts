@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { z } from 'zod';
 import { BttyContentService } from '@btty/content/content.service';
 import { quickPrompts } from '@btty/content/quick-commands';
@@ -24,6 +26,11 @@ export class BttyContentController {
  @Get('/:id/history') history(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.content.history(r.org.id,r.user.id,uuid(id),p.limit,p.offset);}
  @Get('/:id/assets') listAssets(@Req() r:any,@Param('id') id:string){return this.assets.listContent(r.org.id,r.user.id,uuid(id));}
  @Post('/:id/assets') registerAsset(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.assets.registerContent(r.org.id,r.user.id,uuid(id),b);}
+ @Post('/:id/article-pdf')
+ @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:10*1024*1024,files:1,fields:0,parts:2}}))
+ uploadPdf(@Req() r:any,@Param('id') id:string,@UploadedFile() file:Express.Multer.File){
+   return this.assets.registerArticlePdf(r.org.id,r.user.id,uuid(id),file?.buffer);
+ }
  @Get('/:id/asset-versions/:version/download') async download(@Req() r:any,@Param('id') id:string,@Param('version') v:string,@Res({passthrough:true}) res:any){
   const file=await this.assets.downloadContent(r.org.id,r.user.id,uuid(id),uuid(v));
   res.set({'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':'attachment; filename="'+file.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','ETag':'"'+file.sha256+'"'});return new StreamableFile(file.stream);

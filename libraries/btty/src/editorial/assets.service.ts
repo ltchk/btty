@@ -9,10 +9,19 @@ import { createHash, randomUUID } from 'crypto';
 import { createReadStream, createWriteStream } from 'fs';
 import { promises as fs } from 'fs';
 import * as path from 'path';
-import { Transform } from 'stream';
+import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
 import { getMaxSize, UPLOAD_ALLOWED_MIME } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 const { fileTypeFromBuffer } = require('file-type');
+
+export async function validateArticlePdf(bytes:Buffer) {
+  const invalid=()=>new UnprocessableEntityException({code:'BTTY_INVALID_ARTICLE_PDF'});
+  if(!Buffer.isBuffer(bytes)||bytes.length>10*1024*1024||
+    !/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString('latin1',0,12)) ||
+    !/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1')))throw invalid();
+  const detected=await fileTypeFromBuffer(bytes.subarray(0,8192)).catch(()=>undefined);
+  if(detected?.mime!=='application/pdf')throw invalid();
+}
 
 @Injectable()
 export class BttyAssetsService {
@@ -42,22 +51,54 @@ export class BttyAssetsService {
     let detected: any;
     try { const prefix = Buffer.alloc(8192); const { bytesRead } = await fd.read(prefix, 0, prefix.length, 0); detected = await fileTypeFromBuffer(prefix.subarray(0, bytesRead)); } finally { await fd.close(); }
     if (!detected || !UPLOAD_ALLOWED_MIME.has(detected.mime) || stat.size > getMaxSize(detected.mime)) throw new UnprocessableEntityException({ code: 'BTTY_MEDIA_TYPE_OR_SIZE' });
-    const dir = path.join(this.root(), org); await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    const temp = path.join(dir, '.pending-' + randomUUID()), h = createHash('sha256'); let size = 0;
-    try {
-      await pipeline(createReadStream(source), new Transform({ transform(chunk, _encoding, done) {
-        size += chunk.length; if (size > getMaxSize(detected.mime)) return done(new Error('Media size limit'));
-        h.update(chunk); done(null, chunk);
-      } }), createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
+    return this.storeBytes(org,createReadStream(source),detected.mime,getMaxSize(detected.mime),async size=>{
       // A file changing during snapshot is rejected, never versioned ambiguously.
       const after = await fs.stat(source);
       if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || size !== stat.size) throw new ConflictException({ code: 'BTTY_MEDIA_CHANGED' });
+    });
+  }
+  private async storeBytes(org:string,source:Readable,mime:string,limit:number,verify?:(size:number)=>Promise<void>) {
+    const dir = path.join(this.root(), org); await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    const temp = path.join(dir, '.pending-' + randomUUID()), h = createHash('sha256'); let size = 0;
+    try {
+      await pipeline(source, new Transform({ transform(chunk, _encoding, done) {
+        size += chunk.length; if (size > limit) return done(new Error('Media size limit'));
+        h.update(chunk); done(null, chunk);
+      } }), createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
+      await verify?.(size);
       const sha256 = h.digest('hex'), storageKey = org + '/' + sha256, target = path.join(this.root(), storageKey);
       const file = await fs.open(temp, 'r'); try { await file.sync(); } finally { await file.close(); }
       await fs.chmod(temp, 0o400);
       try { await fs.link(temp, target); } catch (e: any) { if (e.code !== 'EEXIST') throw e; if (await this.digest(target) !== sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' }); }
-      return { sha256, storageKey, byteSize: size, mime: detected.mime };
+      return { sha256, storageKey, byteSize: size, mime };
     } finally { await fs.unlink(temp).catch(() => undefined); }
+  }
+  async registerArticlePdf(org:string,actor:string,contentItemId:string,bytes:Buffer) {
+    await assertContentMember(this.db,org,actor,true);
+    const item=await this.db.bttyContentItem.findFirst({where:{id:contentItemId,organizationId:org,type:'SOCIAL'}});
+    if(!item)throw new NotFoundException();
+    await validateArticlePdf(bytes);
+    const identity={organizationId:org,contentItemId,sourceSystem:'article-pdf',externalId:createHash('sha256').update(bytes).digest('hex')};
+    return this.db.$transaction(async tx=>{
+      await assertContentMember(tx,org,actor,true);
+      await lockContent(tx,org,contentItemId);
+      await assertContentEditable(tx,org,contentItemId);
+      const existing=await tx.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId,asset:identity},select:{id:true}});
+      if(existing)return existing;
+      if(await tx.bttyAsset.count({where:{organizationId:org,contentItemId,sourceSystem:'article-pdf'}})>=100)
+        throw new UnprocessableEntityException({code:'BTTY_ARTICLE_FILE_LIMIT'});
+      const stored=await this.storeBytes(org,Readable.from([bytes]),'application/pdf',10*1024*1024);
+      // The version requires a Media FK. Keep a private reference out of the
+      // public media library and keep the bytes solely in the asset store.
+      const media=await tx.media.create({data:{organizationId:org,name:stored.sha256+'.pdf',type:'document',
+        status:'private',deletedAt:new Date(),path:'btty-private://'+stored.sha256,fileSize:stored.byteSize}});
+      const asset=await tx.bttyAsset.create({data:identity});
+      const revision=await tx.bttyAssetVersion.create({data:{...stored,organizationId:org,contentItemId,
+        assetId:asset.id,number:1,mediaId:media.id,actorId:actor},select:{id:true}});
+      await tx.bttyActionEvent.create({data:{organizationId:org,contentItemId,actorId:actor,
+        action:'CONTENT_ASSET_REGISTERED',details:{assetId:asset.id,assetVersionId:revision.id}}});
+      return revision;
+    },{timeout:15000});
   }
   async register(org:string,actor:string,caseId:string,input:unknown) {
     return this.registerOwned(org,actor,{caseId},input,false);
@@ -152,7 +193,7 @@ export class BttyAssetsService {
   private async downloadVersion(v:any) {
     const file = path.join(this.root(), v.storageKey);
     if (await this.digest(file) !== v.sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' });
-    const ext:Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
+    const ext:Record<string,string>={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
     return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256,filename:v.id+'.'+(ext[v.mime]||'bin') };
   }
 }

@@ -4,6 +4,7 @@ import {readAttachments,readLocationPoint,type SocialVersion} from './social-ver
 import {readArticleParts} from './wordpress-article';
 
 export type DraftSnapshot = {
+  owner?:string;
   title:string;
   versions:SocialVersion[];
   rubric?:Rubric;
@@ -13,7 +14,8 @@ export type DraftSnapshot = {
 const isRecord = (value:unknown):value is Record<string,unknown> =>
   !!value && typeof value==='object' && !Array.isArray(value);
 
-function readDraftSnapshot(value:DraftSnapshot,assetPath:(id:string)=>string):DraftSnapshot {
+function readDraftSnapshot(value:DraftSnapshot,assetPath:(id:string,owner?:string,pdf?:boolean)=>string):DraftSnapshot {
+  const owner=typeof value?.owner==='string'&&/^[a-f0-9-]{36}$/i.test(value.owner)?value.owner:undefined;
   if(typeof value?.title!=='string' || !Array.isArray(value.versions) || !value.versions.length)
     throw new Error('Invalid draft');
   const keys=new Set<string>();
@@ -39,9 +41,9 @@ function readDraftSnapshot(value:DraftSnapshot,assetPath:(id:string)=>string):Dr
       return {id:media.id,path:media.path};
     });
     return {...v,content:{...v.content,body:v.content.format==='html' ? cleanBlockHtml(v.content.body) : v.content.body},
-      pictures,article:v.article && readArticleParts(v.article,pictures),attachments:readAttachments(v.attachments),locationPoint:readLocationPoint(v.locationPoint)};
+      pictures,article:v.article && readArticleParts(v.article,pictures,id=>assetPath(id,owner,true)),attachments:readAttachments(v.attachments),locationPoint:readLocationPoint(v.locationPoint)};
   });
-  return {title:value.title,versions,rubric:readRubric(value.rubric),plan:readPostSchedule(value.plan)};
+  return {owner,title:value.title,versions,rubric:readRubric(value.rubric),plan:readPostSchedule(value.plan)};
 }
 
 // Keep a single unsaved copy per account and material. A tab may only replace
@@ -52,7 +54,7 @@ export class SocialDraftBackup {
   constructor(scope:string[],contentId?:string,version?:number) {
     this.key='btty.social.backup.v1.'+JSON.stringify([scope,contentId||null,version??null]);
   }
-  read(assetPath:(id:string)=>string) {
+  read(assetPath:(id:string,owner?:string,pdf?:boolean)=>string) {
     this.last=localStorage.getItem(this.key);
     if(!this.last) return;
     return readDraftSnapshot(JSON.parse(this.last),assetPath);

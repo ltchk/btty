@@ -34,6 +34,7 @@ function ArticlePreviewBlock({block,media}:{block:ArticleBlock;media:Media[]}) {
       <tr key={i}>{row.map((cell,j)=>block.headings&&!i?<th key={j}>{cell}</th>:<td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>;
     case 'spoiler': return <details><summary>{block.title||'Показать текст'}</summary>{block.text}</details>;
     case 'file': {
+      if(block.assetId&&block.download)return <a className="b-article-file" href={block.download} download>{block.title||'PDF'}</a>;
       const url=postUrl(block.url);
       return url?<a className="b-article-file" href={url} target="_blank" rel="noopener noreferrer">{block.title||url}</a>:null;
     }

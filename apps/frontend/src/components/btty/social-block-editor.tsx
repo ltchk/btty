@@ -8,7 +8,7 @@ import type {SocialTextWarning} from './social-text-limit-preview';
 import {articleTool,type ArticleControls} from './editorjs-article';
 import {articleBlocks,articleMediaIds,type ArticleBlock,type ArticlePart} from './wordpress-article';
 
-type ArticleEditor=Pick<ArticleControls,'media'|'upload'> & {
+type ArticleEditor=Pick<ArticleControls,'media'|'upload'|'uploadPdf'> & {
  remove:(ids:string[])=>void;
  parts:ArticlePart[];
  change:(body:string,parts:ArticlePart[])=>void;
@@ -102,6 +102,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
     ...(article?{article:{class:articleTool({
      ...blockControls,media:()=>latest.current.article?.media()||[],
      upload:(files,complete)=>latest.current.article?.upload(files,complete),
+     uploadPdf:file=>latest.current.article!.uploadPdf(file),
     },articleData),inlineToolbar:false,tunes:false}}:{}),
     listBullet:blockFormatTool('ul','Маркированный список','bullet',blockControls),
     listNumber:blockFormatTool('ol','Нумерованный список','ordered',blockControls),

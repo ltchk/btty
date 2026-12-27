@@ -9,7 +9,7 @@ export type ArticleBlock =
   | {kind:'gallery'; ids:string[]; videos:string[]; caption:string; border:boolean; background:keyof typeof photoBackgrounds; stretch:boolean}
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
   | {kind:'table'; rows:string[][]; headings:boolean}
-  | {kind:'file'; url:string; title:string}
+  | {kind:'file'; url:string; title:string; assetId?:string; download?:string}
   | {kind:'spoiler'; title:string; text:string}
   | {kind:'delimiter'};
 export type ArticlePart = {after:number; block:ArticleBlock};
@@ -35,7 +35,7 @@ export function remapArticle(parts:ArticlePart[], before:Media[], after:Media[],
     : part);
 }
 
-export function readArticleParts(value:unknown, media:Media[]):ArticlePart[] {
+export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:string)=>string|undefined):ArticlePart[] {
   if(!Array.isArray(value)) return [];
   const parts:ArticlePart[]=[];
   const string=(input:unknown)=>typeof input==='string' ? input : '';
@@ -62,6 +62,10 @@ export function readArticleParts(value:unknown, media:Media[]):ArticlePart[] {
         break;
       case 'file': {
         block={kind:b.kind,url:string(b.url),title:string(b.title)};
+        if(typeof b.assetId==='string'&&/^[a-f0-9-]{36}$/i.test(b.assetId)){
+          const download=pdfPath?.(b.assetId);
+          if(download)block={...block,assetId:b.assetId,download};
+        }
         break;
       }
       case 'spoiler': block={kind:b.kind,title:string(b.title),text:string(b.text)}; break;
@@ -91,6 +95,10 @@ export function isArticleVideo(media:Media) {
 
 export function articleMediaIds(parts:ArticlePart[]) {
   return new Set(parts.flatMap(({block})=>block.kind==='gallery'?block.ids:[]));
+}
+
+export function articlePdfIds(parts:ArticlePart[]) {
+  return [...new Set(parts.flatMap(({block})=>block.kind==='file'&&block.assetId?[block.assetId]:[]))];
 }
 
 export function withArticleMedia(parts:ArticlePart[], media:Media[]):ArticlePart[] {
@@ -123,6 +131,8 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
         return '<tr>'+row.map(cell=>'<'+tag+'>'+lines(cell)+'</'+tag+'>').join('')+'</tr>';
       }).join('')+'</tbody></table>';
       case 'file': {
+        if(block.assetId)return '<p class="btty-article-file"><a href="https://btty-assets.invalid/'+escape(block.assetId)+
+          '" data-btty-asset-version="'+escape(block.assetId)+'">'+escape(block.title||'PDF')+'</a></p>';
         const url=postUrl(block.url);
         return '<p class="btty-article-file">'+(url?'<a href="'+escape(url)+'">'+escape(block.title||url)+'</a>':'')+'</p>';
       }
@@ -146,18 +156,24 @@ export function sharedArticleText(html:string) {
 
 // Editor fields have a 4,000 character limit per string. Keep the payload
 // flat, and use media positions so a duplicated draft can rebind its assets.
-export function articleFields(parts:ArticlePart[], pictures:Media[]) {
-  const indexed=remapArticle(parts,pictures,pictures.map((m,i)=>({...m,id:String(i)})),true);
+export function articleFields(parts:ArticlePart[], pictures:Media[],pdfs:string[]=[]) {
+  const indexed=remapArticle(parts,pictures,pictures.map((m,i)=>({...m,id:String(i)})),true)
+    .map(part=>part.block.kind==='file'&&part.block.assetId ? {...part,block:{kind:'file',title:part.block.title,
+      pdf:pdfs.indexOf(part.block.assetId)}} : part);
   return JSON.stringify(indexed).match(/[\s\S]{1,4000}/g);
 }
 
-export function readArticleFields(chunks:unknown, pictures:Media[]) {
+export function readArticleFields(chunks:unknown, pictures:Media[],pdfs:string[]=[],pdfPath?:(id:string)=>string) {
   if(!Array.isArray(chunks)||!chunks.every(s=>typeof s==='string')) return [];
   try {
     const indexed=pictures.map((m,i)=>({...m,id:String(i)}));
     const parts=JSON.parse(chunks.join(''));
     if(!Array.isArray(parts))return [];
-    return remapArticle(readArticleParts(parts,indexed),indexed,pictures,true);
+    for(const part of parts)if(part?.block?.kind==='file'){
+      const position=part.block.pdf;
+      part.block.assetId=Number.isInteger(position)&&position>=0?pdfs[position]:undefined;
+    }
+    return remapArticle(readArticleParts(parts,indexed,pdfPath),indexed,pictures,true);
   } catch {
     return [];
   }

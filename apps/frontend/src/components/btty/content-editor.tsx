@@ -38,7 +38,7 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
-import {articleFields,remapArticle,withArticleMedia,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
+import {articleFields,articlePdfIds,remapArticle,withArticleMedia,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
@@ -228,7 +228,8 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings};
 }
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady}: {
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady,uploadPdf}: {
+  uploadPdf:(file:File)=>Promise<Media>;
   onReady?:()=>void;
   showAccountNotice:boolean;
   quickCommands: ReturnType<typeof useSocialQuickCommands>;
@@ -428,6 +429,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
               registerCommands(commands);
             }}
               article={isArticle?{
+                uploadPdf,
                 parts:withArticleMedia(version.article||[],pictures),media:()=>mediaRef.current,
                 upload:(files,complete)=>{
                   if(articleUpload.current||disabled){complete([]);return;}
@@ -654,8 +656,9 @@ export function SocialEditor({
     createKey = useRef(id()),
     writeKeys = useRef(new Map<string, string>()),
     hydrated = useRef(false);
-  const uploading=useLaunchStore(state=>state.locked);
-  const url = (asset: string, owner = materialId.current) =>
+  const [pdfPending,setPdfPending]=useState(false);
+  const uploading=useLaunchStore(state=>state.locked)||pdfPending;
+  const url = (asset: string, owner = materialId.current, pdf=false) =>
     backendUrl +
     '/btty/v1/content/' +
     owner +
@@ -663,7 +666,36 @@ export function SocialEditor({
     asset +
     '/download?filename=' +
     asset +
-    (assetMime.current[asset] === 'video/mp4' ? '.mp4' : '.image');
+    (pdf || assetMime.current[asset]==='application/pdf'?'.pdf':assetMime.current[asset]==='video/mp4'?'.mp4':'.image');
+  async function uploadPdf(file:File):Promise<Media>{
+    if(uploading||busy||!writable)throw new Error('Загрузка недоступна');
+    setPdfPending(true);
+    try {
+      if(!materialId.current){
+        const created=await request('/content','POST',{type:'SOCIAL',format:'post',title:title.trim()||'Публикация'},createKey.current);
+        materialId.current=created.id;
+      }
+      const owner=materialId.current!;
+      const session=await request('/session');
+      const body=new FormData();
+      body.append('file',file);
+      const response=await fetch(backendUrl+'/btty/v1/content/'+owner+'/article-pdf',{
+        method:'POST',credentials:'include',headers:{'x-btty-csrf':session.csrfToken},body,
+      });
+      if(!response.ok)throw new Error('Ошибка загрузки PDF');
+      const asset=await response.json();
+      // Registering an immutable asset advances the item's version. Adopt
+      // that version only if nobody changed the actual publications.
+      if(item){
+        const latest=await request('/content/'+owner);
+        if(sameDraft(item,latest))setItem(latest);
+      }
+      assetMime.current[asset.id]='application/pdf';
+      return {id:asset.id,path:url(asset.id,owner),frozen:true};
+    } finally {
+      setPdfPending(false);
+    }
+  }
   useEffect(() => {
     if (!loaded.data || hydrated.current) return;
     hydrated.current = true;
@@ -674,7 +706,7 @@ export function SocialEditor({
     setTitle(value.title);
     setRubric(readRubric(value.common?.content?.settings?.bttyRubric));
     setPlan(readPostSchedule(value.common?.content?.settings?.bttySchedule));
-    setVersions(readSocialVersions(value,asset=>url(asset,value.id)));
+    setVersions(readSocialVersions(value,(asset,pdf)=>url(asset,value.id,pdf)));
   }, [loaded.data]);
   useEffect(() => {
     if (!mediaState.data) return;
@@ -683,6 +715,7 @@ export function SocialEditor({
     setVersions(rows=>rows.map(v=>({...v,pictures:v.pictures.map(m=>m.frozen?{...m,path:url(m.id)}:m)})));
   },[mediaState.data]);
   function applySnapshot(snapshot:DraftSnapshot) {
+    if(!contentId)materialId.current=snapshot.owner;
     snapshots.current.clear();
     setTitle(snapshot.title);
     setVersions(snapshot.versions);
@@ -700,7 +733,7 @@ export function SocialEditor({
     const copy=new SocialDraftBackup(quickCommands.scope,item?.id,item?.version);
     backup.current=copy;
     try {
-      const restored=copy.read(asset=>url(asset,item?.id));
+      const restored=copy.read((asset,owner,pdf)=>url(asset,item?.id||owner,pdf));
       if(restored && !dirty){
         setBeforeRestore({title,versions,rubric,plan});
         applySnapshot(restored);
@@ -719,7 +752,7 @@ export function SocialEditor({
     ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
   function writeBackup() {
     try {
-      return backup.current?.write({title,versions:currentVersions(),rubric,plan}) === true;
+      return backup.current?.write({owner:materialId.current,title,versions:currentVersions(),rubric,plan}) === true;
     } catch {
       return false;
     }
@@ -870,6 +903,7 @@ export function SocialEditor({
     const draftIds = new Map<string,string>();
     const frozen = new Map<string, NonNullable<Content['media']>>();
     const assets = new Map<string,string>();
+    const pdfs=[...new Set(drafts.flatMap(d=>articlePdfIds(d.article||[])))];
     for (const draft of drafts) {
       const media = await freeze(owner!, draft.pictures, assets);
       frozen.set(draft.key,media);
@@ -894,7 +928,8 @@ export function SocialEditor({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
           overrides:{...draft.content,body:storySource?'':t.platformKey==='wordpress'&&draft.formatKey==='post'
             ? wordpressArticleHtml(draft.content.body,article) : draft.content.body,title,settings:targetSettings,
-            media},
+            media:t.platformKey==='wordpress'&&draft.formatKey==='post'
+              ? [...media,...articlePdfIds(article).map(assetVersionId=>({assetVersionId,cover:false}))] : media},
         });
       }
     }
@@ -906,12 +941,16 @@ export function SocialEditor({
     else delete settings.bttySchedule;
     const fields = drafts.map(({firstComment,location,locationPoint,attachments,article,pictures})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
       ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments,
-        ...(article?.length?{wordpressArticle:articleFields(article,pictures)}:{})} : null);
+        ...(article?.length?{wordpressArticle:articleFields(article,pictures,pdfs)}:{})} : null);
     if (fields.some(Boolean)) settings.bttyEditorFields=fields;
     else delete settings.bttyEditorFields;
     if (bound.length || settings.bttyEditorFields) settings.bttyPostVersions = layout;
     else delete settings.bttyPostVersions;
-    const commonContent = {...common,settings,media:unassigned ? frozen.get(base.key) : common.media || []};
+    const oldFiles=Number(settings.bttyArticleFiles)||0;
+    const sharedMedia=unassigned ? frozen.get(base.key)||[] : (common.media||[]).slice(0,oldFiles?-oldFiles:undefined);
+    if(pdfs.length)settings.bttyArticleFiles=pdfs.length;
+    else delete settings.bttyArticleFiles;
+    const commonContent = {...common,settings,media:[...sharedMedia,...pdfs.map(assetVersionId=>({assetVersionId,cover:false}))]};
     const latest = await request('/content/' + owner);
     if (original && !sameDraft(original,latest))
       throw new Error(
@@ -1100,6 +1139,7 @@ export function SocialEditor({
                   {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={editorGeneration+':'+version.key}
                     onReady={opened ? undefined : ()=>setReadyVersions(keys=>[...keys,version.key])}
                     showAccountNotice={deliveryNotice!==noRecipientsMessage}
+                    uploadPdf={uploadPdf}
                     version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
                     update={change=>updateVersion(version.key,change)}

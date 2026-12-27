@@ -119,13 +119,15 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
 
 // COMMON holds the first unassigned editor and the layout. Further unassigned
 // editors have their own revisions, without a platform or a recipient.
-export function readSocialVersions(item: any, path: (id: string) => string): SocialVersion[] {
+export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) => string): SocialVersion[] {
   const common = item.common?.content || {body: '', format: 'html'};
-  const {bttyPostVersions, bttyEditorFields, bttyRubric, bttySchedule, ...settings} = common.settings || {};
-  const pictures = (content: Content) => (content.media || []).map(({assetVersionId}) =>
+  const {bttyPostVersions, bttyEditorFields, bttyRubric, bttySchedule, bttyArticleFiles, ...settings} = common.settings || {};
+  const files=Number.isInteger(bttyArticleFiles)&&bttyArticleFiles>0&&bttyArticleFiles<=common.media?.length
+    ? common.media.slice(-bttyArticleFiles).map((m:any)=>m.assetVersionId) : [];
+  const pictures = (content: Content) => (content.media || []).filter(m=>!files.includes(m.assetVersionId)).map(({assetVersionId}) =>
     ({id: assetVersionId, path: path(assetVersionId), frozen: true}));
   const unassigned: SocialVersion = {
-    key: 'common', formatKey: item.formatKey || 'post', content: {...common, settings},
+    key: 'common', formatKey: item.formatKey || 'post', content: {...common, settings,media:common.media?.filter((m:any)=>!files.includes(m.assetVersionId))},
     pictures: pictures(common), targets: [],
   };
   const publications = item.publications.filter((p: any) => p.kind === 'STANDALONE' && !p.archived);
@@ -179,7 +181,7 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
           versions[start].locationPoint=readLocationPoint(fields.locationPoint);
         }
         versions[start].attachments=readAttachments(fields);
-        if(fields.wordpressArticle) versions[start].article=readArticleFields(fields.wordpressArticle,versions[start].pictures);
+        if(fields.wordpressArticle) versions[start].article=readArticleFields(fields.wordpressArticle,versions[start].pictures,files,id=>path(id,true));
       }
     }
   }

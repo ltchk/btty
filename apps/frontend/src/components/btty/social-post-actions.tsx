@@ -80,7 +80,9 @@ function RubricPicker({value,items,disabled,select,save}: {
   const [confirming,setConfirming] = useState(false);
   const [name,setName] = useState('');
   const [color,setColor] = useState(rubricColors[0]);
-  const [drag,setDrag] = useState<number>();
+  const [drag,setDrag] = useState<{
+    pointer:number;from:number;to:number;startY:number;scrollTop:number;height:number;offset:number;
+  }>();
   const all = value && !items.some(item=>item.name===value.name) ? [value,...items] : items;
   const duplicate = all.some(item=>item!==editing && item.name.toLowerCase()===name.trim().toLowerCase());
   const close = ()=>{setOpen(false);setEditing(undefined);setDrag(undefined);};
@@ -135,6 +137,30 @@ function RubricPicker({value,items,disabled,select,save}: {
     next.splice(to,0,item);
     save(next);
   };
+  const startDrag = (event:React.PointerEvent<HTMLButtonElement>,index:number)=>{
+    if (all.length<2 || !event.isPrimary || event.button!==0 || !popup.current) return;
+    const row = event.currentTarget.parentElement!;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDrag({pointer:event.pointerId,from:index,to:index,startY:event.clientY,
+      scrollTop:popup.current.scrollTop,height:row.getBoundingClientRect().height,offset:0});
+  };
+  const dragRow = (event:React.PointerEvent<HTMLButtonElement>)=>{
+    const list = popup.current;
+    if (!list || drag?.pointer!==event.pointerId) return;
+    const bounds = list.getBoundingClientRect();
+    if (event.clientY<bounds.top+16) list.scrollTop-=8;
+    if (event.clientY>bounds.bottom-16) list.scrollTop+=8;
+    const offset = event.clientY-drag.startY+list.scrollTop-drag.scrollTop;
+    const to = Math.max(0,Math.min(all.length-1,drag.from+Math.round(offset/drag.height)));
+    setDrag({...drag,offset,to});
+  };
+  // Keep the captured handle mounted while the other rows make room for it.
+  const rowOffset = (index:number)=>{
+    if (!drag) return;
+    if (index===drag.from) return drag.offset;
+    if (index>drag.from && index<=drag.to) return -drag.height;
+    if (index<drag.from && index>=drag.to) return drag.height;
+  };
   const tag = (item:Rubric)=><span className="b-social-rubric-tag" style={{background:item.color}}>{item.name}</span>;
   return <div ref={root} className="b-social-rubric" onKeyDown={event=>{
     if (event.key==='Escape' && !confirming) {
@@ -178,18 +204,17 @@ function RubricPicker({value,items,disabled,select,save}: {
         </footer>
       </form> : <>
         {all.map((item,index)=><div className="b-social-rubric-row" key={item.name}
-          onDragOver={event=>{if (drag!==undefined) event.preventDefault();}}
-          onDrop={event=>{
-            event.preventDefault();
-            if (drag!==undefined) move(drag,index);
-            setDrag(undefined);
-          }}>
-          <button type="button" draggable={all.length>1} aria-label={'Переместить '+item.name}
-            onDragStart={event=>{
-              event.dataTransfer.setData('text/plain',item.name);
-              event.dataTransfer.effectAllowed='move';
-              setDrag(index);
-            }} onDragEnd={()=>setDrag(undefined)}
+          data-dragging={drag?.from===index}
+          style={{transform:drag ? 'translateY('+(rowOffset(index) || 0)+'px)' : undefined}}>
+          <button type="button" aria-label={'Переместить '+item.name} disabled={all.length<2}
+            onPointerDown={event=>startDrag(event,index)}
+            onPointerMove={dragRow}
+            onPointerUp={event=>{
+              if (drag?.pointer!==event.pointerId) return;
+              move(drag.from,drag.to);
+              setDrag(undefined);
+            }}
+            onLostPointerCapture={()=>setDrag(undefined)}
             onKeyDown={event=>{
               if (event.key==='ArrowDown' || event.key==='ArrowUp') {
                 event.preventDefault();

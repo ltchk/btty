@@ -414,6 +414,36 @@ test('post actions save a rubric and a reusable template through the protected c
  expect(screen.getByRole('menuitem',{name:'Из шаблона «Текст»'})).toBeTruthy();
 });
 
+test('dragging a rubric moves neighboring rows before release and only saves the final order',()=>{
+ const key='btty.social.library.'+JSON.stringify(mockCommands.scope);
+ const rubrics=['Сад','Деревья','Цветы'].map(name=>({name,color:'#80868e'}));
+ localStorage.setItem(key,JSON.stringify({rubrics,templates:[]}));
+ render(<SocialEditor/>);
+ fireEvent.click(screen.getByRole('button',{name:'Выбрать рубрику'}));
+ const handles=screen.getAllByRole('button',{name:/^Переместить /});
+ const [first,second,third]=handles.map(handle=>handle.parentElement!);
+ const handle=handles[0];
+ handle.setPointerCapture=jest.fn();
+ first.getBoundingClientRect=()=>({height:50} as DOMRect);
+ first.parentElement!.getBoundingClientRect=()=>({top:50,bottom:250} as DOMRect);
+ const pointer=(type:string,clientY:number)=>fireEvent(handle,Object.assign(
+   new MouseEvent(type,{bubbles:true,clientY}),{pointerId:1,isPrimary:true}));
+ pointer('pointerdown',100);
+ pointer('pointermove',180);
+ expect(first.style.transform).toBe('translateY(80px)');
+ expect(second.style.transform).toBe('translateY(-50px)');
+ expect(third.style.transform).toBe('translateY(-50px)');
+ expect(JSON.parse(localStorage.getItem(key)!).rubrics).toEqual(rubrics);
+ pointer('lostpointercapture',180);
+ expect(first.style.transform).toBe('');
+ expect(JSON.parse(localStorage.getItem(key)!).rubrics).toEqual(rubrics);
+ pointer('pointerdown',100);
+ pointer('pointermove',180);
+ pointer('pointerup',180);
+ expect(JSON.parse(localStorage.getItem(key)!).rubrics).toEqual([rubrics[1],rubrics[2],rubrics[0]]);
+ expect(screen.getAllByRole('button',{name:/^Переместить /})).toEqual([handles[1],handles[2],handles[0]]);
+});
+
 test('post planning keeps the editor open until the scheduled action is pressed',async()=>{
  let saved:any;
  mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{

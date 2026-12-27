@@ -691,12 +691,21 @@ body.dark .btty.b-pmp .b-social-rubric {
   border:0; border-radius:8.75px; background:none; color:var(--b-nav); font:inherit; cursor:pointer;
 }
 .b-social-rubric-row {
-  display:flex; align-items:center; gap:7px; padding:7px; border-radius:8.75px;
-  transition:background-color .15s;
+  display:flex; position:relative; align-items:center; gap:7px; padding:7px; border-radius:8.75px;
+  transition:background-color .15s,transform .16s ease;
 }
 .b-social-rubric-row:hover,.b-social-rubric-row:focus-within { background:var(--rubric-row,var(--b-hover)); }
+.b-social-rubric-row[data-dragging=true] {
+  z-index:1; background:var(--b-surface); box-shadow:0 4px 14px rgb(0 0 0 / 30%);
+  transition:none; user-select:none;
+}
+.b-social-rubric-row[data-dragging=true] button:first-child { cursor:grabbing; }
 .b-social-rubric-row button { padding:0; min-width:0; }
-.b-social-rubric-row button:first-child { cursor:grab; }
+.b-social-rubric-row button:first-child { cursor:grab; touch-action:none; }
+.b-social-rubric-row button:disabled { cursor:default; }
+@media (prefers-reduced-motion:reduce) {
+  .b-social-rubric-row { transition:none; }
+}
 .b-social-rubric-row button[aria-pressed] { flex:1; justify-content:flex-start; }
 .b-social-rubric-row button:hover,.b-social-rubric-popup footer button:hover { color:var(--b-ink); }
 .b-social-rubric-popup .b-social-rubric-new { width:100%; margin-top:3.5px; }

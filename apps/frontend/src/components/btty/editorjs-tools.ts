@@ -3,6 +3,25 @@ import {referenceIcons} from './reference-icons';
 import type {API,BlockAPI} from '@editorjs/editorjs';
 const icon=(name:keyof typeof referenceIcons)=>{const i=referenceIcons[name];return `<svg viewBox="${i.viewBox}" fill="${i.fill}" width="20" height="20">${i.body}</svg>`;};
 type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void};
+
+function exitList(event:KeyboardEvent,list:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls){
+ if(event.key!=='Enter'||event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
+ if(list.getAttribute('contenteditable')!=='true'||controls?.canEdit()===false)return;
+ const selection=window.getSelection(),last=list.lastElementChild;
+ if(!selection?.isCollapsed||!last?.matches('li')||!last.contains(selection.anchorNode))return;
+ // Browsers can leave a line break, a nonbreaking space or an empty inline mark in a new item.
+ if(last.textContent?.replace(/[\u200b\ufeff]/g,'').trim()||last.querySelector('ul,ol,img'))return;
+ const index=api.blocks.getBlockIndex(block.id);
+ if(index<0)return;
+ event.preventDefault();
+ event.stopPropagation();
+ const replace=!last.previousElementSibling;
+ if(!replace)last.remove();
+ const paragraph=api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,replace?index:index+1,true,replace,replace?block.id:undefined);
+ api.caret.setToBlock(paragraph,'start');
+ controls?.changed();
+}
+
 // Tools retain BTTY HTML semantics; Editor.js owns block ordering and selection.
 export function blockTool(tag:string,title:string,defaultText='',controls?:BlockControls){
  return class {
@@ -12,8 +31,10 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   static get sanitize(){return {text:editorJsHtmlRules,tag:false,start:false};}
   static get conversionConfig(){return {export:(data:SocialBlock['data'])=>['ul','ol'].includes(tag)?Array.from(new DOMParser().parseFromString(data.text,'text/html').querySelectorAll('li')).map(li=>li.innerHTML).join('<br>'):data.text,import:'text'};}
   element!:HTMLElement;data:SocialBlock['data'];readOnly:boolean;
+  private readonly onListKeyDown:(event:KeyboardEvent)=>void;
   constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
    this.data=data||{text:''};this.readOnly=readOnly;
+   this.onListKeyDown=event=>exitList(event,this.element,api,block,controls);
    if(controls)this.renderSettings=()=>blockSettings(api,block,this.element,controls);
   }
   renderSettings?:()=>ReturnType<typeof blockSettings>;
@@ -22,10 +43,13 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
    const el=document.createElement(actual==='p'?'div':actual);this.element=el;
    el.className='b-editorjs-block cdx-block';el.dataset.bttyTag=actual;
    el.setAttribute('role','textbox');el.setAttribute('aria-label',tag==='p'?'Текст публикации':title);el.setAttribute('aria-multiline','true');el.setAttribute('aria-readonly',String(this.readOnly));
-   el.contentEditable=String(!this.readOnly);el.dataset.placeholder='Напишите текст';
+   el.setAttribute('contenteditable',String(!this.readOnly));el.dataset.placeholder='Напишите текст';
    if(this.data.start&&actual==='ol')el.setAttribute('start',this.data.start);
    el.innerHTML=cleanBlockHtml(this.data.text||defaultText);
-   if(['ul','ol'].includes(actual)&&!el.querySelector('li'))el.innerHTML='<li>'+el.innerHTML+'</li>';
+   if(actual==='ul'||actual==='ol'){
+    if(!el.querySelector('li'))el.innerHTML='<li>'+el.innerHTML+'</li>';
+    el.addEventListener('keydown',this.onListKeyDown,true);
+   }
    if(actual==='pre'&&this.data.tag!=='pre')el.textContent=el.textContent;
    return el;
   }

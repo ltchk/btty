@@ -1,6 +1,11 @@
 import EditorJS from '@editorjs/editorjs';
 import {blockTool,markTool,socialBlockTools} from './editorjs-tools';
 import {htmlToSocialBlocks,socialBlocksToHtml} from './editorjs-content';
+
+// Editor.js reads the caret rectangle after moving the selection. jsdom has no layout.
+beforeAll(()=>{
+ if(!Range.prototype.getBoundingClientRect)Range.prototype.getBoundingClientRect=()=>({top:0,bottom:0} as DOMRect);
+});
 test('real Editor.js saver keeps the existing BTTY HTML semantics rather than stripping block/inline formatting',async()=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
@@ -8,6 +13,43 @@ test('real Editor.js saver keeps the existing BTTY HTML semantics rather than st
  const html='<p><b>Жирный</b> <u>Линия</u> <tg-spoiler>Скрыто</tg-spoiler> <span data-btty-spoiler="true">Старый спойлер</span> <code>код</code></p><ol start="3"><li>Раз</li><li>Два</li></ol><blockquote><p>Цитата</p></blockquote><pre><code>let a=1;</code></pre>';
  const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},tools:{paragraph:{class:blockTool('p','Текст'),inlineToolbar:true},numberList:{class:blockTool('ol','Список'),inlineToolbar:true},quote:{class:blockTool('blockquote','Цитата'),inlineToolbar:true},codeBlock:{class:blockTool('pre','Код'),inlineToolbar:false},underline:markTool('u','Подчёркнутый','underline'),spoiler:markTool('tg-spoiler','Спойлер','spoiler'),inlineCode:markTool('code','Код','inlineCode')}} as any);
  try{await editor.isReady;const saved=await editor.save();expect(socialBlocksToHtml(saved.blocks as any)).toBe(html);await editor.readOnly.toggle(true);await expect(editor.save()).rejects.toThrow('read-only');expect(socialBlocksToHtml(Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})))).toBe(html);await editor.readOnly.toggle(false);expect(socialBlocksToHtml((await editor.save()).blocks as any)).toBe(html);editor.blocks.insert('quote',{text:'Новая цитата'});expect(holder.querySelectorAll('blockquote.b-editorjs-block')).toHaveLength(2);}finally{editor.destroy();holder.remove();}
+},15000);
+
+test.each(['ul','ol'])('Enter exits an empty final %s item into a paragraph before the next block',async tag=>{
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const holder=document.createElement('div');document.body.append(holder);
+ const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
+ const changed=jest.fn();
+ const html='<'+tag+(tag==='ol'?' start="3"':'')+'><li>Первый</li><li><b>Второй</b></li></'+tag+'>';
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html+'<p>Дальше</p>')},
+  tools:socialBlockTools({roots,canEdit:()=>true,changed})} as any);
+ const enter=(item:Element,shiftKey=false)=>{
+  const selection=window.getSelection()!;
+  selection.selectAllChildren(item);selection.collapseToEnd();
+  const event=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,shiftKey});
+  item.dispatchEvent(event);
+  return event.defaultPrevented;
+ };
+ try{
+  await editor.isReady;
+  const list=roots()[0],next=editor.blocks.getBlockByIndex(1)!.id;
+  expect(enter(list.lastElementChild!)).toBe(false);
+  // jsdom does not create the new list item on the browser's default Enter action.
+  list.insertAdjacentHTML('beforeend','<li><br></li>');
+  expect(enter(list.lastElementChild!,true)).toBe(false);
+  expect(enter(list.lastElementChild!)).toBe(true);
+  expect(roots().map(root=>root.dataset.bttyTag)).toEqual([tag,'p','p']);
+  expect(Array.from(list.children,item=>item.innerHTML)).toEqual(['Первый','<b>Второй</b>']);
+  if(tag==='ol')expect(list.getAttribute('start')).toBe('3');
+  expect(roots()[1].textContent).toBe('');
+  expect(roots()[1].contains(window.getSelection()!.anchorNode)).toBe(true);
+  expect(editor.blocks.getBlockByIndex(2)!.id).toBe(next);
+  expect(changed).toHaveBeenCalledTimes(1);
+  list.innerHTML='<li>&nbsp;</li>';
+  expect(enter(list.firstElementChild!)).toBe(true);
+  expect(roots().map(root=>root.dataset.bttyTag)).toEqual(['p','p','p']);
+ }finally{editor.destroy();holder.remove();}
 },15000);
 
 test('inline block formats replace only selected real Core blocks synchronously, retain IDs and toggle off',async()=>{

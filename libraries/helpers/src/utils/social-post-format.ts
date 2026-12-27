@@ -143,14 +143,18 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
     const colors:Record<string,string>={'btty-bg-gray':'#e2e5e9','btty-bg-cream':'#f6ebd0','btty-bg-blue':'#d5ecff','btty-bg-dark':'#20252c'};
     const style=[background?'background-color:'+colors[background]+';padding:18px':'',
       classes.includes('btty-border')?'border:1px solid #9aa4af':''].filter(Boolean).join(';');
-    const images=children.flatMap(child=>{
+    const images=children.flatMap((child,index)=>{
       if(child.tagName!=='img'&&child.tagName!=='a')return [];
       const id=attribute(child,'data-btty-asset-version')||'';
       const url='https://btty-assets.invalid/'+id;
       if(!/^[a-f0-9-]{36}$/i.test(id)||attribute(child,child.tagName==='img'?'src':'href')!==url)return [];
       const attrs=' src="'+url+'" data-btty-asset-version="'+id+'"';
-      return [child.tagName==='img'?'<img'+attrs+' alt=""'+(classes.includes('btty-stretch')?' style="width:100%"':'')+'>':
-        '<video controls preload="metadata"'+attrs+'></video>'];
+      const alt=escapeHtml(attribute(child,'alt')||'');
+      const title=attribute(child,'title');
+      const image=child.tagName==='img'?'<img'+attrs+' alt="'+alt+'"'+(title?' title="'+escapeHtml(title)+'"':'')+
+        (classes.includes('btty-stretch')?' style="width:100%"':'')+'>':'<video controls preload="metadata"'+attrs+'></video>';
+      const caption=spans[index+1] && inline(spans[index+1]);
+      return [image+(caption?.text?wrap(caption,'figcaption').html:'')];
     });
     if(!images.length)return empty;
     const caption=spans.length?inline(spans[0]):empty;

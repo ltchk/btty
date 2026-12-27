@@ -1,6 +1,6 @@
 import React from 'react';
 import {fireEvent,render,screen} from '@testing-library/react';
-import {articleBlocks,articleFields,readArticleFields,remapArticle,sharedArticleText,socialArticleHtml,socialTableText,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
+import {articleBlocks,articleFields,readArticleFields,remapArticle,sharedArticleText,socialArticleHtml,socialTableText,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
 import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import {readSocialVersions} from './social-versions';
@@ -54,6 +54,44 @@ test('social captions contain table rows in place, with column labels and no oth
   expect(formatSocialPost(escaped,'html','instagram').text).toBe('<img src=x> · A&B');
 });
 
+test('only a single opening photo is the WordPress cover, independent of upload order',()=>{
+  const uploaded=ids.map((assetVersionId,i)=>({assetVersionId,cover:i===0}));
+  const photo:ArticlePart={after:0,block:{kind:'gallery',ids:[ids[1]],videos:[],caption:'Подпись',border:false,stretch:false,background:'none'}};
+  const flags=(article:ArticlePart[])=>wordpressArticleMedia(article,uploaded).map(m=>m.cover);
+  expect(flags([photo,parts[0]])).toEqual([false,true]);
+  expect(flags([{...photo,after:1}])).toEqual([false,false]);
+  expect(flags([{after:0,block:{kind:'delimiter'}},photo])).toEqual([false,false]);
+  expect(flags([{after:0,block:parts[0].block}])).toEqual([false,false]);
+  expect(flags([{after:0,block:{...photo.block,videos:[ids[1]]}}])).toEqual([false,false]);
+  expect(uploaded[0].cover).toBe(true);
+});
+
+test('the image fields and individual captions follow each photo through draft restoration and WordPress formatting',()=>{
+  const details={alt:'Дуб "летний"',title:'Дуб & клён',description:'Снимок летом',caption:'Первая фотография'};
+  const gallery:ArticlePart={after:0,block:{kind:'gallery',ids,videos:[],caption:'Галерея',border:false,stretch:false,
+    background:'none',details:{[ids[0]]:details,[ids[1]]:{alt:'Клён',title:'',description:'Осень'}}}};
+  const copy=media.map((m,i)=>({...m,id:'copy-'+i}));
+  const restored=readArticleFields(articleFields([gallery],media),copy);
+  expect(restored).toEqual(remapArticle([gallery],media,copy,true));
+  expect(wordpressPhotoDetails(restored,copy.map(m=>({assetVersionId:m.id})))).toEqual([
+    {position:0,...details},{position:1,alt:'Клён',title:'',description:'Осень',caption:'Галерея'},
+  ]);
+  const html=wordpressArticleHtml(body,[gallery]);
+  const formatted=formatSocialPost(html,'html','wordpress').message;
+  expect(formatted).toContain('alt="Дуб &quot;летний&quot;" title="Дуб &amp; клён"');
+  expect(formatted).toContain('<figcaption>Первая фотография</figcaption>');
+  expect(formatSocialPost(html,'html','instagram').text).not.toContain('Первая фотография');
+  const {container,rerender}=render(<WordpressArticlePreview body={body} format="html" parts={[gallery]} media={media}/>);
+  expect(screen.getByRole('img',{name:details.alt}).getAttribute('title')).toBe(details.title);
+  expect(container.querySelector('figcaption')?.textContent).toBe('Галерея');
+  fireEvent.click(screen.getByRole('button',{name:'Следующее фото'}));
+  expect(screen.getByRole('img',{name:'Клён'})).toBeTruthy();
+  expect(container.querySelector('figcaption')?.textContent).toBe('Галерея');
+  rerender(<WordpressArticlePreview body={body} format="html" parts={[{...gallery,block:{...gallery.block,caption:''}}]} media={media}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Предыдущее фото'}));
+  expect(container.querySelector('figcaption')?.textContent).toBe('Первая фотография');
+});
+
 test('asset IDs follow freezing, reordering and duplication without changing placement',()=>{
   const copy=media.map((m,i)=>({...m,id:'copy-'+i}));
   const updated=remapArticle(parts,media,copy,true);
@@ -81,6 +119,18 @@ test('a PDF stays in the WordPress article and is rebound to the new revision on
   expect(versions[0].article?.[0].block).toMatchObject({assetId:copy,download:'/private/'+copy});
   const {container}=render(<WordpressArticlePreview parts={versions[0].article!} body={body} format="html" media={[]}/>);
   expect(container.querySelector('a')?.getAttribute('href')).toBe('/private/'+copy);
+});
+
+test('older gallery backgrounds become blue and full-width photos lose their background on restore',()=>{
+  const saved=(background:string,stretch:boolean)=>readArticleFields([JSON.stringify([
+    {after:0,block:{kind:'gallery',ids:['0'],videos:[],caption:'Фото',background,stretch}},
+  ])],media);
+  expect(saved('cream',false)[0].block).toMatchObject({background:'blue'});
+  const wide=saved('blue',true);
+  expect(wide[0].block).toMatchObject({background:'none',stretch:true});
+  expect(wordpressArticleHtml('',wide)).not.toContain('btty-bg-blue');
+  const {container}=render(<WordpressArticlePreview body="" format="html" parts={wide} media={media}/>);
+  expect(container.querySelector('.is-stretched')?.getAttribute('data-background')).toBe('none');
 });
 
 test('WordPress preview shows the photos in place, the full caption and an expandable spoiler',()=>{

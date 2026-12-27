@@ -1,12 +1,27 @@
 import {htmlToSocialBlocks, socialBlocksToHtml, type SocialBlock} from './editorjs-content';
 import {postUrl, type Media} from './social-versions';
 
-export const photoBackgrounds = {
-  none: 'Без фона', gray: 'Серый', cream: 'Кремовый', blue: 'Голубой', dark: 'Тёмный',
+export const photoBackgrounds = {none:'Добавить фон',blue:'Без фона'};
+
+export type ImageDetails = {alt:string; title:string; description:string; caption:string};
+type Gallery = {
+  kind:'gallery'; ids:string[]; videos:string[]; caption:string; border:boolean;
+  background:keyof typeof photoBackgrounds; stretch:boolean;
+  details?:Record<string,Omit<ImageDetails,'caption'> & {caption?:string}>;
 };
 
+export function imageDetails(block:Gallery,id:string):ImageDetails {
+  const details=block.details?.[id];
+  return {alt:details?.alt??'',title:details?.title??'',description:details?.description??'',
+    caption:details?.caption??block.caption};
+}
+
+export function featuredImage(block?:ArticleBlock) {
+  return block?.kind==='gallery' && block.ids.length===1 && !block.videos.length ? block.ids[0] : undefined;
+}
+
 export type ArticleBlock =
-  | {kind:'gallery'; ids:string[]; videos:string[]; caption:string; border:boolean; background:keyof typeof photoBackgrounds; stretch:boolean}
+  | Gallery
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
   | {kind:'table'; rows:string[][]; headings:boolean}
   | {kind:'file'; url:string; title:string; assetId?:string; download?:string}
@@ -30,9 +45,18 @@ export function newArticleBlock(kind:ArticleBlock['kind']):ArticleBlock {
 export function remapArticle(parts:ArticlePart[], before:Media[], after:Media[], replace=false) {
   const ids = new Map(before.map((m,i)=>[m.id,replace ? after[i]?.id : after.find(p=>p.id===m.id)?.id]));
   const mapIds=(list:string[])=>list.map(id=>ids.get(id)).filter((id):id is string=>!!id);
-  return parts.map(part=>part.block.kind==='gallery'
-    ? {...part,block:{...part.block,ids:mapIds(part.block.ids),videos:mapIds(part.block.videos)}}
-    : part);
+  return parts.map(part=>{
+    const block=part.block;
+    if(block.kind!=='gallery')return part;
+    const mapped:Gallery={...block,ids:mapIds(block.ids),videos:mapIds(block.videos)};
+    if(block.details){
+      mapped.details=Object.fromEntries(block.ids.flatMap(id=>{
+        const next=ids.get(id);
+        return next && block.details?.[id] ? [[next,block.details[id]]] : [];
+      }));
+    }
+    return {...part,block:mapped};
+  });
 }
 
 export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:string)=>string|undefined):ArticlePart[] {
@@ -45,10 +69,21 @@ export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:strin
     let block:ArticleBlock;
     switch(b.kind) {
       case 'gallery': {
-        const ids=Array.isArray(b.ids)?b.ids.filter((id:unknown)=>media.some(m=>m.id===id)):[];
+        const ids:string[]=Array.isArray(b.ids)?b.ids.filter((id:unknown)=>media.some(m=>m.id===id)):[];
         block={kind:b.kind,ids,videos:ids.filter((id:string)=>Array.isArray(b.videos)&&b.videos.includes(id)),
           caption:string(b.caption),border:b.border===true,stretch:b.stretch===true,
-          background:Object.prototype.hasOwnProperty.call(photoBackgrounds,b.background)?b.background:'none'};
+          background:!b.stretch&&['blue','gray','cream','dark'].includes(b.background)?'blue':'none'};
+        if(b.details && typeof b.details==='object'){
+          const details:NonNullable<Gallery['details']>={};
+          for(const id of ids){
+            const photo=b.details[id];
+            if(!photo || block.videos.includes(id))continue;
+            const {alt,title,description,caption}=photo;
+            details[id]={alt:string(alt),title:string(title),description:string(description),
+              ...(typeof caption==='string'?{caption}:{})};
+          }
+          if(Object.keys(details).length)block.details=details;
+        }
         break;
       }
       case 'checklist':
@@ -101,6 +136,23 @@ export function articlePdfIds(parts:ArticlePart[]) {
   return [...new Set(parts.flatMap(({block})=>block.kind==='file'&&block.assetId?[block.assetId]:[]))];
 }
 
+export function wordpressArticleMedia(parts:ArticlePart[],media:{assetVersionId:string;cover:boolean}[]) {
+  const cover=parts[0]?.after===0 ? featuredImage(parts[0].block) : undefined;
+  return [...media.map(item=>({...item,cover:item.assetVersionId===cover})),
+    ...articlePdfIds(parts).map(assetVersionId=>({assetVersionId,cover:false}))];
+}
+
+// Keep the attachment fields with the WordPress revision even when the
+// article HTML is sanitized. Positions survive duplication of frozen assets.
+export function wordpressPhotoDetails(parts:ArticlePart[],media:{assetVersionId:string}[]) {
+  return parts.flatMap(({block})=>block.kind==='gallery' ? block.ids.flatMap(id=>{
+    if(block.videos.includes(id))return [];
+    const position=media.findIndex(item=>item.assetVersionId===id);
+    const details=imageDetails(block,id);
+    return position>=0 && Object.values(details).some(Boolean) ? [{position,...details}] : [];
+  }) : []);
+}
+
 export function withArticleMedia(parts:ArticlePart[], media:Media[]):ArticlePart[] {
   const placed=articleMediaIds(parts);
   const unplaced=media.filter(m=>!placed.has(m.id)).map(m=>({
@@ -144,9 +196,13 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
         const classes=['btty-article-gallery','btty-bg-'+block.background,block.border?'btty-border':'',block.stretch?'btty-stretch':''].filter(Boolean).join(' ');
         const images=block.ids.map(id=>{
           const attrs='="https://btty-assets.invalid/'+escape(id)+'" data-btty-asset-version="'+escape(id)+'"';
-          return block.videos.includes(id)?'<a href'+attrs+'>Видео</a>':'<img src'+attrs+' alt="">';
+          if(block.videos.includes(id))return '<a href'+attrs+'>Видео</a>';
+          const {alt,title}=imageDetails(block,id);
+          return '<img src'+attrs+' alt="'+escape(alt)+'"'+(title?' title="'+escape(title)+'"':'')+'>';
         }).join('');
-        return '<p class="'+classes+'">'+images+'<span>'+lines(block.caption)+'</span></p>';
+        const captions=block.ids.some(id=>block.details?.[id]?.caption!==undefined)
+          ? block.ids.map(id=>'<span>'+lines(block.details?.[id]?.caption??'')+'</span>').join('') : '';
+        return '<p class="'+classes+'">'+images+'<span>'+lines(block.caption)+'</span>'+captions+'</p>';
       }
       case 'checklist': return '<ul class="btty-article-checklist">'+block.items.map(item=>
         '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';

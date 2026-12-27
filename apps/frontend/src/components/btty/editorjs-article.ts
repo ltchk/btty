@@ -1,8 +1,10 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {isArticleVideo,newArticleBlock,photoBackgrounds,type ArticleBlock} from './wordpress-article';
+import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,type ArticleBlock,type ImageDetails} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
+import {referenceIcons} from './reference-icons';
 
 const paths = {
+  trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15',
   gallery:'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1',
   checklist:'M3 7l2 2 4-5 M12 7h9 M3 16l2 2 4-5 M12 16h9',
   table:'M3 4h18v16H3z M3 10h18 M3 15h18 M10 4v16',
@@ -17,6 +19,7 @@ const labels = {
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 
 export type ArticleControls = {
+  editImage?:(dialog:{value:ImageDetails;featured:boolean;save:(value:ImageDetails)=>void})=>void;
   uploadPdf:(file:File)=>Promise<Media>;
   media:()=>Media[];
   upload:(files:File[],complete:(media:Media[])=>void)=>void;
@@ -77,10 +80,18 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       this.draw();
       return el;
     }
-    private insertParagraph(){
+    private insertParagraph(reuse=false){
+      if(this.readOnly||!controls.canEdit())return;
       const index=this.api.blocks.getBlockIndex(this.block.id);
+      if(index<0)return;
+      const following=this.api.blocks.getBlockByIndex(index+1);
+      if(reuse&&following?.holder.querySelector('.b-editorjs-block')){
+        this.api.caret.setToBlock(following,'start');
+        return;
+      }
       const next=this.api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,index+1,true);
       this.api.caret.setToBlock(next,'start');
+      controls.changed();
     }
     private button(label:string,action:()=>void,text=label){
       const button=document.createElement('button');
@@ -312,8 +323,9 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         });
       };
       el.append(picker);
-      const add=this.button('Добавить фото или видео',()=>picker.click(),'+');
+      const add=this.button('Добавить фото или видео',()=>picker.click(),'');
       add.className='b-article-add';
+      add.innerHTML=icon('M12 5v14M5 12h14');
       const frame=document.createElement('div');
       frame.className='b-article-frame';
       frame.dataset.background=data.background;
@@ -340,21 +352,68 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           tile.append(player);
         }else{
           const image=document.createElement('img');
+          image.draggable=false;
           image.src=current.path;
-          image.alt=data.caption||'Фото в статье';
+          image.alt=data.details?.[id]?.alt??(data.caption||'Фото в статье');
+          image.title=data.details?.[id]?.title??'';
           tile.append(image);
+        }
+        const buttons=document.createElement('div');
+        buttons.className='b-article-photo-buttons';
+        if(!video && !this.readOnly && controls.editImage){
+          const info=this.button('Сведения об изображении',()=>{
+            controls.editImage?.({
+              value:imageDetails(data,id),
+              featured:this.api.blocks.getBlockIndex(this.block.id)===0 && featuredImage(data)===id,
+              save:({caption,...details})=>{
+                if(!controls.canEdit() || !el.isConnected || !data.ids.includes(id))return;
+                if(data.ids.length===1)data.caption=caption;
+                data.details={...data.details,[id]:{...details,
+                  ...(caption!==data.caption?{caption}:{})}};
+                this.change();
+              },
+            });
+          },'');
+          info.className='b-article-info';
+          info.setAttribute('aria-haspopup','dialog');
+          info.innerHTML=icon('M12 11v6 M12 7h.01');
+          buttons.append(info);
         }
         const remove=this.button(video?'Убрать видео':'Убрать фото',()=>{
           data.ids=data.ids.filter(m=>m!==id);
           data.videos=data.videos.filter(m=>m!==id);
           this.slide=Math.min(this.slide,Math.max(0,data.ids.length-2));
+          if(data.details){
+            delete data.details[id];
+            const remaining=data.details[data.ids[0]];
+            if(data.ids.length===1 && remaining?.caption!==undefined){
+              data.caption=remaining.caption;
+              delete remaining.caption;
+            }
+          }
           this.change();
-        },'−');
+        },'');
         remove.className='b-article-remove';
-        tile.append(remove);
+        remove.innerHTML=icon(paths.trash);
+        buttons.append(remove);
+        tile.append(buttons);
         frame.append(tile);
       }
-      frame.append(add);
+      const first=frame.querySelector('.b-article-photo-buttons')||frame;
+      first.prepend(add);
+      if(!this.readOnly){
+        const settings=this.button('Настройки блока',()=>{
+          // Editor.js selects the block on pointer down. Moving the caret to the
+          // caption here would scroll a tall photo out of view.
+          if(this.api.blocks.getCurrentBlockIndex()!==this.api.blocks.getBlockIndex(this.block.id))return;
+          this.api.toolbar.toggleBlockSettings();
+        },'');
+        settings.className='b-article-settings';
+        settings.setAttribute('aria-haspopup','true');
+        const gear=referenceIcons.settings;
+        settings.innerHTML='<svg viewBox="'+gear.viewBox+'" fill="'+gear.fill+'" stroke-width="1.5" aria-hidden="true">'+gear.body+'</svg>';
+        add.after(settings);
+      }
       const actions=document.createElement('div');
       actions.className='b-article-media-actions';
       if(data.ids.length>2){
@@ -366,6 +425,11 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       const caption=this.field('Подпись',data.caption,value=>data.caption=value);
       caption.placeholder=data.ids.length>1?'Описание галереи':'Подпись';
       el.append(frame,caption);
+      if(!this.readOnly){
+        const below=this.button('Написать под фото или видео',()=>this.insertParagraph(true),'');
+        below.className='b-article-below';
+        el.append(below);
+      }
     }
     renderSettings(){
       const data=this.data;
@@ -381,17 +445,23 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       const settings=[];
       if(data.kind==='gallery'){
         settings.push(action('border','Обводка','M4 4h16v16H4z',()=>{data.border=!data.border;this.draw();},false,data.border),
-          action('stretch','На всю ширину','M3 12h18 M8 7l-5 5 5 5 M16 7l5 5-5 5',()=>{data.stretch=!data.stretch;this.draw();},false,data.stretch));
-        for(const [color,label] of Object.entries(photoBackgrounds))settings.push(action('bg-'+color,label,
-          'M3 4h18v16H3z M3 12h18',()=>{data.background=color as keyof typeof photoBackgrounds;this.draw();},false,color===data.background));
+          action('stretch','На всю ширину','M3 12h18 M8 7l-5 5 5 5 M16 7l5 5-5 5',()=>{
+            data.stretch=!data.stretch;
+            if(data.stretch)data.background='none';
+            this.draw();
+          },false,data.stretch),
+          action('background',photoBackgrounds[data.background],'M3 4h18v16H3z M3 12h18',()=>{
+            data.background=data.background==='none'?'blue':'none';
+            this.draw();
+          },data.stretch,data.background==='blue'));
       }
       if(data.kind==='table')settings.push(action('headings','Первая строка — заголовки',paths.table,
         ()=>{data.headings=!data.headings;this.draw();},false,data.headings));
+      if(data.kind!=='gallery')settings.push(action('paragraph','Добавить текст ниже','M12 5v14 M5 12h14',()=>this.insertParagraph()));
       return [...settings,
-        action('paragraph','Добавить текст ниже','M12 5v14 M5 12h14',()=>this.insertParagraph()),
         action('move-up','Переместить вверх','M12 20V4m-7 7 7-7 7 7',()=>this.api.blocks.move(index-1,index),index===0),
         action('move-down','Переместить вниз','M12 4v16m-7-7 7 7 7-7',()=>this.api.blocks.move(index+1,index),index>=this.api.blocks.getBlocksCount()-1),
-        action('delete','Удалить блок','M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15',()=>{
+        action('delete','Удалить блок',paths.trash,()=>{
           this.api.blocks.delete(index);
         }),
       ];

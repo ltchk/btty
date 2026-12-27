@@ -306,30 +306,45 @@ export function blockFormatTool(tag:BlockFormat,title:string,name:keyof typeof r
 export function positionSocialBlockMenu(holder:HTMLElement){
  const panel=holder.querySelector<HTMLElement>(':is(.ce-settings,.ce-toolbox) .ce-popover--opened > .ce-popover__container');
  const button=holder.querySelector<HTMLElement>('.ce-toolbar__settings-btn');
- if(!panel||!button)return;
+ if(!button)return;
  const host=holder.closest<HTMLElement>('.b-social-block-editor');
  if(host?.dataset.article==='true'){
+  const toolbar=button.closest<HTMLElement>('.ce-toolbar');
+  // The native toolbar stays at the last hovered block after the pointer leaves.
+  if(toolbar){
+   const y=toolbar.getBoundingClientRect().top;
+   const overPhoto=Array.from(holder.querySelectorAll<HTMLElement>('.ce-block:has(.b-article-settings)')).some(block=>{
+    const rect=block.getBoundingClientRect();
+    return y>=rect.top-1&&y<rect.bottom;
+   });
+   toolbar.toggleAttribute('data-photo',overPhoto);
+  }
+  if(!panel)return;
   const editor=host.getBoundingClientRect();
   const area=host.closest('.b-social-edit-area')?.getBoundingClientRect();
   const block=holder.querySelector<HTMLElement>('.ce-block__content')?.getBoundingClientRect();
-  const anchor=button.getBoundingClientRect();
+  const photo=panel.closest('.ce-settings')&&holder.querySelector<HTMLElement>('.ce-block--selected .b-article-settings');
+  const anchor=(photo||button).getBoundingClientRect();
   const minLeft=Math.max(8,editor.left);
   const maxRight=Math.min(window.innerWidth-8,editor.right);
   const width=Math.min(252,maxRight-minLeft);
-  const left=Math.max(minLeft,Math.min(block?.left??anchor.left,maxRight-width));
-  const topEdge=Math.max(8,area?.top??0);
+  const left=Math.max(minLeft,Math.min(photo?anchor.left:block?.left??anchor.left,maxRight-width));
+  const topEdge=Math.max(8,(area?.top??0)+8);
   const bottomEdge=Math.min(window.innerHeight-8,area?.bottom??window.innerHeight);
   const below=anchor.bottom+6,above=anchor.top-6;
-  const down=bottomEdge-below,up=above-topEdge;
-  const preferred=Math.min(420,panel.scrollHeight||420);
+  const down=Math.max(0,bottomEdge-below),up=Math.max(0,above-topEdge);
+  const limit=photo?272:420;
+  const preferred=Math.min(limit,panel.scrollHeight||limit);
   const showBelow=down>=preferred||down>=up;
-  const height=Math.min(420,showBelow?down:up);
+  const height=Math.min(limit,bottomEdge-topEdge,showBelow?down:up);
   panel.style.setProperty('--b-settings-width',width+'px');
   panel.style.setProperty('--b-settings-height',height+'px');
   panel.style.setProperty('--b-settings-left',left+'px');
-  panel.style.setProperty('--b-settings-top',(showBelow?below:above-panel.offsetHeight)+'px');
+  const top=showBelow?below:above-panel.offsetHeight;
+  panel.style.setProperty('--b-settings-top',Math.max(topEdge,Math.min(top,bottomEdge-panel.offsetHeight))+'px');
   return;
  }
+ if(!panel)return;
  if(window.innerWidth<=650)return;
  const anchor=button.getBoundingClientRect();
  const width=panel.offsetWidth,height=panel.offsetHeight;

@@ -10,18 +10,25 @@ function ArticleMedia({block,media}:{block:Extract<ArticleBlock,{ids:string[]}>;
   const items=block.ids.map(id=>media.find(m=>m.id===id)).filter((m):m is Media=>!!m);
   if(!items.length)return null;
   const move=(step:number)=>setSlide((slide+step+items.length)%items.length);
+  const current=items[slide%items.length];
+  const details=block.details?.[current.id];
+  const caption=block.caption.trim()?block.caption:details?.caption;
   return <figure>
       <div className={'b-article-frame'+(block.border?' has-border':'')+(block.stretch?' is-stretched':'')} data-background={block.background}>
-        {block.videos.includes(items[slide%items.length].id)
-          ? <video src={items[slide%items.length].path} controls preload="metadata"/>
-          : <img src={items[slide%items.length].path} alt={block.caption||'Фото в статье'}/>}
+        {block.videos.includes(current.id)
+          ? <video src={current.path} controls preload="metadata"/>
+          : <img src={current.path} alt={details?.alt??(block.caption||'Фото в статье')} title={details?.title||undefined}/>}
         {items.length>1&&<div className="b-article-media-actions">
-          <button type="button" aria-label="Предыдущее фото" onClick={()=>move(-1)}>‹</button>
+          <button type="button" aria-label="Предыдущее фото" onClick={()=>move(-1)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          </button>
           <span>{slide%items.length+1} / {items.length}</span>
-          <button type="button" aria-label="Следующее фото" onClick={()=>move(1)}>›</button>
+          <button type="button" aria-label="Следующее фото" onClick={()=>move(1)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
         </div>}
       </div>
-    {block.caption&&<figcaption>{block.caption}</figcaption>}
+    {caption&&<figcaption>{caption}</figcaption>}
   </figure>;
 }
 

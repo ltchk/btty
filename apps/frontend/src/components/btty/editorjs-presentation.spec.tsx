@@ -22,6 +22,34 @@ test.each(['ce-settings','ce-toolbox'])('%s stays next to the article block insi
  }finally{Object.defineProperty(window,'innerHeight',{configurable:true,value:height});}
 });
 
+test('photo settings stay below the header and hide the native handle after pointer exit',()=>{
+ const area=document.createElement('div');area.className='b-social-edit-area';
+ area.innerHTML='<div class="b-social-block-editor" data-article="true"><div class="ce-block ce-block--selected"><button class="b-article-settings"></button></div><div class="ce-toolbar"><span class="ce-toolbar__settings-btn"></span><div class="ce-settings"><div class="ce-popover--opened"><div class="ce-popover__container"></div></div></div></div></div>';
+ const host=area.firstElementChild as HTMLElement;
+ const toolbar=host.querySelector<HTMLElement>('.ce-toolbar')!;
+ const photo=host.querySelector<HTMLElement>('.ce-block')!;
+ const gear=host.querySelector<HTMLElement>('.b-article-settings')!;
+ const panel=host.querySelector<HTMLElement>('.ce-popover__container')!;
+ area.getBoundingClientRect=()=>({top:65,bottom:600} as DOMRect);
+ host.getBoundingClientRect=()=>({left:200,right:840} as DOMRect);
+ Object.defineProperties(panel,{offsetHeight:{value:272},scrollHeight:{value:420}});
+ for(const y of [65,280,560,-140]){
+  photo.getBoundingClientRect=()=>({top:y-10,bottom:y+650} as DOMRect);
+  toolbar.getBoundingClientRect=()=>({top:y-8} as DOMRect);
+  gear.getBoundingClientRect=()=>({top:y,bottom:y+34,left:255} as DOMRect);
+  positionSocialBlockMenu(host);
+  expect(toolbar.hasAttribute('data-photo')).toBe(true);
+  const top=parseFloat(panel.style.getPropertyValue('--b-settings-top'));
+  expect(top).toBeGreaterThanOrEqual(73);
+  expect(top+272).toBeLessThanOrEqual(600);
+  expect(panel.style.getPropertyValue('--b-settings-height')).toBe('272px');
+ }
+ toolbar.getBoundingClientRect=()=>({top:20} as DOMRect);
+ photo.getBoundingClientRect=()=>({top:100,bottom:750} as DOMRect);
+ positionSocialBlockMenu(host);
+ expect(toolbar.hasAttribute('data-photo')).toBe(false);
+});
+
 test('block settings stay inside a short viewport when neither side has enough room',()=>{
  const holder=document.createElement('div');
  holder.innerHTML='<span class="ce-toolbar__settings-btn"></span><div class="ce-settings"><div class="ce-popover--opened"><div class="ce-popover__container"></div></div></div>';

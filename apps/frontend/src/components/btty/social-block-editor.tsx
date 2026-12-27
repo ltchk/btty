@@ -7,12 +7,37 @@ import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
 import {articleTool,articleToolbox,type ArticleControls} from './editorjs-article';
 import {articleBlocks,articleMediaIds,type ArticleBlock,type ArticlePart} from './wordpress-article';
+import {Dialog} from './dialog';
 
 type ArticleEditor=Pick<ArticleControls,'media'|'upload'|'uploadPdf'> & {
  remove:(ids:string[])=>void;
  parts:ArticlePart[];
  change:(body:string,parts:ArticlePart[])=>void;
 };
+
+type ImageDialogProps=Parameters<NonNullable<ArticleControls['editImage']>>[0];
+
+function ImageDialog({value,featured,save,close}:ImageDialogProps & {close:()=>void}){
+ const [fields,setFields]=useState(value);
+ const field=(key:keyof typeof fields,label:string)=><label>
+  <textarea rows={1} placeholder=" " value={fields[key]} maxLength={4000}
+   onChange={event=>setFields({...fields,[key]:event.target.value})}/>
+  <span>{label}</span>
+ </label>;
+ return <Dialog title="Сведения об изображении" close={close}>
+  <div className="b-social-quick-form b-article-image-form">
+   {featured && <strong>Изображение записи</strong>}
+   {field('alt','Атрибут alt')}
+   {field('title','Заголовок')}
+   {field('caption','Подпись к изображению')}
+   {field('description','Описание')}
+   <footer>
+    <button type="button" onClick={close}>Отмена</button>
+    <button type="button" onClick={()=>{save(fields);close();}}>Сохранить</button>
+   </footer>
+  </div>
+ </Dialog>;
+}
 
 export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands,limitWarnings=[],limitBody=value,onReady,article}:{
  limitBody?:string;
@@ -24,6 +49,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
  const holder=useRef<HTMLDivElement>(null),instance=useRef<any>(undefined);
  const latest=useRef({onChange,readOnly,onFiles,onReady,article});latest.current={onChange,readOnly,onFiles,onReady,article};
  const [error,setError]=useState(false);
+ const [image,setImage]=useState<ImageDialogProps>();
  useEffect(()=>{
   const target=holder.current!;let disposed=false,ready=false,last='',editor:any;
   let releaseSelection:(()=>void)|undefined;
@@ -103,6 +129,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
     ...socialBlockTools(blockControls),
     ...(article?{article:{class:articleTool({
      ...blockControls,media:()=>latest.current.article?.media()||[],
+     editImage:setImage,
      upload:(files,complete)=>latest.current.article?.upload(files,complete),
      uploadPdf:file=>latest.current.article!.uploadPdf(file),
     },articleData),inlineToolbar:false,tunes:false}}:{}),
@@ -121,11 +148,19 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    instance.current=editor;await editor.isReady;
    if(disposed){editor.destroy?.();return;}
    releaseSelection=bindSocialBlockSelection(target,editor,blockControls.canEdit,blockControls.changed);
+   const toolbar=article&&target.querySelector('.ce-toolbar');
+   if(toolbar)uiObserver.observe(toolbar,{attributes:true,attributeFilter:['style','class']});
    last=collect().signature;
    decorateEditorJsUi(target);ready=true;queuePosition();
   }).catch(()=>{if(!disposed)setError(true);}).finally(()=>{if(!disposed)latest.current.onReady?.();});
   return()=>{disposed=true;ready=false;releaseSelection?.();cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
  },[]);
  useEffect(()=>{let active=true;const editor=instance.current;if(editor)void editor.isReady.then(()=>{if(active&&editor.readOnly.isEnabled!==!!readOnly)return editor.readOnly.toggle(!!readOnly);}).catch(()=>{});return()=>{active=false;};},[readOnly]);
- return <div className="b-social-block-editor" data-article={!!article}>{error&&<p role="alert">Не удалось загрузить Editor.js. Исходный текст остаётся в материале; обновите страницу перед редактированием.</p>}<div ref={holder} aria-label="Текст публикации"/>{!error&&<SocialTextLimitAnnotations holder={holder} body={limitBody} warnings={limitWarnings}/>}{error&&<div className="b-editorjs-fallback" dangerouslySetInnerHTML={{__html:cleanBlockHtml(value)}}/>}</div>;
+ return <div className="b-social-block-editor" data-article={!!article}>
+  {error&&<p role="alert">Не удалось загрузить Editor.js. Исходный текст остаётся в материале; обновите страницу перед редактированием.</p>}
+  <div ref={holder} aria-label="Текст публикации"/>
+  {!error&&<SocialTextLimitAnnotations holder={holder} body={limitBody} warnings={limitWarnings}/>}
+  {error&&<div className="b-editorjs-fallback" dangerouslySetInnerHTML={{__html:cleanBlockHtml(value)}}/>}
+  {image&&<ImageDialog {...image} close={()=>setImage(undefined)}/>}
+ </div>;
 }

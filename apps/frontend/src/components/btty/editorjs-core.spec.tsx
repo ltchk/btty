@@ -211,7 +211,7 @@ test('WordPress settings offer the same article tools as slash and insert withou
  const holder=document.createElement('div');document.body.append(holder);
  const roots=()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block'));
  const controls={article:true,articleTools:articleToolbox(),roots,canEdit:()=>true,changed:jest.fn()};
- const Tool=articleTool({...controls,media:()=>[],upload:jest.fn(),uploadPdf:jest.fn()},new WeakMap());
+ const Tool=articleTool({...controls,media:()=>[{id:'photo',path:'/photo.png'}],upload:jest.fn(),uploadPdf:jest.fn()},new WeakMap());
  const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks('<p>Первый</p><p>Второй</p>')},
   tools:{...socialBlockTools(controls),article:{class:Tool,tunes:false}}} as any);
  const open=async(index:number)=>{
@@ -243,5 +243,53 @@ test('WordPress settings offer the same article tools as slash and insert withou
   expect(editor.blocks.getBlocksCount()).toBe(4);
   expect(editor.blocks.getBlockByIndex(3)?.id).toBe(empty.id);
   expect(editor.blocks.getBlockByIndex(3)?.holder.querySelector('[type=checkbox]')).toBeTruthy();
+  const gallery=editor.blocks.insert('article',{kind:'gallery',ids:['photo'],videos:[],caption:'Подпись',
+   border:false,stretch:false,background:'none'},undefined,4,true);
+  const below=gallery.holder.querySelector<HTMLButtonElement>('[aria-label="Написать под фото или видео"]')!;
+  below.click();
+  const paragraph=editor.blocks.getBlockByIndex(5)!;
+  expect(paragraph.holder.querySelector('.b-editorjs-block')?.textContent).toBe('');
+  expect(gallery.holder.querySelector('input[aria-label="Подпись"]')?.getAttribute('aria-label')).toBe('Подпись');
+  below.click();
+  expect(editor.blocks.getBlocksCount()).toBe(6);
+  expect(editor.blocks.getBlockByIndex(5)?.id).toBe(paragraph.id);
+  expect(editor.blocks.getCurrentBlockIndex()).toBe(5);
+  const settings=gallery.holder.querySelector<HTMLButtonElement>('.b-article-settings')!;
+  const tile=gallery.holder.querySelector('img')!.parentElement!;
+  expect(tile.contains(settings)).toBe(true);
+  expect(tile.querySelector('.b-article-remove')).toBeTruthy();
+  expect(settings.previousElementSibling?.className).toBe('b-article-add');
+  const hitTest=document.elementFromPoint;
+  document.elementFromPoint=()=>settings;
+  try{
+   settings.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
+   settings.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
+  }finally{document.elementFromPoint=hitTest;}
+  const setCaret=jest.spyOn(editor.caret,'setToBlock');
+  settings.click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(setCaret).not.toHaveBeenCalled();
+  setCaret.mockRestore();
+  expect(editor.blocks.getCurrentBlockIndex()).toBe(4);
+  expect(holder.querySelector('.ce-settings .ce-popover--opened')?.textContent).toContain('Обводка');
+  expect(holder.querySelector('.ce-settings .ce-popover--opened')?.textContent).toContain('На всю ширину');
+  const photoMenu=()=>Array.from(holder.querySelectorAll<HTMLElement>('.ce-settings .ce-popover-item'));
+  expect(photoMenu().map(item=>item.textContent)).toEqual([
+   'Обводка','На всю ширину','Добавить фон','Переместить вверх','Переместить вниз','Удалить блок',
+  ]);
+  photoMenu().find(item=>item.textContent==='Добавить фон')!.click();
+  const frame=()=>gallery.holder.querySelector<HTMLElement>('.b-article-frame')!;
+  expect(frame().dataset.background).toBe('blue');
+  const blue=await open(4);
+  expect(blue.some(item=>item.textContent==='Без фона')).toBe(true);
+  blue.find(item=>item.textContent==='На всю ширину')!.click();
+  expect(frame().dataset.background).toBe('none');
+  expect(frame().classList.contains('is-stretched')).toBe(true);
+  const wide=await open(4);
+  const background=wide.find(item=>item.textContent==='Добавить фон')!;
+  expect(background.classList.contains('ce-popover-item--disabled')).toBe(true);
+  background.click();
+  expect(frame().dataset.background).toBe('none');
+  editor.toolbar.close();
  }finally{editor.destroy();holder.remove();globalThis.structuredClone=original;}
 },15000);

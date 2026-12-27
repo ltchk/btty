@@ -38,7 +38,7 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
-import {articleFields,articlePdfIds,remapArticle,socialArticleHtml,withArticleMedia,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
+import {articleFields,articlePdfIds,remapArticle,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
@@ -928,15 +928,20 @@ export function SocialEditor({
       const article=remapArticle(draft.article||[],draft.pictures,media.map(m=>({id:m.assetVersionId,path:''})),true);
       for (const t of draft.targets) {
         const targetSettings = {...t.settings};
+        const wordpress=t.platformKey==='wordpress'&&draft.formatKey==='post';
+        if(wordpress){
+          const details=wordpressPhotoDetails(article,media);
+          if(details.length)targetSettings.bttyPhotoDetails=details;
+          else delete targetSettings.bttyPhotoDetails;
+        }
         const title = hasPublicationTitle(t) ? postTitle : t.title;
         if (hasPublicationTitle(t) && title!==undefined) targetSettings.title=title;
         if (draft.formatKey==='story') delete targetSettings.bttyLinkPreview;
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
-          overrides:{...draft.content,body:t.platformKey==='wordpress'&&draft.formatKey==='post'
+          overrides:{...draft.content,body:wordpress
             ? wordpressArticleHtml(draft.content.body,article) : caption,title,settings:targetSettings,
-            media:t.platformKey==='wordpress'&&draft.formatKey==='post'
-              ? [...media,...articlePdfIds(article).map(assetVersionId=>({assetVersionId,cover:false}))] : media},
+            media:wordpress ? wordpressArticleMedia(article,media) : media},
         });
       }
     }

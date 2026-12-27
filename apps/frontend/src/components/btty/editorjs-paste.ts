@@ -56,7 +56,8 @@ export function bindSocialBlockSelection(holder:HTMLElement,api:Pick<API,'blocks
  };
  const clear=(event:KeyboardEvent)=>{
   if((event.key!=='Backspace'&&event.key!=='Delete')||event.isComposing||!canEdit())return;
-  const roots=selected();
+  if(event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)return;
+  const roots=Array.from(holder.querySelectorAll<HTMLElement>('.ce-block--selected :is(.b-editorjs-block,.b-article-block)'));
   if(!roots.length)return;
   const blocks=roots.map(root=>api.blocks.getBlockByElement(root));
   const first=blocks[0];

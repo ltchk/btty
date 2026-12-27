@@ -1,9 +1,22 @@
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
-
 const body = '<h2>Заголовок</h2>\n<p>Первый<br>абзац</p><p><br></p><p>Второй</p>' +
   '<ul>\n&nbsp;&nbsp;<li>Один</li>\n\n  <li>Два</li>\n</ul>' +
   '<ol start="3"><li>Три</li><li>Четыре</li></ol><p>Итог</p>';
 const text = 'Заголовок\n\nПервый\nабзац\n\nВторой\n\n• Один\n• Два\n\n3. Три\n4. Четыре\n\nИтог';
+
+test('article blocks stay in WordPress only',()=>{
+  const html='<p>До</p>'+
+    '<table class="btty-article-table"><tbody><tr><th>Название</th><td>Текст</td></tr></tbody></table>'+
+    '<p class="btty-article-spoiler"><span>Детали</span><span>Секрет</span></p>'+
+    '<p class="btty-article-file"><a href="javascript:alert(1)">Файл</a></p><p>После</p>';
+  const article=formatSocialPost(html,'html','wordpress').message;
+  expect(article).toMatch(/<th>Название<\/th>\s*<td>Текст<\/td>/);
+  expect(article).toMatch(/<details><summary>Детали<\/summary>\s*Секрет<\/details>/);
+  expect(article).not.toMatch(/untrusted|javascript|alert/);
+  for(const platform of ['instagram','odnoklassniki','telegram']) {
+    expect(formatSocialPost(html,'html',platform).text).toBe('До\n\nПосле');
+  }
+});
 
 test.each(['vk', 'instagram', 'instagram-standalone', 'threads', 'youtube', 'tiktok', 'tiktok-business', 'ok'])(
   '%s uses the same paragraph gaps and list markers in the caption and its length',

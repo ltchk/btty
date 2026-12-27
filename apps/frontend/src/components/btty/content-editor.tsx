@@ -38,9 +38,9 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
-import { RichPreview } from './content';
-import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
+import {articleFields,wordpressArticleHtml,type ArticlePart} from './wordpress-article';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
+import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
 import { VkPreview } from './vk-preview';
 import { InstagramFeedPreview } from './instagram-preview';
@@ -59,7 +59,7 @@ import { SocialPreviewColumns } from './social-preview-columns';
 import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
-import {newSocialVersion,readSocialVersions,postUrl,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
+import {newSocialVersion,readSocialVersions,postUrl,hasPublicationTitle,publicationTitle,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
 import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachmentFields} from './social-post-tools';
 import {SocialToolIcon} from './social-tool-icons';
 import {SocialPollPreview} from './social-poll';
@@ -269,6 +269,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   }, [flushers]);
 
   const {targets, content, formatKey, pictures} = version;
+  const isArticle = formatKey==='post' && targets.some(t=>t.platformKey==='wordpress');
   const story = formatKey==='story';
   const body = story ? '' : content.body;
   const {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings} = versionChecks(version,accounts,sizes);
@@ -279,7 +280,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     !['max','ok','odnoklassniki'].includes(t.platformKey) &&
     getProviderSettingsMeta(Providers.find(p=>p.identifier===t.platformKey)?.component)?.SettingsComponent);
   const hasSettings = !story && (settingsTargets.some(showsSocialPlatformSettings) || nativeTargets.length>0);
-  const youtube = targets.find(t=>t.platformKey==='youtube');
+  const showTitle = !story && targets.some(hasPublicationTitle);
   const settings = targets[0]?.settings || content.settings;
   const changeBody = (body: string) => {
     if (body===content.body) return;
@@ -288,6 +289,10 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   };
   const changeMedia = (media: Media[]) => {
     if (!sameSocialMedia(media,pictures)) update(v=>({...v,pictures:media}));
+  };
+  const changeArticle = (body:string,article:ArticlePart[])=>{
+    snapshots.current.set(version.key,body);
+    update(v=>({...v,article,content:{...v.content,body,format:'html'}}));
   };
   const appendMedia = (media: Media[]) => {
     const replace = cropTarget.current;
@@ -374,15 +379,22 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       {tooltip && <AccountTooltip {...tooltip}/>}
       {textWarnings.map(w=><span key={w.clientId} className="sr-only" id={w.noticeId}>{w.message}</span>)}
     </div>
-    {youtube && formatKey!=='story' && <label className="b-youtube-editor-title"><span>Заголовок</span>
-      <input aria-label="Заголовок видео YouTube" placeholder=" " maxLength={100} value={youtube.settings.title||''} disabled={disabled}
-        onChange={event=>changeSettings(t=>t.platformKey==='youtube',{title:event.target.value,type:youtube.settings.type||'public'})}/>
-    </label>}
+    {showTitle && <h1 className="b-social-editor-title">
+      <label>
+        <input aria-label="Заголовок публикации" placeholder=" " maxLength={targets.some(t=>t.platformKey==='youtube')?100:500}
+          value={publicationTitle(version)??''} disabled={disabled}
+          onChange={event=>{
+            const title = event.target.value;
+            update(v=>({...v,content:{...v.content,title}}));
+          }}/>
+        <span>Заголовок</span>
+      </label>
+    </h1>}
     <IntegrationContext.Provider value={{
       controlledCurrent:targets.length ? integration.id : 'global', integration, allIntegrations:[integration], date:newDayjs(),
       value:[{content:body,image:pictures}],
     }}>
-      <fieldset disabled={readOnly} className="b-social-editor" data-format={formatKey}>
+      <fieldset disabled={readOnly} className="b-social-editor" data-format={formatKey} data-article={isArticle}>
         <SocialNativeEditor hideEmoji
           extraTools={story ? null : <SocialEmoji disabled={disabled} insert={value=>textCommands.current?.insertText(value)}/>}
           informationOverride={story ? null : <div className="b-social-counters">
@@ -392,10 +404,14 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           textEditor={({onFiles,registerCommands})=>{
             if (story) return null;
             uploadFiles.current=onFiles;
-            return <SocialBlockEditor key={editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
+            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision:editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
               textCommands.current=commands;
               registerCommands(commands);
             }}
+              article={isArticle?{
+                parts:version.article||[],
+                change:changeArticle,
+              }:undefined}
               limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
           }}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
@@ -504,12 +520,12 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   const max = platform==='max' && post;
   const threads = platform==='threads' && post;
   const youtube = platform==='youtube';
+  const postTitle = wordpress || youtube ? publicationTitle(version) : undefined;
   const tiktok = ['tiktok','tiktok-business'].includes(platform);
   const ok = ['ok','odnoklassniki'].includes(platform);
   const limit = limitFor(target,version);
   const meta = getProviderSettingsMeta(Providers.find(p=>p.identifier===platform)?.component);
   const Preview = meta?.CustomPreviewComponent || GeneralPreviewComponent;
-  const article = wordpress ? formatSocialPost(body,format,'wordpress') : null;
   const VideoPreview = formatKey==='short_video' ? YoutubeShortsPreview : YoutubeFeedPreview;
   const extras = formatKey==='story' ? null : <PostExtras version={version} platform={platform}/>;
   const location = version.location?.trim() ? {name:version.location,point:version.locationPoint} : undefined;
@@ -521,12 +537,13 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   else if (instagram) card = <InstagramFeedPreview {...props} location={location} firstComment={version.firstComment}/>;
   else if (max) card = <MaxPreview {...props}/>;
   else if (threads) card = <ThreadsPreview {...props} firstComment={version.firstComment}/>;
-  else if (youtube) card = <VideoPreview {...props} title={settings.title}/>;
+  else if (youtube) card = <VideoPreview {...props} title={postTitle}/>;
   else if (tiktok) card = <TiktokPreview {...props}/>;
   else if (ok) card = <OdnoklassnikiPreview {...props} location={location} key={mediaKey} formatKey={formatKey}>{extras}</OdnoklassnikiPreview>;
-  else if (article) card = <div className="b-social-wordpress">
+  else if (wordpress) card = <div className="b-social-wordpress">
+    {postTitle && <h1>{postTitle}</h1>}
     {media.map(m=><VideoOrImage key={m.id} src={m.path} autoplay={false}/>)}
-    <RichPreview body={article.message} format={article.format}/>
+    <WordpressArticlePreview body={body} format={format} parts={version.article||[]}/>
   </div>;
   else card = <PreviewForm settings={settings}>
     <SocialPreview {...props} format={formatKey} platform={platform}>
@@ -604,6 +621,8 @@ export function SocialEditor({
   const snapshots = useRef(new Map<string,string>());
   const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
+  const sameDraft=(before:any,after:any)=>JSON.stringify([before.title,before.formatKey,before.publications])===
+    JSON.stringify([after.title,after.formatKey,after.publications]);
   const mediaState = useBttyData<any[]>(
     contentId ? '/content/' + contentId + '/assets' : null
   );
@@ -737,8 +756,11 @@ export function SocialEditor({
   };
   const selectAccounts = (version: SocialVersion, selection: AccountChoice[], checked: boolean) => {
     const ids = new Set(selection.map(a=>a.integrationId));
+    const removeAccounts = (v: SocialVersion) => ({
+      ...v,content:{...v.content,title:publicationTitle(v)},targets:v.targets.filter(t=>!ids.has(t.integrationId)),
+    });
     if (!checked) {
-      updateVersion(version.key,v=>({...v,targets:v.targets.filter(t=>!ids.has(t.integrationId))}));
+      updateVersion(version.key,removeAccounts);
       return;
     }
     // Keep an existing publication's identity when moving it to another editor.
@@ -756,7 +778,7 @@ export function SocialEditor({
     setVersions(rows=>rows.map(v=>{
       if (v.key===version.key) return {...v,targets:[...v.targets,...additions]};
       if (!v.targets.some(t=>ids.has(t.integrationId))) return v;
-      return {...v,targets:v.targets.filter(t=>!ids.has(t.integrationId))};
+      return removeAccounts(v);
     }));
   };
   const write = async (path: string, method: string, body: any) => {
@@ -836,12 +858,17 @@ export function SocialEditor({
           overrides:{...draft.content,settings:draft.content.settings||{},media}});
       }
       layout.push(group);
+      const postTitle = publicationTitle(draft);
       for (const t of draft.targets) {
         const targetSettings = {...t.settings};
+        const title = hasPublicationTitle(t) ? postTitle : t.title;
+        if (hasPublicationTitle(t) && title!==undefined) targetSettings.title=title;
         if (draft.formatKey==='story') delete targetSettings.bttyLinkPreview;
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
-          overrides:{...draft.content,body:storySource?'':draft.content.body,title:t.title,settings:targetSettings,media},
+          overrides:{...draft.content,body:storySource?'':t.platformKey==='wordpress'&&draft.formatKey==='post'
+            ? wordpressArticleHtml(draft.content.body,draft.article||[]) : draft.content.body,title,settings:targetSettings,
+            media},
         });
       }
     }
@@ -851,23 +878,16 @@ export function SocialEditor({
     else delete settings.bttyRubric;
     if (plan) settings.bttySchedule=plan;
     else delete settings.bttySchedule;
-    const fields = drafts.map(({firstComment,location,locationPoint,attachments})=>firstComment || location || Object.keys(attachments||{}).length
-      ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments} : null);
+    const fields = drafts.map(({firstComment,location,locationPoint,attachments,article})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
+      ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments,
+        ...(article?.length?{wordpressArticle:articleFields(article)}:{})} : null);
     if (fields.some(Boolean)) settings.bttyEditorFields=fields;
     else delete settings.bttyEditorFields;
     if (bound.length || settings.bttyEditorFields) settings.bttyPostVersions = layout;
     else delete settings.bttyPostVersions;
     const commonContent = {...common,settings,media:unassigned ? frozen.get(base.key) : common.media || []};
     const latest = await request('/content/' + owner);
-    if (
-      original &&
-      JSON.stringify([
-        original.title,
-        original.formatKey,
-        original.publications,
-      ]) !==
-        JSON.stringify([latest.title, latest.formatKey, latest.publications])
-    )
+    if (original && !sameDraft(original,latest))
       throw new Error(
         'Во время загрузки файлов материал изменился. Сохранение остановлено; ваш текст остаётся в редакторе.'
       );

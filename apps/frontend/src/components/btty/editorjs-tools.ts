@@ -2,7 +2,7 @@ import {cleanBlockHtml,SocialBlock,editorJsHtmlRules} from './editorjs-content';
 import {referenceIcons} from './reference-icons';
 import type {API,BlockAPI} from '@editorjs/editorjs';
 const icon=(name:keyof typeof referenceIcons)=>{const i=referenceIcons[name];return `<svg viewBox="${i.viewBox}" fill="${i.fill}" width="20" height="20">${i.body}</svg>`;};
-type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void};
+type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void;article?:boolean};
 
 function emptyItem(element:HTMLElement){
  return !element.textContent?.replace(/[\u200b\ufeff]/g,'').trim()&&!element.querySelector('ul,ol,img');
@@ -163,8 +163,8 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
 }
 
 type BlockFormat='ul'|'ol'|'blockquote'|'pre';
-type BlockTag=BlockFormat|'p'|'h3';
-const blockNames:Record<BlockTag,string>={p:'paragraph',h3:'heading',ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'};
+type BlockTag=BlockFormat|'p'|'h1'|'h2'|'h3';
+const blockNames:Record<BlockTag,string>={p:'paragraph',h1:'heading',h2:'heading',h3:'heading',ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'};
 
 function plainBlockText(root:HTMLElement){
  const copy=root.cloneNode(true) as HTMLElement;
@@ -180,7 +180,7 @@ export function formattedBlockData(root:HTMLElement,tag:BlockTag):SocialBlock['d
  if(tag==='pre'||source==='pre'){
   const escaped=document.createElement('div');escaped.textContent=plainBlockText(root);text=escaped.innerHTML;
  }else if(source==='ul'||source==='ol'){
-  if(tag==='p'||tag==='h3')text=Array.from(root.children).map(li=>cleanBlockHtml(li.innerHTML)).join('<br>');
+  if(tag==='p'||tag.startsWith('h'))text=Array.from(root.children).map(li=>cleanBlockHtml(li.innerHTML)).join('<br>');
   else if(tag==='blockquote')text=`<${source}>${text}</${source}>`;
  }
  if((tag==='ul'||tag==='ol')&&source!=='ul'&&source!=='ol')text=`<li>${text}</li>`;
@@ -202,13 +202,16 @@ export function socialBlockTools(controls:BlockControls){
  // conversion submenu and duplicate move/delete commands on these tools.
  return Object.fromEntries(formats.map(({tag,title})=>[blockNames[tag],{
   class:blockTool(tag,title,tag==='ul'||tag==='ol'?'<li></li>':'',controls),
-  toolbox:false,tunes:false,
+  toolbox:!controls.article?false:tag==='h3'?['h1','h2','h3'].map(level=>({
+   title:'Заголовок '+level.toUpperCase(),icon:formats[0].icon,data:{tag:level,text:''},
+  })):{title,icon:formats.find(f=>f.tag===tag)!.icon},
+  tunes:false,
   inlineToolbar:tag==='pre'?['listBullet','listNumber','quoteBlock','preBlock']:true,
  }]));
 }
 
 function blockSettings(api:API,block:BlockAPI,root:HTMLElement,controls:BlockControls){
- const current=/^h[1-6]$/.test(root.dataset.bttyTag||'')?'h3':root.dataset.bttyTag;
+ const current=!controls.article&&/^h[1-6]$/.test(root.dataset.bttyTag||'')?'h3':root.dataset.bttyTag;
  const index=api.blocks.getBlockIndex(block.id);
  const run=(action:(index:number)=>void)=>{
   const at=api.blocks.getBlockIndex(block.id);
@@ -229,8 +232,12 @@ function blockSettings(api:API,block:BlockAPI,root:HTMLElement,controls:BlockCon
   api.blocks.move(target,at);
   api.caret.setToBlock(block,'end');
  });
- const items=formats.filter(({tag})=>tag!==current).map(({tag,title,icon})=>({
-  name:blockNames[tag],title,icon,onActivate:()=>change(tag),
+ const choices=controls.article ? [
+  ...(['h1','h2','h3'] as const).map(tag=>({...formats[0],tag,title:'Заголовок '+tag.toUpperCase()})),
+  ...formats.slice(1),
+ ] : formats;
+ const items=choices.filter(({tag})=>tag!==current).map(({tag,title,icon})=>({
+  name:controls.article&&tag.startsWith('h')?tag:blockNames[tag],title,icon,onActivate:()=>change(tag),
  }));
  return [
   ...items,
@@ -327,6 +334,7 @@ export function markTool(tag:string,title:string,name:keyof typeof referenceIcon
 
 // Decorate public Editor.js UI nodes only; retain its commands/keyboard engine.
 export function decorateEditorJsUi(holder:HTMLElement){
+ for(const button of Array.from(holder.querySelectorAll('.ce-toolbar__plus')))button.setAttribute('aria-label','Добавить блок');
  const buttons:[string,string,keyof typeof referenceIcons][]=[['button[data-item-name="bold"]','Жирный','bold'],['button.ce-inline-tool--italic','Курсив','italic'],['button.ce-inline-tool--link','Ссылка','link']];
  for(const [selector,label,name] of buttons)for(const button of Array.from(holder.querySelectorAll(selector))){
   button.setAttribute('aria-label',label);button.setAttribute('title',label);

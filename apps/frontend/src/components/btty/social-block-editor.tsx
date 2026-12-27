@@ -5,23 +5,44 @@ import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSoc
 import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
+import {articleTool} from './editorjs-article';
+import {articleBlocks,type ArticleBlock,type ArticlePart} from './wordpress-article';
 
-export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands,limitWarnings=[],onReady}:{
+type ArticleEditor={
+ parts:ArticlePart[];
+ change:(body:string,parts:ArticlePart[])=>void;
+};
+
+export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands,limitWarnings=[],onReady,article}:{
+ article?:ArticleEditor;
  value:string;onChange:(html:string)=>void;readOnly?:boolean;onFiles:(files:File[])=>void;
  flushRef:React.MutableRefObject<(()=>void)|undefined>;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void;
  limitWarnings?:SocialTextWarning[];onReady?:()=>void;
 }){
  const holder=useRef<HTMLDivElement>(null),instance=useRef<any>(undefined);
- const latest=useRef({onChange,readOnly,onFiles,onReady});latest.current={onChange,readOnly,onFiles,onReady};
+ const latest=useRef({onChange,readOnly,onFiles,onReady,article});latest.current={onChange,readOnly,onFiles,onReady,article};
  const [error,setError]=useState(false);
  useEffect(()=>{
   const target=holder.current!;let disposed=false,ready=false,last='',editor:any;
   let releaseSelection:(()=>void)|undefined;
+  const articleData=new WeakMap<HTMLElement,ArticleBlock>();
+  const collect=()=>{
+   const blocks:SocialBlock[]=[],parts:ArticlePart[]=[];
+   for(const el of Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block,.b-article-block'))){
+    const block=articleData.get(el);
+    if(block)parts.push({after:blocks.length,block:structuredClone(block)});
+    else blocks.push({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}});
+   }
+   const html=socialBlocksToHtml(blocks);
+   return {html,parts,signature:article?JSON.stringify([html,parts]):html};
+  };
   const publish=()=>{
    if(!ready||disposed||latest.current.readOnly)return;
-   const blocks=Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}}));
-   const html=socialBlocksToHtml(blocks);
-   if(html!==last){last=html;latest.current.onChange(html);}
+   const {html,parts,signature}=collect();
+   if(signature===last)return;
+   last=signature;
+   if(latest.current.article)latest.current.article.change(html,parts);
+   else latest.current.onChange(html);
   };
   flushRef.current=publish;
   let savedRange:Range|undefined;
@@ -49,6 +70,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   const onInput=()=>publish();target.addEventListener('input',onInput,true);
   const onPaste=(event:ClipboardEvent)=>{
    if(!ready||latest.current.readOnly){event.preventDefault();return;}
+   if(event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement){event.stopPropagation();return;}
    const files=Array.from(event.clipboardData?.files||[]);
    if(files.length){event.preventDefault();event.stopPropagation();latest.current.onFiles(files);return;}
    const text=event.clipboardData?.getData('text/plain')||'',html=socialClipboardHtml(text,event.clipboardData?.getData('text/html')||'');
@@ -67,9 +89,12 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   target.addEventListener('paste',onPaste,true);
   void import('@editorjs/editorjs').then(async({default:EditorJS})=>{
    if(disposed)return;
-   const blockControls={roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
+   const blockControls={article:!!article,roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
    const tools:any={
     ...socialBlockTools(blockControls),
+    ...(article?{article:{class:articleTool({
+     ...blockControls,
+    },articleData),inlineToolbar:false,tunes:false}}:{}),
     listBullet:blockFormatTool('ul','Маркированный список','bullet',blockControls),
     listNumber:blockFormatTool('ol','Нумерованный список','ordered',blockControls),
     quoteBlock:blockFormatTool('blockquote','Цитата','quote',blockControls),
@@ -79,17 +104,17 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    };
    editor=new EditorJS({holder:target,tools,defaultBlock:'paragraph',minHeight:180,autofocus:false,readOnly:!!latest.current.readOnly,
     inlineToolbar:['listBullet','listNumber','bold','italic','underline','strike','link','quoteBlock','spoiler','inlineCode','preBlock'],
-    data:{blocks:htmlToSocialBlocks(value)},onChange:publish,
+    data:{blocks:article?articleBlocks(value,article.parts):htmlToSocialBlocks(value)},onChange:publish,
     i18n:{messages:{ui:{blockTunes:{toggler:{'Click to tune':'Настройки блока','or drag to move':'или перетащите'}},inlineToolbar:{converter:{'Convert to':'Преобразовать'}},toolbar:{toolbox:{Add:'Добавить блок'}}},toolNames:{Text:'Текст',Heading:'Заголовок',List:'Список',Quote:'Цитата',Code:'Код',Link:'Ссылка',Bold:'Жирный',Italic:'Курсив'},tools:{link:{'Add a link':'Вставьте ссылку'}}}},
    } as any);
    instance.current=editor;await editor.isReady;
    if(disposed){editor.destroy?.();return;}
    releaseSelection=bindSocialBlockSelection(target,editor,blockControls.canEdit,blockControls.changed);
-   last=socialBlocksToHtml(Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})));
+   last=collect().signature;
    decorateEditorJsUi(target);ready=true;queuePosition();
   }).catch(()=>{if(!disposed)setError(true);}).finally(()=>{if(!disposed)latest.current.onReady?.();});
   return()=>{disposed=true;ready=false;releaseSelection?.();cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
  },[]);
  useEffect(()=>{let active=true;const editor=instance.current;if(editor)void editor.isReady.then(()=>{if(active&&editor.readOnly.isEnabled!==!!readOnly)return editor.readOnly.toggle(!!readOnly);}).catch(()=>{});return()=>{active=false;};},[readOnly]);
- return <div className="b-social-block-editor">{error&&<p role="alert">Не удалось загрузить Editor.js. Исходный текст остаётся в материале; обновите страницу перед редактированием.</p>}<div ref={holder} aria-label="Текст публикации"/>{!error&&<SocialTextLimitAnnotations holder={holder} body={value} warnings={limitWarnings}/>}{error&&<div className="b-editorjs-fallback" dangerouslySetInnerHTML={{__html:cleanBlockHtml(value)}}/>}</div>;
+ return <div className="b-social-block-editor" data-article={!!article}>{error&&<p role="alert">Не удалось загрузить Editor.js. Исходный текст остаётся в материале; обновите страницу перед редактированием.</p>}<div ref={holder} aria-label="Текст публикации"/>{!error&&<SocialTextLimitAnnotations holder={holder} body={value} warnings={limitWarnings}/>}{error&&<div className="b-editorjs-fallback" dangerouslySetInnerHTML={{__html:cleanBlockHtml(value)}}/>}</div>;
 }

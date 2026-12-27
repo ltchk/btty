@@ -577,6 +577,67 @@ test.each(['Опубликовать','Запланировать','Из мен�
  expect(mockRequest.mock.calls.some(([path])=>path.includes('/dispatch/confirm'))).toBe(false);
 });
 
+test.each(['wordpress','youtube'])('the shared field reads the saved %s title even when the body has a heading',async platformKey=>{
+ const account={integrationId:platformKey,platformKey,name:platformKey,status:'VERIFIED',formats:['post']};
+ mockAccounts.push(account);
+ try{
+   const content={body:'<h2>Раздел</h2>',format:'html',settings:{title:'Сохранённый заголовок'}};
+   mockLoaded={id:'loaded-social',type:'SOCIAL',title:'Материал',version:1,formatKey:'post',
+     common:{content:{body:'',format:'html'}},publications:[{...account,id:'p',clientId:'c',formatKey:'post',kind:'STANDALONE',content}]};
+   render(<SocialEditor contentId="loaded-social"/>);
+   const field=await screen.findByRole('textbox',{name:'Заголовок публикации'});
+   expect(field).toHaveProperty('value','Сохранённый заголовок');
+   expect(text().value).toBe('<h2>Раздел</h2>');
+   add();pick(platformKey,2);
+   expect(version(2).getByRole('textbox',{name:'Заголовок публикации'})).toHaveProperty('value','Сохранённый заголовок');
+ } finally {mockAccounts.pop();}
+});
+
+test('one title above the body follows WordPress and YouTube in the same version and survives saving',async()=>{
+ const channels=['wordpress','youtube'];
+ mockAccounts.push(...channels.map(platformKey=>({integrationId:platformKey,platformKey,name:platformKey,status:'VERIFIED',formats:['post']})));
+ let saved:any;
+ mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
+   if(method==='POST' && path==='/content')return {id:'new-social'};
+   if(method==='PATCH'){saved=data;return {};}
+   return {id:'new-social',type:'SOCIAL',version:saved?2:1,formatKey:'post',title:'Черновик',
+     common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides}))};
+ });
+ const field=()=>version().getByRole('textbox',{name:'Заголовок публикации'}) as HTMLInputElement;
+ try{
+   render(<SocialEditor/>);body('Текст');pick('Редакция');
+   expect(version().queryByRole('textbox',{name:'Заголовок публикации'})).toBeNull();
+   pick('wordpress');
+   expect(field().compareDocumentPosition(text()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+   fireEvent.change(field(),{target:{value:'Первый заголовок'}});
+   expect(document.querySelector('.b-social-wordpress h1')?.textContent).toBe('Первый заголовок');
+   pick('youtube');
+   expect(field().value).toBe('Первый заголовок');
+   expect(field().maxLength).toBe(100);
+   fireEvent.change(field(),{target:{value:'Общий заголовок'}});
+   expect(document.querySelector('.b-youtube-title')?.textContent).toBe('Общий заголовок');
+   expect(document.querySelector('.b-social-wordpress h1')?.textContent).toBe('Общий заголовок');
+   pick('wordpress');
+   expect(field().value).toBe('Общий заголовок');
+   pick('wordpress');
+   fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+   await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+   for(const destination of saved.destinations){
+     expect(destination.overrides.body).toBe('Текст');
+     if(destination.platformKey==='telegram')expect(destination.overrides.settings.title).toBeUndefined();
+     else expect(destination.overrides).toMatchObject({title:'Общий заголовок',settings:{title:'Общий заголовок'}});
+   }
+   cleanup();mockLoaded=await mockRequest('/content/new-social');
+   render(<SocialEditor contentId="loaded-social"/>);
+   await waitFor(()=>expect(field().value).toBe('Общий заголовок'),{timeout:10000});
+   expect(text().value).toBe('Текст');
+   pick('wordpress');pick('youtube');
+   expect(version().queryByRole('textbox',{name:'Заголовок публикации'})).toBeNull();
+   pick('youtube');
+   expect(field().value).toBe('Общий заголовок');
+ } finally {mockAccounts.splice(-channels.length);}
+});
+
 test('draft with no accounts uses only BTTY content API, without fabricated WordPress/MASTER targets',async()=>{
   let saved:any;
   mockRequest.mockImplementation(async(path:string,method='GET',body:any)=>{

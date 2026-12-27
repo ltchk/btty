@@ -1,0 +1,114 @@
+import {postUrl} from './social-versions';
+import {htmlToSocialBlocks, socialBlocksToHtml, type SocialBlock} from './editorjs-content';
+
+export type ArticleBlock =
+  | {kind:'checklist'; items:{text:string; checked:boolean}[]}
+  | {kind:'table'; rows:string[][]; headings:boolean}
+  | {kind:'file'; url:string; title:string}
+  | {kind:'spoiler'; title:string; text:string}
+  | {kind:'delimiter'};
+export type ArticlePart = {after:number; block:ArticleBlock};
+
+export function newArticleBlock(kind:ArticleBlock['kind']):ArticleBlock {
+  switch(kind) {
+    case 'checklist': return {kind,items:[{text:'',checked:false}]};
+    case 'table': return {kind,rows:[['',''],['','']],headings:false};
+    case 'file': return {kind,url:'',title:''};
+    case 'spoiler': return {kind,title:'',text:''};
+    case 'delimiter': return {kind};
+  }
+}
+
+export function readArticleParts(value:unknown):ArticlePart[] {
+  if(!Array.isArray(value)) return [];
+  const parts:ArticlePart[]=[];
+  const string=(input:unknown)=>typeof input==='string' ? input : '';
+  for(const entry of value) {
+    const b=entry?.block;
+    if(!Number.isSafeInteger(entry?.after)||entry.after<0||!b) continue;
+    let block:ArticleBlock;
+    switch(b.kind) {
+      case 'checklist':
+        if(!Array.isArray(b.items)||!b.items.length) continue;
+        block={kind:b.kind,items:b.items.map((item:any)=>({text:string(item?.text),checked:item?.checked===true}))};
+        break;
+      case 'table':
+        if(!Array.isArray(b.rows)||!b.rows.length||!b.rows[0]?.length||
+          !b.rows.every((row:unknown)=>Array.isArray(row)&&row.length===b.rows[0].length)) continue;
+        block={kind:b.kind,rows:b.rows.map((row:unknown[])=>row.map(string)),headings:b.headings===true};
+        break;
+      case 'file': {
+        block={kind:b.kind,url:string(b.url),title:string(b.title)};
+        break;
+      }
+      case 'spoiler': block={kind:b.kind,title:string(b.title),text:string(b.text)}; break;
+      case 'delimiter': block={kind:b.kind}; break;
+      default: continue;
+    }
+    parts.push({after:entry.after,block});
+  }
+  return parts;
+}
+
+export function articleBlocks(body:string, parts:ArticlePart[]) {
+  const text=body ? htmlToSocialBlocks(body) : [];
+  const blocks:(SocialBlock|{type:'article';data:ArticleBlock})[]=[];
+  let index=0;
+  for(const part of parts) {
+    while(index<Math.min(part.after,text.length)) blocks.push(text[index++]);
+    blocks.push({type:'article',data:part.block});
+  }
+  blocks.push(...text.slice(index));
+  return blocks.length?blocks:htmlToSocialBlocks('');
+}
+
+const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const lines=(value:string)=>escape(value).replace(/\n/g,'<br>');
+
+export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
+  if(!parts.length) return body;
+  const render=(block:ArticleBlock)=>{
+    switch(block.kind) {
+      case 'checklist': return '<ul class="btty-article-checklist">'+block.items.map(item=>
+        '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';
+      case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((row,i)=>{
+        const tag=i===0&&block.headings?'th':'td';
+        return '<tr>'+row.map(cell=>'<'+tag+'>'+lines(cell)+'</'+tag+'>').join('')+'</tr>';
+      }).join('')+'</tbody></table>';
+      case 'file': {
+        const url=postUrl(block.url);
+        return '<p class="btty-article-file">'+(url?'<a href="'+escape(url)+'">'+escape(block.title||url)+'</a>':'')+'</p>';
+      }
+      case 'spoiler': return '<p class="btty-article-spoiler"><span>'+escape(block.title||'Показать текст')+'</span><span>'+lines(block.text)+'</span></p>';
+      case 'delimiter': return '<hr class="btty-article-delimiter">';
+    }
+  };
+  return articleBlocks(body,parts).map(b=>b.type==='article' ? render(b.data as ArticleBlock) :
+    socialBlocksToHtml([b as SocialBlock])).join('');
+}
+
+export function sharedArticleText(html:string) {
+  if(!html.includes('btty-article-')) return html;
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  for(const el of Array.from(template.content.children)) {
+    if(Array.from(el.classList).some(name=>name.startsWith('btty-article-'))) el.remove();
+  }
+  return template.innerHTML;
+}
+
+// Editor fields have a 4,000 character limit per string.
+export function articleFields(parts:ArticlePart[]) {
+  return JSON.stringify(parts).match(/[\s\S]{1,4000}/g);
+}
+
+export function readArticleFields(chunks:unknown) {
+  if(!Array.isArray(chunks)||!chunks.every(s=>typeof s==='string')) return [];
+  try {
+    const parts=JSON.parse(chunks.join(''));
+    if(!Array.isArray(parts))return [];
+    return readArticleParts(parts);
+  } catch {
+    return [];
+  }
+}

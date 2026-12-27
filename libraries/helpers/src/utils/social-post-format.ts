@@ -106,6 +106,32 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
     return wordpress ? wrap(result, ordered ? 'ol' : 'ul', ordered && start !== 1 ? ' start="' + start + '"' : '') : result;
   }
 
+  // Article-only blocks are encoded in canonical HTML. Reconstruct the
+  // permitted markup instead of forwarding arbitrary classes or attributes.
+  function wordpressBlock(node:SocialPostNode,kind:string):Piece {
+    const children=node.childNodes||[];
+    const empty={text:'',html:'',runs:[]};
+    if(kind==='delimiter'&&node.tagName==='hr') return {...empty,html:'<hr>'};
+    if(kind==='checklist'&&node.tagName==='ul') {
+      const rows=children.filter(n=>n.tagName==='li').map(n=>wrap(inline(n),'li'));
+      return wrap(combine(rows,'\n'),'ul',' class="btty-article-checklist"');
+    }
+    if(kind==='table'&&node.tagName==='table') {
+      const rows=children.filter(n=>n.tagName==='tbody').flatMap(n=>n.childNodes||[])
+        .filter(row=>row.tagName==='tr').map(row=>wrap(combine((row.childNodes||[])
+          .filter(cell=>cell.tagName==='th'||cell.tagName==='td')
+          .map(cell=>wrap(inline(cell),cell.tagName!)),'\t'),'tr'));
+      return wrap(wrap(wrap(combine(rows,'\n'),'tbody'),'table'),'figure',' class="wp-block-table"');
+    }
+    if(node.tagName!=='p')return empty;
+    if(kind==='file')return wrap(inline(node),'p',' class="wp-block-file"');
+    const spans=children.filter(n=>n.tagName==='span');
+    if(kind==='spoiler'&&spans.length===2) {
+      return wrap(combine([wrap(inline(spans[0]),'summary'),inline(spans[1])],'\n'),'details');
+    }
+    return empty;
+  }
+
   const parts: Piece[] = [];
   let pending: Piece[] = [];
   const flush = () => {
@@ -115,6 +141,12 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
   };
   for (const node of nodes) {
     const tag = node.tagName || '';
+    const article=(attribute(node,'class')||'').match(/^btty-article-(table|checklist|file|spoiler|delimiter)(?:\s|$)/);
+    if(article){
+      flush();
+      if(wordpress)parts.push(wordpressBlock(node,article[1]));
+      continue;
+    }
     if (!blocks.has(tag)) {
       pending.push(inline(node));
       continue;

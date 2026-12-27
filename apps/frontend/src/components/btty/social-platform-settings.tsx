@@ -56,10 +56,9 @@ function TiktokPrivacy({targets,onChange}:{targets:Target[];onChange:SettingChan
  return <div className="b-youtube-privacy" role="radiogroup" aria-label="Статус конфиденциальности TikTok"><div>Статус конфиденциальности TikTok</div>{[['PUBLIC_TO_EVERYONE','Общедоступный для всех'],['MUTUAL_FOLLOW_FRIENDS','Взаимные друзья-подписчики'],['SELF_ONLY','Только для себя']].map(([value,label])=><label className="b-social-setting-row" key={value}><input type="radio" name={group} value={value} checked={current===value} onChange={()=>onChange('privacy_level',tiktokPlatforms,value)}/><span className="b-social-setting-radio" aria-hidden="true"/><span>{label}</span></label>)}</div>;
 }
 function WordpressSettings({target,onChange}:{target:Target;onChange:(key:string,value:string)=>void}){
- const {title='',type='posts',status='publish'}=target.settings||{};
+ const {type='posts',status='publish'}=target.settings||{};
  return <div className="b-social-wordpress-settings" role="group" aria-label={target.name||'WordPress'}>
    <strong>{target.name||'WordPress'}</strong>
-   <label>Заголовок<input value={title} onChange={event=>onChange('title',event.target.value)}/></label>
    <label>Тип материала<select value={type} onChange={event=>onChange('type',event.target.value)}>
      <option value="posts">Запись</option><option value="pages">Страница</option>
      {!['posts','pages'].includes(type)&&<option value={type}>{type}</option>}

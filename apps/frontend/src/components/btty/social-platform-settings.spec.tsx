@@ -12,10 +12,8 @@ test('Threads and WordPress use one settings panel and only the selected blog re
  expect(ai.getAttribute('aria-checked')).toBe('mixed');
  fireEvent.click(ai);
  expect(onChange).toHaveBeenLastCalledWith('made_with_ai',['youtube','threads'],true);
- const title=screen.getByRole('textbox',{name:'Заголовок'});
- expect(panel.contains(title)).toBe(true);
- fireEvent.change(title,{target:{value:'Новый заголовок'}});
- expect(onAccountChange).toHaveBeenLastCalledWith('blog','title','Новый заголовок');
+ expect(panel.contains(screen.getByRole('combobox',{name:'Статус'}))).toBe(true);
+ expect(panel.querySelector('input:not([type="checkbox"]):not([type="radio"])')).toBeNull();
  fireEvent.change(screen.getByRole('combobox',{name:'Статус'}),{target:{value:'private'}});
  expect(onAccountChange).toHaveBeenLastCalledWith('blog','status','private');
  rerender(<SocialPlatformSettings targets={[targets[1]]} onChange={onChange} onClose={()=>{}}/>);

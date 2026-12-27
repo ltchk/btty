@@ -1,3 +1,5 @@
+import {readArticleFields,sharedArticleText,type ArticlePart} from './wordpress-article';
+
 export type Media = { id: string; path: string; frozen?: boolean };
 export type Content = {
   title?: string;
@@ -74,6 +76,7 @@ export function readLocationPoint(value: unknown): LocationPoint | undefined {
 }
 
 export type SocialVersion = {
+  article?: ArticlePart[];
   key: string;
   draftId?: string;
   firstComment?: string;
@@ -86,6 +89,18 @@ export type SocialVersion = {
   targets: Destination[];
 };
 
+export const hasPublicationTitle = (target: Pick<Destination,'platformKey'>) =>
+  target.platformKey==='wordpress' || target.platformKey==='youtube';
+
+export function publicationTitle(version: SocialVersion): string | undefined {
+  if (typeof version.content.title==='string') return version.content.title;
+  // Existing drafts stored the title on each provider, including local recovery copies.
+  for (const target of version.targets.filter(hasPublicationTitle)) {
+    if (typeof target.settings.title==='string') return target.settings.title;
+    if (typeof target.title==='string') return target.title;
+  }
+}
+
 export function newSocialVersion(key: string, formatKey: string, source?: SocialVersion): SocialVersion {
   return {
     key,
@@ -94,7 +109,9 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
     location: source?.location,
     locationPoint: source?.locationPoint,
     attachments: source?.attachments,
-    content: {body: source?.content.body || '', format: source?.content.format || 'html'},
+    article: source?.article,
+    content: {body: source?.content.body || '', format: source?.content.format || 'html',
+      title: source && publicationTitle(source)},
     pictures: source?.pictures.map(media => ({...media})) || [],
     targets: [],
   };
@@ -118,11 +135,13 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
     .map((p: any) => [JSON.stringify([p.integrationId,p.formatKey]), p.clientId]));
   const versions: SocialVersion[] = [];
   const append = (p: any, group?: SocialVersion) => {
-    const {body, format, title} = p.content;
+    const {format, title} = p.content;
+    const body = p.platformKey==='wordpress'
+      ? sharedArticleText(p.content.body) : p.content.body;
     const media = pictures(p.content);
     if (p.platformKey === null && !p.integrationId) {
       versions.push({key:p.clientId, draftId:p.clientId, formatKey:p.formatKey,
-        content:{body,format,settings:p.content.settings},pictures:media,targets:[]});
+        content:{body,format,title,settings:p.content.settings},pictures:media,targets:[]});
       remaining.delete(p.clientId);
       return;
     }
@@ -160,6 +179,7 @@ export function readSocialVersions(item: any, path: (id: string) => string): Soc
           versions[start].locationPoint=readLocationPoint(fields.locationPoint);
         }
         versions[start].attachments=readAttachments(fields);
+        if(fields.wordpressArticle) versions[start].article=readArticleFields(fields.wordpressArticle);
       }
     }
   }

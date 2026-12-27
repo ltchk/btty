@@ -40,6 +40,10 @@ export const errorText = (status: number, code = '') => {
   if (code === 'BTTY_TIMEZONE_OFFSET_MISMATCH')
     return 'Выбранное время не соответствует часовому поясу.';
   const guidance: Record<string, string> = {
+    BTTY_POLZA_DISABLED: 'Polza.ai не подключена для этого проекта.',
+    BTTY_POLZA_LIMIT: 'Проверьте баланс и лимит ключа Polza.ai.',
+    BTTY_POLZA_BUSY: 'Запрос уже выполняется или превышен лимит частоты. Повторите позже.',
+    BTTY_POLZA_UNAVAILABLE: 'Polza.ai не вернула результат. Повторите позже.',
     BTTY_FORMAT_UNSUPPORTED: 'Аккаунт не поддерживает выбранный тип публикации. Выберите другой формат или снимите выбор аккаунта.',
     BTTY_FORMAT_UNVERIFIED_OR_UNSUPPORTED:
       'Формат не подтверждён для выбранного аккаунта. Можно сохранить черновик или выбрать другой формат.',

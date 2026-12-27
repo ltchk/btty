@@ -10,6 +10,7 @@ import { contentSchema } from '../editorial/contracts';
 import { BttyAssetsService } from '../editorial/assets.service';
 import { assertContentEditable, lockContent, isTransactionConflict } from '../delivery/write-lock';
 import { assertContentMember } from './access';
+import { runQuickCommand } from './quick-commands';
 import { BttyCapabilitiesService } from './capabilities.service';
 import { createArticleMaterialSchema, createSocialMaterialSchema, resolveSocialContent, socialOverridesSchema } from './contracts';
 import { contentPageSchema, duplicateMaterialSchema, patchMaterialSchema, restoreMaterialSchema } from './api-contracts';
@@ -19,6 +20,10 @@ const conflict=(code:string)=>new ConflictException({code});
 @Injectable()
 export class BttyContentService {
  constructor(private readonly db:PrismaService,private readonly cases:BttyCasesService,private readonly assets:BttyAssetsService,private readonly capabilities:BttyCapabilitiesService){}
+ async quickCommand(org:string,actor:string,input:unknown){
+  await this.db.$transaction(tx=>assertContentMember(tx,org,actor,true));
+  return runQuickCommand(org,actor,input);
+ }
  private async item(tx:Tx,org:string,id:string){const c=await tx.bttyContentItem.findFirst({where:{id,organizationId:org}});if(!c)throw new NotFoundException();return c;}
  private async head(tx:Tx,org:string,p:any){return tx.bttyRevision.findUniqueOrThrow({where:{organizationId_publicationId_number:{organizationId:org,publicationId:p.id,number:p.version}}});}
  private async result(tx:Tx,org:string,id:string){const c=await this.item(tx,org,id);return {id:c.id,type:c.type,version:c.version};}

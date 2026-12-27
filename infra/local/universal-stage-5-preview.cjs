@@ -12,7 +12,7 @@ const {IntegrationManager}=require(dist+'libraries/nestjs-libraries/src/integrat
 const {BTTY_PROVIDER_METADATA,BttyCapabilitiesService:Caps}=require(dist+'libraries/btty/src/content/capabilities.service');
 const {nativeProviderMetadata}=require(dist+'libraries/btty/src/content/native-validation');
 const Cases=own('cases/cases.service','BttyCasesService'),Editorial=own('editorial/editorial.service','BttyEditorialService'),Assets=own('editorial/assets.service','BttyAssetsService'),Content=own('content/content.service','BttyContentService'),Workspace=own('workspace/workspace.service','BttyWorkspaceService'),Snapshots=own('delivery/snapshots.service','BttySnapshotsService'),Review=own('delivery/review.service','BttyReviewService'),Delivery=own('delivery/delivery.service','BttyDeliveryService'),Clock=own('delivery/clock','BttyDeliveryClock'),Fake=own('delivery/fake-provider','BttyFakeProvider'),Eligibility=own('delivery/eligibility.service','BttyPublishingEligibility');
-const Guard=require(dist+'apps/backend/src/btty/session.guard').BttySessionGuard;
+const {BttySessionGuard:Guard,csrfFor}=require(dist+'apps/backend/src/btty/session.guard');
 const controllers=['content','cases','editorial','workspace','delivery'].map(f=>{const m=require(dist+'apps/backend/src/btty/'+f+'.controller');return Object.values(m).find(v=>typeof v==='function');});
 const manager=new IntegrationManager(),metadata=id=>nativeProviderMetadata(manager.getSocialIntegration(id));
 const stateFile='/stage5-report/fixtures.json';
@@ -62,6 +62,35 @@ let fixtures,sessions=new Map();
  }
  if(!fixtures.channels.includes(maxFixture.id)){fixtures.channels.push(maxFixture.id);fs.writeFileSync(stateFile,JSON.stringify(fixtures,null,2));}
  const cookieOptions={httpOnly:true,sameSite:'lax',path:'/'};
+ // Only the isolated fixture owner can provision a key. The file stays in
+ // the preview container, outside mounted content, reports and web roots.
+ const keyFile='/tmp/btty-14037-polza.key';
+ const installKey=key=>{
+  if(!/^pza_[A-Za-z0-9._-]{16,240}$/.test(key)) throw new Error('Invalid Polza credential');
+  process.env.BTTY_POLZA_API_KEY=key;
+  process.env.BTTY_POLZA_ORG_ID=fixtures.org;
+ };
+ if(fs.existsSync(keyFile)){
+  const stat=fs.lstatSync(keyFile);
+  assert.ok(stat.isFile()&&stat.uid===process.getuid()&&(stat.mode&0o077)===0);
+  installKey(fs.readFileSync(keyFile,'utf8'));
+ }
+ const readForm=express.urlencoded({extended:false,limit:'1kb'});
+ const configurePolza=async(req,res)=>{
+  if(req.headers.host!=='localhost:14037'||req.user.id!==fixtures.actor||req.org.id!==fixtures.org) return res.sendStatus(403);
+  if(req.method==='POST')req.headers['x-btty-csrf']=req.body?.csrf;
+  await app.get(Guard).canActivate({switchToHttp:()=>({getRequest:()=>req})});
+  if(!['ADMIN','SUPERADMIN'].includes(req.bttyRole))return res.sendStatus(403);
+  if(process.env.BTTY_POLZA_API_KEY)return res.type('text').send('Polza.ai подключена');
+  if(req.method==='GET'){
+   res.set('Content-Security-Policy',"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+   return res.type('html').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Бэтти · 14037</title><form method="post" autocomplete="off"><input type="hidden" name="csrf" value="'+csrfFor(req)+'"><label>Ключ Polza.ai <input type="password" name="key" autocomplete="off" required></label><button>Подключить Polza.ai</button></form></html>');
+  }
+  if(req.method!=='POST'||typeof req.body?.key!=='string'||!/^pza_[A-Za-z0-9._-]{16,240}$/.test(req.body.key))return res.sendStatus(400);
+  fs.writeFileSync(keyFile,req.body.key,{mode:0o600,flag:'wx'});
+  installKey(req.body.key);
+  return res.type('text').send('Polza.ai подключена');
+ };
  app.use(async(req,res,next)=>{
   if(!['localhost:14037','localhost','127.0.0.1:3000'].includes(req.headers.host))return res.status(403).json({code:'PREVIEW_LOCALHOST_ONLY'});
   res.setHeader('Cache-Control','no-store');
@@ -74,6 +103,10 @@ let fixtures,sessions=new Map();
   const member=await db.userOrganization.findUnique({where:{userId_organizationId:{userId:actor,organizationId:orgId}}});
   if(!member||member.disabled)return res.status(403).json({code:'PREVIEW_PROJECT_FORBIDDEN'});
   req.user={id:actor};req.org={id:orgId};req.isOAuthApp=false;
+  if(req.path==='/btty/v1/preview/polza')return readForm(req,res,err=>{
+   if(err)return res.sendStatus(400);
+   configurePolza(req,res).catch(()=>res.sendStatus(403));
+  });
   if(req.path.startsWith('/btty/v1'))return next();
   if(req.method!=='GET'&&(req.headers.origin!==process.env.FRONTEND_URL||(member.role==='USER'&&req.path!=='/user/change-org')))return res.status(403).json({code:'PREVIEW_WRITE_FORBIDDEN'});
   if(req.path==='/user/self'){const user=await db.user.findUnique({where:{id:actor},select:{id:true,name:true,email:true,timezone:true,timezoneName:true,picture:true}});return res.json({...user,orgId,role:member.role,tier:'ULTIMATE',publicApi:'',totalChannels:fixtures.channels.length,impersonate:false,allowTrial:false,isTrailing:false,streakSince:null});}

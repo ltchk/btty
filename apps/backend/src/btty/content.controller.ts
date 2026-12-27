@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { BttyContentService } from '@btty/content/content.service';
+import { quickPrompts } from '@btty/content/quick-commands';
 import { BttyAssetsService } from '@btty/editorial/assets.service';
 import { pageSchema,parse } from '@btty/cases/contracts';
 import { BttySessionGuard } from './session.guard';
@@ -11,6 +12,8 @@ const requestKey=(key:unknown)=>parse(z.string().regex(/^[A-Za-z0-9._:-]{1,128}$
 export class BttyContentController {
  constructor(private readonly content:BttyContentService,private readonly assets:BttyAssetsService){}
  @Get('/capabilities') capabilities(@Req() r:any){return this.content.accountCapabilities(r.org.id,r.user.id);}
+ @Get('/quick-commands') quickCommands(@Req() r:any){return {scope:[r.org.id,r.user.id], prompts:quickPrompts};}
+ @Post('/quick-command') quickCommand(@Req() r:any,@Body() b:unknown){return this.content.quickCommand(r.org.id,r.user.id,b);}
  @Get() list(@Req() r:any,@Query() q:unknown){return this.content.list(r.org.id,r.user.id,q);}
  @Post() create(@Req() r:any,@Headers('idempotency-key') key:unknown,@Body() b:unknown){return this.content.create(r.org.id,r.user.id,requestKey(key),b);}
  @Get('/:id') get(@Req() r:any,@Param('id') id:string){return this.content.get(r.org.id,r.user.id,uuid(id));}

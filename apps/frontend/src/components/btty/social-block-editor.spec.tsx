@@ -2,11 +2,32 @@ import React from 'react';
 import {render,act,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import {SocialBlockEditor} from './social-block-editor';
 const mockInstances:any[]=[];
+let mockReady:Promise<void>|undefined;
 jest.mock('@editorjs/editorjs',()=>({__esModule:true,default:class{
- isReady=Promise.resolve();config:any;readOnly:any;caret={setToLastBlock:jest.fn()};destroy=jest.fn();
+ isReady=mockReady || Promise.resolve();config:any;readOnly:any;caret={setToLastBlock:jest.fn()};destroy=jest.fn();
  constructor(config:any){this.config=config;mockInstances.push(this);this.readOnly={isEnabled:config.readOnly,toggle:jest.fn((v:boolean)=>{this.readOnly.isEnabled=v;})};config.holder.innerHTML='';for(const block of config.data.blocks){const el=document.createElement('div');el.className='b-editorjs-block';el.dataset.bttyTag=block.data.tag||'p';el.innerHTML=block.data.text;config.holder.append(el);}}
 }}));
-afterEach(()=>{cleanup();mockInstances.length=0;});
+afterEach(()=>{cleanup();mockInstances.length=0;mockReady=undefined;});
+test('initialization signals readiness only after Editor.js resolves, including its error fallback',async()=>{
+ let resolve!:()=>void;
+ mockReady=new Promise<void>(done=>{resolve=done;});
+ const onReady=jest.fn();
+ const open=()=>render(<SocialBlockEditor value="<p>Текст</p>" onChange={jest.fn()} onFiles={jest.fn()}
+   flushRef={{current:undefined}} registerCommands={jest.fn()} onReady={onReady}/>);
+ open();
+ await waitFor(()=>expect(mockInstances).toHaveLength(1));
+ expect(onReady).not.toHaveBeenCalled();
+ await act(async()=>resolve());
+ expect(onReady).toHaveBeenCalledTimes(1);
+ cleanup();
+ let reject!:(error:Error)=>void;
+ mockReady=new Promise<void>((_,fail)=>{reject=fail;});
+ const view=open();
+ await waitFor(()=>expect(mockInstances).toHaveLength(2));
+ await act(async()=>reject(new Error('Editor unavailable')));
+ await waitFor(()=>expect(view.getByRole('alert')).toBeTruthy());
+ expect(onReady).toHaveBeenCalledTimes(2);
+});
 test('initial content never dirties the revision, input and pre-action flush publish synchronously to the latest recipient',async()=>{
  const onChange=jest.fn(),next=jest.fn(),flushRef={current:undefined as (()=>void)|undefined},commands=jest.fn();
  const {container,rerender,unmount}=render(<SocialBlockEditor value="<p>Исходный</p>" onChange={onChange} onFiles={jest.fn()} flushRef={flushRef} registerCommands={commands}/>);

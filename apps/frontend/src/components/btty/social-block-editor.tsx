@@ -6,9 +6,13 @@ import {socialClipboardHtml,pasteSocialBlocks} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
 import type {SocialTextWarning} from './social-text-limit-preview';
 
-export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands,limitWarnings=[]}:{value:string;onChange:(html:string)=>void;readOnly?:boolean;onFiles:(files:File[])=>void;flushRef:React.MutableRefObject<(()=>void)|undefined>;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void;limitWarnings?:SocialTextWarning[]}){
+export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,registerCommands,limitWarnings=[],onReady}:{
+ value:string;onChange:(html:string)=>void;readOnly?:boolean;onFiles:(files:File[])=>void;
+ flushRef:React.MutableRefObject<(()=>void)|undefined>;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void;
+ limitWarnings?:SocialTextWarning[];onReady?:()=>void;
+}){
  const holder=useRef<HTMLDivElement>(null),instance=useRef<any>(undefined);
- const latest=useRef({onChange,readOnly,onFiles});latest.current={onChange,readOnly,onFiles};
+ const latest=useRef({onChange,readOnly,onFiles,onReady});latest.current={onChange,readOnly,onFiles,onReady};
  const [error,setError]=useState(false);
  useEffect(()=>{
   const target=holder.current!;let disposed=false,ready=false,last='',editor:any;
@@ -81,7 +85,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    if(disposed){editor.destroy?.();return;}
    last=socialBlocksToHtml(Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})));
    decorateEditorJsUi(target);ready=true;queuePosition();
-  }).catch(()=>{if(!disposed)setError(true);});
+  }).catch(()=>{if(!disposed)setError(true);}).finally(()=>{if(!disposed)latest.current.onReady?.();});
   return()=>{disposed=true;ready=false;cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
  },[]);
  useEffect(()=>{let active=true;const editor=instance.current;if(editor)void editor.isReady.then(()=>{if(active&&editor.readOnly.isEnabled!==!!readOnly)return editor.readOnly.toggle(!!readOnly);}).catch(()=>{});return()=>{active=false;};},[readOnly]);

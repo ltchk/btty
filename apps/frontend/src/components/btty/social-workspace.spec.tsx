@@ -13,6 +13,7 @@ const mockAccounts = [
 ];
 let mockRole = 'ADMIN';
 let mockLoaded: any;
+let mockPendingEditors:(()=>void)[]|undefined;
 let mockFeedback: {error?:string;message?:string} = {};
 const mockRequest = jest.fn();
 const mockCommands = {scope:['test','editor'],prompts:{
@@ -45,7 +46,11 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
   // not replace its document. This catches hydration hidden by controlled mocks.
   const [document, setDocument] = require('react').useState(value);
   const editor = textEditor?.({onFiles:()=>{},registerCommands:()=>{}});
-  require('react').useEffect(()=>setDocument(value),[editor?.key,!!editor]);
+  require('react').useEffect(()=>{
+    setDocument(value);
+    if(mockPendingEditors && editor?.props.onReady) mockPendingEditors.push(editor.props.onReady);
+    else editor?.props.onReady?.();
+  },[editor?.key,!!editor]);
   // Native media callbacks may retain the closure from before a text/settings
   // update. They must still address the same version by its stable key.
   const retainedMediaChange = require('react').useRef(setImages).current;
@@ -69,6 +74,7 @@ beforeEach(()=>{
   globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}} as any;
   Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
   mockLoaded=undefined;
+  mockPendingEditors=undefined;
   mockFeedback={};
   mockRequest.mockResolvedValue({});
 });
@@ -77,6 +83,30 @@ afterEach(()=>{
  for(const key of Object.keys(localStorage)) if(key.startsWith('btty.social.backup.v1.')) localStorage.removeItem(key);
  localStorage.removeItem('btty.social.quick-commands.'+JSON.stringify(mockCommands.scope));
  localStorage.removeItem('btty.social.library.'+JSON.stringify(mockCommands.scope));
+});
+
+test('editor opening waits for all text fields before showing the restored workspace',()=>{
+ render(<SocialEditor/>);body('Первая версия');add();body('Вторая версия',2);cleanup();
+ mockPendingEditors=[];
+ const {container}=render(<SocialEditor/>);
+ const page=container.querySelector('.b-social-page')!;
+ expect(page.getAttribute('aria-busy')).toBe('true');
+ expect(mockPendingEditors).toHaveLength(2);
+ act(()=>mockPendingEditors![0]());
+ expect(page.getAttribute('data-opening')).toBe('true');
+ act(()=>mockPendingEditors![1]());
+ expect(page.getAttribute('data-opening')).toBe('false');
+ expect(text().value).toBe('Первая версия');
+ expect(text(2).value).toBe('Вторая версия');
+ add();
+ expect(page.getAttribute('data-opening')).toBe('false');
+});
+
+test('editor opening in Story does not wait for a text field',()=>{
+ const {container}=render(<SocialEditor initialFormat="story"/>);
+ expect(container.querySelector('.b-social-page')?.getAttribute('aria-busy')).toBe('false');
+ expect(screen.queryByLabelText('Текст публикации')).toBeNull();
+ expect(screen.getByRole('button',{name:'В черновик'})).toBeTruthy();
 });
 
 test('draft backup restores all unsaved versions, channels, uploaded media and schedule, then rolls back',()=>{
@@ -1057,6 +1087,7 @@ test('moving the only saved channel keeps its identity and the unassigned text o
 test('cold opening waits for hydration before mounting native initial-content editor',async()=>{
   const view=render(<SocialEditor contentId="loaded-social"/>);
   expect(screen.queryByLabelText('Текст публикации')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Запланировать'})).toBeNull();
   mockLoaded={id:'loaded-social',type:'SOCIAL',title:'Сохранённый материал',version:1,formatKey:'post',common:{content:{body:'Текст с сервера',format:'text',media:[]}},publications:[]};
   view.rerender(<SocialEditor contentId="loaded-social"/>);
   await waitFor(()=>expect(text().value).toBe('Текст с сервера'));

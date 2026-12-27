@@ -224,7 +224,8 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings};
 }
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice}: {
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady}: {
+  onReady?:()=>void;
   showAccountNotice:boolean;
   quickCommands: ReturnType<typeof useSocialQuickCommands>;
   version: SocialVersion;
@@ -391,7 +392,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           textEditor={({onFiles,registerCommands})=>{
             if (story) return null;
             uploadFiles.current=onFiles;
-            return <SocialBlockEditor key={editorRevision} value={body} registerCommands={commands=>{
+            return <SocialBlockEditor key={editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
               textCommands.current=commands;
               registerCommands(commands);
             }}
@@ -567,6 +568,9 @@ export function SocialEditor({
     [beforeRestore,setBeforeRestore] = useState<DraftSnapshot>(),
     [backupError,setBackupError] = useState(false),
     [editorGeneration,setEditorGeneration] = useState(0),
+    [prepared,setPrepared] = useState(false),
+    [readyVersions,setReadyVersions] = useState<string[]>([]),
+    [opened,setOpened] = useState(false),
     [rubric,setRubric] = useState<Rubric>(),
     [plan,setPlan] = useState<PostSchedule>(),
     [sendNow,setSendNow] = useState(false),
@@ -647,7 +651,9 @@ export function SocialEditor({
     setActionNotice(undefined);
   }
   useEffect(()=>{
-    if(!writable || !quickCommands.scope || !accounts.data || (contentId && !item) || item?.type==='ARTICLE') return;
+    if(!role || accounts.loading || accounts.error || quickCommands.loading || mediaState.loading || (contentId && !item)) return;
+    setPrepared(true);
+    if(!writable || !quickCommands.scope || !accounts.data || item?.type==='ARTICLE') return;
     const copy=new SocialDraftBackup(quickCommands.scope,item?.id,item?.version);
     backup.current=copy;
     try {
@@ -661,7 +667,11 @@ export function SocialEditor({
       setBackupError(true);
     }
     return ()=>{backup.current=undefined;};
-  },[writable,quickCommands.scope,accounts.data,item?.id,item?.version]);
+  },[role,writable,quickCommands.scope,quickCommands.loading,accounts.data,accounts.loading,accounts.error,mediaState.loading,item?.id,item?.version]);
+  useEffect(()=>{
+    if(prepared && !opened && versions.every(v=>v.formatKey==='story' || readyVersions.includes(v.key)))
+      setOpened(true);
+  },[prepared,opened,versions,readyVersions]);
   const currentVersions = () => versions.map(v=>snapshots.current.has(v.key)
     ? {...v,content:{...v.content,body:snapshots.current.get(v.key)!,format:'html'}} : v);
   useUnsaved(dirty||uploading);
@@ -1013,21 +1023,25 @@ export function SocialEditor({
       await request('/content/' + materialId.current + '/delivery-history')
     );
   }
+  const loadFailed = !prepared && (loaded.error || accounts.error || (!role && error));
+  const opening = tab==='edit' && !opened && !loadFailed && item?.type!=='ARTICLE';
   return (
     <BttyNativeLocale><section onClickCapture={flushAll} onPointerDownCapture={flushAll} onKeyDownCapture={flushAll}
-      onInputCapture={flushAll} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}>
+      onInputCapture={flushAll} className="b-social-page b-stack" data-mobile-pane={mobilePane} data-side-mode={sideMode} data-side-collapsed={sideCollapsed}
+      data-opening={opening} aria-busy={opening}>
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
-      {topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
+      {!opening && topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
         onCollapse={()=>{setSideCollapsed(value=>!value);setMobilePane('editor');}} />, topActions)}
-      {tab!=='edit' && <><LoadState {...loaded} /><LoadState {...accounts} /></>}
+      {opening && <div className="b-social-opening" role="status"><span className="sr-only">Загрузка редактора…</span></div>}
+      {(tab!=='edit' || loadFailed) && <><LoadState {...loaded} /><LoadState {...accounts} /></>}
       {item?.type === 'ARTICLE' ? (
         <Link href={'/btty/cases/' + item.caseId + '?tab=article'}>
           Открыть редактор статьи
         </Link>
       ) : (
         <>
-          {tab === 'edit' && (
+          {tab === 'edit' && prepared && (
             <SocialPreviewColumns empty={!versions.some(v=>v.targets.length)} collapsed={sideCollapsed}>
               <div className="b-social-edit-area">
                 <div className="b-social-compose-stack">
@@ -1039,6 +1053,7 @@ export function SocialEditor({
                     </button>
                   </section>}
                   {(!contentId || item) && versions.map((version,index)=><SocialVersionEditor key={editorGeneration+':'+version.key}
+                    onReady={opened ? undefined : ()=>setReadyVersions(keys=>[...keys,version.key])}
                     showAccountNotice={deliveryNotice!==noRecipientsMessage}
                     version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}

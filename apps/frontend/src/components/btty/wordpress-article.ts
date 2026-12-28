@@ -24,12 +24,22 @@ export type TableSpan = {row:number;column:number;width:number;height?:number};
 export type ArticleBlock =
   | Gallery
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
-  | {kind:'table'; rows:string[][]; headings:boolean; headerRows?:number; spans?:TableSpan[]}
+  | {kind:'table'; rows:string[][]; headings:boolean; headerRows?:number; spans?:TableSpan[]; columnWidths?:number[]}
   | {kind:'file'; url:string; title:string; assetId?:string; download?:string}
   | {kind:'spoiler'; title:string; text:string}
   | {kind:'delimiter'};
 export type ArticlePart = {after:number; block:ArticleBlock};
 export type ArticleTable=Extract<ArticleBlock,{kind:'table'}>;
+
+// Percentages keep the same proportions when the editor and preview have different widths.
+export function tableColumnWidths(table:ArticleTable) {
+  const count=table.rows[0].length;
+  const widths=table.columnWidths;
+  if(!widths||widths.length!==count||!widths.every(value=>Number.isFinite(value)&&value>0&&value<=100))
+    return Array<number>(count).fill(100/count);
+  const total=widths.reduce((sum,value)=>sum+value,0);
+  return widths.map(value=>value*100/total);
+}
 
 export function tableSpansOverlap(a:TableSpan,b:TableSpan) {
   return a.row<b.row+(b.height??1)&&b.row<a.row+(a.height??1)&&
@@ -101,6 +111,9 @@ export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:strin
         if(!Array.isArray(b.rows)||!b.rows.length||!b.rows[0]?.length||
           !b.rows.every((row:unknown)=>Array.isArray(row)&&row.length===b.rows[0].length)) continue;
         block={kind:b.kind,rows:b.rows.map((row:unknown[])=>row.map(string)),headings:b.headings===true};
+        if(Array.isArray(b.columnWidths)&&b.columnWidths.length===block.rows[0].length&&
+          b.columnWidths.every((value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>0&&value<=100))
+          block.columnWidths=b.columnWidths.slice();
         if(block.headings&&Number.isSafeInteger(b.headerRows)&&b.headerRows>1&&b.headerRows<=block.rows.length)
           block.headerRows=b.headerRows;
         if(Array.isArray(b.spans)){

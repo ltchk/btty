@@ -175,6 +175,44 @@ test('preview keeps video and photo together, with no arrows when both fit',()=>
   expect(screen.queryByRole('button',{name:'Следующее фото'})).toBeNull();
 });
 
+test('dragging a table divider preserves neighbouring proportions in the draft and preview',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const data={kind:'table' as const,headings:true,rows:[['Заголовок','','Цена'],['Дуб','Сосна','500']],
+    spans:[{row:0,column:0,width:2}]};
+  const tool=new Tool({data,api:{} as any,block:{} as any,readOnly:false});
+  const root=tool.render();
+  const table=root.querySelector('table')!;
+  table.getBoundingClientRect=()=>({width:600} as DOMRect);
+  const divider=table.rows[1].cells[0].querySelector<HTMLElement>('[role="separator"]')!;
+  expect(table.rows[0].cells[0].querySelector('[role="separator"]')?.getAttribute('aria-label')).toBe('Ширина столбца 2');
+  divider.setPointerCapture=jest.fn();
+  const pointer=(clientX:number)=>({button:0,pointerId:1,clientX,preventDefault:jest.fn(),stopPropagation:jest.fn()} as unknown as PointerEvent);
+  const widths=()=>Array.from(table.querySelectorAll('col'),col=>parseFloat(col.style.width));
+  divider.onpointerdown!(pointer(200));
+  divider.onpointermove!(pointer(260));
+  expect(widths()[0]).toBeCloseTo(100*260/600);
+  expect(widths()[1]).toBeCloseTo(100*140/600);
+  expect(widths()[2]).toBeCloseTo(100/3);
+  divider.onpointerup!(pointer(260));
+  const restored=readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[]);
+  expect(restored[0].block).toEqual(tool.save());
+  const {container}=render(<WordpressArticlePreview body="" format="html" parts={restored} media={[]}/>);
+  const preview=Array.from(container.querySelectorAll('col'),col=>parseFloat(col.style.width));
+  expect(preview).toHaveLength(3);
+  preview.forEach((value,i)=>expect(value).toBeCloseTo(widths()[i]));
+  expect(container.querySelector('th')?.colSpan).toBe(2);
+  divider.onpointerdown!(pointer(260));
+  divider.onpointermove!(pointer(800));
+  expect(widths()[1]).toBeCloseTo(8);
+  divider.onpointercancel!(pointer(800));
+  expect(tool.save()).toEqual(restored[0].block);
+  root.querySelector<HTMLButtonElement>('[aria-label="Добавить столбец"]')!.click();
+  expect(root.querySelectorAll('col')).toHaveLength(4);
+  expect(readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[])[0].block).toEqual(tool.save());
+});
+
 test('dragging a photo moves its neighbours and commits the new order only on release',()=>{
   globalThis.structuredClone??=value=>deserialize(serialize(value));
   const pictures=[...media,{id:'third',path:'/third.jpg'}];

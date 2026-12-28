@@ -1834,7 +1834,14 @@ body.dark .btty.b-pmp :is(.b-article-block,.b-article-preview) { --b-table-line:
   border-bottom:1px solid var(--b-table-line,#e8e8eb); text-align:left; vertical-align:top; white-space:pre-wrap;
 }
 .btty.b-pmp .b-article-preview :is(th,td):last-child { border-right:0; }
-.btty.b-pmp .b-article-block :is(th,td) { padding:0; }
+.btty.b-pmp .b-article-block :is(th,td) { position:relative; padding:0; }
+.btty.b-pmp .b-article-grid .b-grid-divider {
+  position:absolute; inset-block:0; right:-5px; width:10px; z-index:1;
+  cursor:col-resize; touch-action:none; user-select:none;
+}
+.btty.b-pmp .b-article-grid .b-grid-divider:is(:hover,:focus-visible,[data-resizing])::after {
+  content:""; position:absolute; inset:0 4px; background:var(--b-accent);
+}
 .btty.b-pmp :is(.b-article-block,.b-article-preview) th { background:var(--b-control); font-weight:600; }
 .btty.b-pmp .b-article-block > .b-article-grid {
   position:relative; display:grid; grid-template-columns:minmax(0,1fr) 34px;

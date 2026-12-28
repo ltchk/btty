@@ -1,5 +1,5 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableSpansOverlap,type ArticleBlock,type ImageDetails,type TableSpan} from './wordpress-article';
+import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type ImageDetails,type TableSpan} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
 
@@ -234,14 +234,27 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         el.append(document.createElement('hr'));
       }
     }
-    private tableBlock(data:Extract<ArticleBlock,{kind:'table'}>){
+    private tableBlock(data:ArticleTable){
       const grid=document.createElement('div');
       grid.className='b-article-grid';
       const table=document.createElement('table');
       table.dataset.headings=String(data.headings);
       const rows=data.rows;
+      const columns=document.createElement('colgroup');
+      tableColumnWidths(data).forEach(width=>{
+        const col=document.createElement('col');
+        col.style.width=width+'%';
+        columns.append(col);
+      });
+      table.append(columns);
       const label=(i:number,j:number)=>'Строка '+(i+1)+', столбец '+(j+1);
       const resize=(isRow:boolean,index:number,delta:number)=>{
+        if(!isRow&&data.columnWidths){
+          const widths=tableColumnWidths(data);
+          if(delta>0)widths.splice(index,0,100/widths.length);
+          else widths.splice(index,1);
+          data.columnWidths=widths;
+        }
         if(isRow&&data.headerRows&&index<data.headerRows){
           data.headerRows+=delta;
           if(data.headerRows===1)delete data.headerRows;
@@ -357,12 +370,84 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           return button;
         };
         grid.append(plus(false),plus(true),rowHandle,columnHandle,menu);
+        this.bindColumnResize(table,data);
         this.bindTableSelection(grid,table,data);
       }
       this.element.append(grid);
       this.appendParagraphTarget('Написать под таблицей');
     }
-    private bindTableSelection(grid:HTMLElement,table:HTMLTableElement,data:Extract<ArticleBlock,{kind:'table'}>){
+    private bindColumnResize(table:HTMLTableElement,data:ArticleTable){
+      const columns=Array.from(table.querySelectorAll('col'));
+      const handles=new Map<number,HTMLElement[]>();
+      let current=tableColumnWidths(data);
+      const apply=(widths:number[])=>{
+        current=data.columnWidths=widths;
+        columns.forEach((column,i)=>column.style.width=widths[i]+'%');
+        handles.forEach((segments,i)=>segments.forEach(segment=>
+          segment.setAttribute('aria-valuenow',String(Math.round(widths[i])))));
+        controls.changed();
+      };
+      for(const cell of Array.from(table.querySelectorAll<HTMLTableCellElement>('td,th'))){
+        const index=Number(cell.dataset.column)+cell.colSpan-1;
+        if(index>=columns.length-1)continue;
+        const handle=document.createElement('span');
+        handle.className='b-grid-divider';
+        handle.setAttribute('role','separator');
+        handle.setAttribute('aria-orientation','vertical');
+        handle.setAttribute('aria-label','Ширина столбца '+(index+1));
+        handle.setAttribute('aria-valuenow',String(Math.round(current[index])));
+        // A merged cell has no internal borders. Only expose the visible segments.
+        const segments=handles.get(index)??[];
+        handle.tabIndex=segments.length?-1:0;
+        segments.push(handle);
+        handles.set(index,segments);
+        cell.append(handle);
+        const resize=(initial:number[],pixels:number,tableWidth:number)=>{
+          if(!tableWidth||!controls.canEdit())return;
+          const pair=initial[index]+initial[index+1];
+          const minimum=Math.min(48*100/tableWidth,pair/2,initial[index],initial[index+1]);
+          const left=Math.max(minimum,Math.min(pair-minimum,initial[index]+pixels*100/tableWidth));
+          if(Math.abs(left-current[index])<0.0001)return;
+          const next=initial.slice();
+          next[index]=left;
+          next[index+1]=pair-left;
+          apply(next);
+        };
+        handle.onpointerdown=event=>{
+          if(event.button!==0||!controls.canEdit())return;
+          event.preventDefault();
+          event.stopPropagation();
+          const initial=current;
+          const tableWidth=table.getBoundingClientRect().width;
+          const start=event.clientX;
+          handle.setPointerCapture(event.pointerId);
+          segments.forEach(segment=>segment.dataset.resizing='true');
+          const finish=(cancel:boolean)=>{
+            handle.onpointermove=handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=null;
+            segments.forEach(segment=>delete segment.dataset.resizing);
+            if(cancel&&current!==initial)apply(initial);
+          };
+          handle.onpointermove=move=>{
+            if(move.pointerId!==event.pointerId)return;
+            move.stopPropagation();
+            resize(initial,move.clientX-start,tableWidth);
+          };
+          handle.onpointerup=up=>{
+            if(up.pointerId!==event.pointerId)return;
+            resize(initial,up.clientX-start,tableWidth);
+            finish(false);
+          };
+          handle.onpointercancel=handle.onlostpointercapture=()=>finish(true);
+        };
+        handle.onkeydown=event=>{
+          if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+          event.preventDefault();
+          event.stopPropagation();
+          resize(current,event.key==='ArrowLeft'?-8:8,table.getBoundingClientRect().width);
+        };
+      }
+    }
+    private bindTableSelection(grid:HTMLElement,table:HTMLTableElement,data:ArticleTable){
       const cells=Array.from(table.querySelectorAll<HTMLTableCellElement>('td,th'));
       const bounds=(cell:HTMLTableCellElement):TableSpan=>({
         row:(cell.parentElement as HTMLTableRowElement).rowIndex,column:Number(cell.dataset.column),

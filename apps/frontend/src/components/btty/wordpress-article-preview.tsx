@@ -3,7 +3,7 @@ import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 import {RichPreview} from './content';
 import {socialBlocksToHtml,type SocialBlock} from './editorjs-content';
 import {postUrl,type Media} from './social-versions';
-import {articleBlocks,tableCells,withArticleMedia,type ArticlePart,type ArticleBlock} from './wordpress-article';
+import {articleBlocks,tableCells,tableColumnWidths,withArticleMedia,type ArticlePart,type ArticleBlock} from './wordpress-article';
 
 function ArticleMedia({block,media}:{block:Extract<ArticleBlock,{ids:string[]}>;media:Media[]}) {
   const strip=useRef<HTMLDivElement>(null);
@@ -70,7 +70,9 @@ function ArticlePreviewBlock({block,media}:{block:ArticleBlock;media:Media[]}) {
     case 'gallery': return <ArticleMedia block={block} media={media}/>;
     case 'checklist': return <ul className="b-article-checklist">{block.items.map((item,i)=>
       <li key={i}><input type="checkbox" disabled checked={item.checked}/>{item.text}</li>)}</ul>;
-    case 'table': return <div className="b-article-table"><table><tbody>{block.rows.map((_,i)=>
+    case 'table': return <div className="b-article-table"><table>
+      <colgroup>{tableColumnWidths(block).map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>
+      <tbody>{block.rows.map((_,i)=>
       <tr key={i}>{tableCells(block,i).map(({column,width,height,value})=>{
         const Cell=block.headings&&i<(block.headerRows??1)?'th':'td';
         return <Cell key={column} colSpan={width>1?width:undefined} rowSpan={height>1?height:undefined}>{value}</Cell>;

@@ -21,7 +21,8 @@ export function featuredImage(block?:ArticleBlock) {
 }
 
 export type CellAlignment = 'left'|'center'|'right';
-export type TableSpan = {row:number;column:number;width:number;height?:number;align?:CellAlignment};
+export type VerticalCellAlignment = 'top'|'middle'|'bottom';
+export type TableSpan = {row:number;column:number;width:number;height?:number;align?:CellAlignment;verticalAlign?:VerticalCellAlignment};
 export type ArticleBlock =
   | Gallery
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
@@ -122,9 +123,11 @@ export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:strin
           for(const span of b.spans){
             const {row,column,width,height=1}=span||{};
             if(![row,column,width,height].every(Number.isSafeInteger)||row<0||height<1||row+height>block.rows.length||
-              column<0||width<1||column+width>block.rows[row].length||width*height===1)continue;
+              column<0||width<1||column+width>block.rows[row].length)continue;
             const area:TableSpan={row,column,width,...(height>1?{height}:{})};
             if(span.align==='left'||span.align==='center'||span.align==='right')area.align=span.align;
+            if(span.verticalAlign==='top'||span.verticalAlign==='middle'||span.verticalAlign==='bottom')area.verticalAlign=span.verticalAlign;
+            if(width*height===1&&!area.align&&!area.verticalAlign)continue;
             if(!spans.some(s=>tableSpansOverlap(s,area)))spans.push(area);
           }
           if(spans.length)block.spans=spans;
@@ -245,7 +248,7 @@ export function tableFromElement(table:HTMLTableElement):ArticleTable|undefined 
 }
 
 export function tableCells(table:ArticleTable,row:number) {
-  const cells:{column:number;width:number;height:number;value:string;align?:CellAlignment}[]=[];
+  const cells:(Omit<TableSpan,'row'> & {height:number;value:string})[]=[];
   const values=table.rows[row];
   for(let column=0;column<values.length;){
     const span=table.spans?.find(s=>s.column===column&&s.row<=row&&s.row+(s.height??1)>row);
@@ -253,7 +256,7 @@ export function tableCells(table:ArticleTable,row:number) {
     if(!span)cells.push({column,width,height,value:values[column]});
     else if(span.row===row){
       const value=table.rows.slice(row,row+height).flatMap(line=>line.slice(column,column+width)).filter(Boolean).join('\n');
-      cells.push({column,width,height,value,align:span.align});
+      cells.push({column,width,height,value,align:span.align,verticalAlign:span.verticalAlign});
     }
     column+=width;
   }
@@ -308,8 +311,11 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
         '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';
       case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((_,i)=>{
         const tag=block.headings&&i<(block.headerRows??1)?'th':'td';
-        return '<tr>'+tableCells(block,i).map(({width,height,value,align})=>'<'+tag+(width>1?' colspan="'+width+'"':'')+
-          (height>1?' rowspan="'+height+'"':'')+(align?' class="has-text-align-'+align+'"':'')+'>'+lines(value)+'</'+tag+'>').join('')+'</tr>';
+        return '<tr>'+tableCells(block,i).map(({width,height,value,align,verticalAlign})=>{
+          const classes=[align&&'has-text-align-'+align,verticalAlign&&'has-vertical-align-'+verticalAlign].filter(Boolean).join(' ');
+          return '<'+tag+(width>1?' colspan="'+width+'"':'')+(height>1?' rowspan="'+height+'"':'')+
+            (classes?' class="'+classes+'"':'')+'>'+lines(value)+'</'+tag+'>';
+        }).join('')+'</tr>';
       }).join('')+'</tbody></table>';
       case 'file': {
         if(block.assetId)return '<p class="btty-article-file"><a href="https://btty-assets.invalid/'+escape(block.assetId)+

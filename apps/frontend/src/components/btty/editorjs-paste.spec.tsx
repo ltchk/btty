@@ -80,10 +80,13 @@ test('dragging across a rectangle merges its cells and splitting after reopening
   expect(pasteSocialBlocks(t.editor,t.holder,range,socialClipboardHtml(html,'')!,true)).toBe(true);
   const table=t.holder.querySelector('table')!;
   const pointer=(target:Element,shiftKey=false)=>({target,button:0,buttons:1,pointerId:1,shiftKey,preventDefault:jest.fn()} as unknown as PointerEvent);
+  table.rows[1].cells[1].querySelector('textarea')!.focus();
+  t.holder.querySelector<HTMLButtonElement>('[data-align="right"]')!.click();
   table.onpointerdown!(pointer(table.rows[1].cells[1]));
   table.onpointermove!(pointer(table.rows[0].cells[0]));
   table.onpointerup!(pointer(table.rows[0].cells[0]));
   expect(table.querySelectorAll('[data-selected]')).toHaveLength(4);
+  expect(t.holder.querySelector<HTMLElement>('.b-grid-alignment')!.hidden).toBe(true);
   t.holder.querySelector<HTMLButtonElement>('[aria-label="Объединить ячейки"]')!.click();
   const merged=t.holder.querySelector('td')!;
   expect([merged.colSpan,merged.rowSpan,merged.querySelector('textarea')?.value]).toEqual([2,2,'А\nБ\nГ\nД']);

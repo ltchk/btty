@@ -1,5 +1,5 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan} from './wordpress-article';
+import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan,type VerticalCellAlignment} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
 
@@ -274,7 +274,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
             if(isRow)span.height=size+delta;
             else span.width+=delta;
           }
-          return span.width>0&&(span.height??1)>0&&span.width*(span.height??1)>1;
+          return span.width>0&&(span.height??1)>0&&(span.width*(span.height??1)>1||!!span.align||!!span.verticalAlign);
         });
         if(!data.spans.length)delete data.spans;
       };
@@ -342,11 +342,12 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       };
       rows.forEach((row,i)=>{
         const tr=table.insertRow();
-        tableCells(data,i).forEach(({value,column:j,width,height,align})=>{
+        tableCells(data,i).forEach(({value,column:j,width,height,align,verticalAlign})=>{
           const cell=document.createElement(data.headings&&i<(data.headerRows??1)?'th':'td');
           cell.dataset.column=String(j);
           if(width>1)cell.colSpan=width;
           if(height>1)cell.rowSpan=height;
+          if(verticalAlign)cell.style.verticalAlign=verticalAlign;
           const field=this.field(label(i,j),value,text=>{
             // An edited merged value replaces the original contents of the selection.
             if(width>1||height>1)for(let r=i;r<i+height;r++)rows[r].fill('',j,j+width);
@@ -457,7 +458,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       let anchor:HTMLTableCellElement|undefined;
       let last:HTMLTableCellElement|undefined;
       let selection:TableSpan|undefined;
-      let merged:TableSpan|undefined;
+      let activeCell:TableSpan|undefined;
       let dragging=false;
       const actions=document.createElement('div');
       actions.className='b-grid-actions';
@@ -472,42 +473,66 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         this.change('Строка '+(row+1)+', столбец '+(column+1));
       });
       action.className='b-grid-merge';
-      const alignments=document.createElement('div');
-      alignments.className='b-grid-alignment';
-      alignments.hidden=true;
-      alignments.setAttribute('role','group');
-      alignments.setAttribute('aria-label','Выравнивание текста');
-      const choices:[CellAlignment,string,string][]=[
+      const alignmentGroup=<T extends string>(
+        name:string,choices:[T,string,string][],current:(span:TableSpan)=>T,
+        apply:(span:TableSpan,cell:HTMLTableCellElement,value:T)=>void,
+      )=>{
+        const group=document.createElement('div');
+        group.className='b-grid-alignment';
+        group.hidden=true;
+        group.setAttribute('role','group');
+        group.setAttribute('aria-label',name);
+        for(const [value,label,path] of choices){
+          const button=this.button(label,()=>{
+            if(!activeCell||!anchor)return;
+            apply(activeCell,anchor,value);
+            if(!data.spans?.includes(activeCell))(data.spans??=[]).push(activeCell);
+            update();
+            anchor.querySelector('textarea')!.focus({preventScroll:true});
+            controls.changed();
+          },'');
+          button.dataset.align=value;
+          button.innerHTML=icon(path);
+          group.append(button);
+        }
+        const update=()=>{
+          group.hidden=!activeCell;
+          if(!activeCell)return;
+          const selected=current(activeCell);
+          for(const button of Array.from(group.children)){
+            button.setAttribute('aria-pressed',String(button.getAttribute('data-align')===selected));
+          }
+        };
+        actions.append(group);
+        return update;
+      };
+      const updateHorizontal=alignmentGroup<CellAlignment>('Выравнивание текста',[
         ['left','По левому краю','M3 5h18 M3 10h11 M3 15h18 M3 20h11'],
         ['center','По центру','M3 5h18 M6 10h12 M3 15h18 M6 20h12'],
         ['right','По правому краю','M3 5h18 M10 10h11 M3 15h18 M10 20h11'],
-      ];
+      ],span=>span.align??'left',(span,cell,value)=>{
+        span.align=value;
+        cell.querySelector('textarea')!.style.textAlign=value;
+      });
+      const updateVertical=alignmentGroup<VerticalCellAlignment>('Вертикальное выравнивание',[
+        ['top','Сверху','M3 3h18 M12 21V7 M7 12l5-5 5 5'],
+        ['middle','По центру по вертикали','M3 12h18 M12 2v6 M9 5l3 3 3-3 M12 22v-6 M9 19l3-3 3 3'],
+        ['bottom','Снизу','M3 21h18 M12 3v14 M7 12l5 5 5-5'],
+      ],span=>span.verticalAlign??'top',(span,cell,value)=>{
+        span.verticalAlign=value;
+        cell.style.verticalAlign=value;
+      });
       const updateAlignment=()=>{
-        for(const button of Array.from(alignments.children)){
-          button.setAttribute('aria-pressed',String(button.getAttribute('data-align')===(merged?.align??'left')));
-        }
+        updateHorizontal();
+        updateVertical();
       };
-      for(const [align,label,path] of choices){
-        const button=this.button(label,()=>{
-          if(!merged||!anchor)return;
-          const field=anchor.querySelector('textarea')!;
-          merged.align=align;
-          field.style.textAlign=align;
-          updateAlignment();
-          field.focus({preventScroll:true});
-          controls.changed();
-        },'');
-        button.dataset.align=align;
-        button.innerHTML=icon(path);
-        alignments.append(button);
-      }
-      actions.append(alignments,action);
+      actions.append(action);
       grid.append(actions);
       const clear=()=>{
         selection=undefined;
-        merged=undefined;
+        activeCell=undefined;
         actions.hidden=true;
-        alignments.hidden=true;
+        updateAlignment();
         delete grid.dataset.selection;
         cells.forEach(cell=>cell.removeAttribute('data-selected'));
       };
@@ -524,18 +549,19 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           clear();
           return;
         }
-        const split=anchor===end&&overlaps.length===1;
-        if(!split&&anchor===end){clear();return;}
+        const single=anchor===end;
+        const split=single&&area.width*area.height>1;
         selection=area;
-        merged=split?overlaps[0]:undefined;
+        activeCell=single?(overlaps[0]??{row,column,width:1}):undefined;
         actions.hidden=false;
-        alignments.hidden=!merged;
-        if(merged)updateAlignment();
+        updateAlignment();
+        action.hidden=single&&!split;
         action.dataset.split=String(split);
         action.textContent=action.title=split?'Разделить ячейку':'Объединить ячейки';
         action.setAttribute('aria-label',action.textContent);
-        grid.dataset.selection='true';
-        cells.forEach(cell=>cell.toggleAttribute('data-selected',tableSpansOverlap(bounds(cell),area)));
+        if(action.hidden)delete grid.dataset.selection;
+        else grid.dataset.selection='true';
+        cells.forEach(cell=>cell.toggleAttribute('data-selected',!action.hidden&&tableSpansOverlap(bounds(cell),area)));
       };
       const cellAt=(node:EventTarget|null)=>node instanceof Element?node.closest<HTMLTableCellElement>('td,th'):null;
       table.onpointerdown=event=>{

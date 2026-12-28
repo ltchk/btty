@@ -1864,13 +1864,13 @@ body.dark .btty.b-pmp :is(.b-article-block,.b-article-preview) { --b-table-line:
 }
 .btty.b-pmp .b-article-grid[data-selection] :is(.b-grid-row,.b-grid-column) { visibility:hidden; }
 .btty.b-pmp .b-article-block > .b-article-grid .b-grid-actions {
-  position:absolute; top:-5px; left:50%; transform:translateX(-50%); z-index:1;
-  display:flex; align-items:center; gap:6px; white-space:nowrap;
+  position:absolute; bottom:calc(100% - 23px); left:50%; transform:translateX(-50%); z-index:1;
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; width:max-content; max-width:100%; gap:6px; white-space:nowrap;
 }
 .btty.b-pmp .b-article-grid .b-grid-alignment {
   display:flex; gap:2px; padding:2px; background:var(--b-control); border-radius:6px;
 }
-.btty.b-pmp .b-article-grid :is(.b-grid-actions,.b-grid-alignment)[hidden] { display:none; }
+.btty.b-pmp .b-article-grid :is(.b-grid-actions,.b-grid-alignment,.b-grid-merge)[hidden] { display:none; }
 .btty.b-pmp .b-article-grid .b-grid-alignment button {
   display:grid; place-items:center; width:24px; height:24px; min-height:0; padding:0;
   background:transparent; color:var(--b-ink); border-radius:4px;

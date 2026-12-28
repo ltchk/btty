@@ -27,15 +27,17 @@ const body = '<h2>Заголовок</h2>\n<p>Первый<br>абзац</p><p><
   '<ol start="3"><li>Три</li><li>Четыре</li></ol><p>Итог</p>';
 const text = 'Заголовок\n\nПервый\nабзац\n\nВторой\n\n• Один\n• Два\n\n3. Три\n4. Четыре\n\nИтог';
 
-test('only recognised alignment on merged cells survives WordPress formatting',()=>{
+test('only recognised alignment on table cells survives WordPress formatting',()=>{
   const body='<table class="btty-article-table"><tbody><tr>'+
     '<th colspan="2" class="has-text-align-center" onclick="bad()">Заголовок</th>'+
-    '<td colspan="2" class="has-text-align-invalid" style="color:red">Цена</td>'+
-    '<td class="has-text-align-right">Текст</td></tr></tbody></table>';
+    '<td colspan="2" class="has-text-align-invalid has-vertical-align-invalid" style="color:red">Цена</td>'+
+    '<td class="has-text-align-right has-vertical-align-bottom">Текст</td>'+
+    '<td rowspan="2" class="has-vertical-align-middle other">Итого</td></tr></tbody></table>';
   const html=formatSocialPost(body,'html','wordpress').message;
   expect(html).toContain('<th colspan="2" class="has-text-align-center" style="text-align:center">Заголовок</th>');
   expect(html).toContain('<td colspan="2">Цена</td>');
-  expect(html).toContain('<td>Текст</td>');
+  expect(html).toContain('<td class="has-text-align-right has-vertical-align-bottom" style="text-align:right;vertical-align:bottom">Текст</td>');
+  expect(html).toContain('<td rowspan="2" class="has-vertical-align-middle" style="vertical-align:middle">Итого</td>');
   expect(html).not.toMatch(/onclick|color:red|invalid/);
 });
 

@@ -175,7 +175,7 @@ test('preview keeps video and photo together, with no arrows when both fit',()=>
   expect(screen.queryByRole('button',{name:'Следующее фото'})).toBeNull();
 });
 
-test('only the selected merged cell changes alignment in the editor, draft, preview and WordPress output',()=>{
+test('only the selected cell changes alignment in the editor, draft, preview and WordPress output',()=>{
   globalThis.structuredClone??=value=>deserialize(serialize(value));
   const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
   const Tool=articleTool(controls,new WeakMap());
@@ -188,7 +188,7 @@ test('only the selected merged cell changes alignment in the editor, draft, prev
     const fields=root.querySelectorAll('textarea');
     const group=root.querySelector<HTMLElement>('[aria-label="Выравнивание текста"]')!;
     fields[1].focus();
-    expect(group.hidden).toBe(true);
+    expect(group.hidden).toBe(false);
     fields[0].focus();
     expect(group.hidden).toBe(false);
     for(const align of ['center','right','left']){
@@ -206,6 +206,57 @@ test('only the selected merged cell changes alignment in the editor, draft, prev
       const output=formatSocialPost(wordpressArticleHtml('',parts),'html','wordpress').message;
       expect(output).toContain('<th colspan="2" class="has-text-align-'+align+'" style="text-align:'+align+'">Заголовок</th>');
       expect(output).toContain('<th>Цена</th>');
+    }
+  }finally{root.remove();}
+});
+
+test('vertical alignment moves a merged cell field independently of horizontal alignment',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const data={kind:'table' as const,headings:false,rows:[['Итого','Дуб'],['','Сосна']],
+    spans:[{row:0,column:0,width:1,height:2,align:'right' as const}]};
+  const tool=new Tool({data,api:{} as any,block:{} as any,readOnly:false});
+  const root=tool.render();
+  document.body.append(root);
+  try{
+    const [field,ordinary]=root.querySelectorAll('textarea');
+    const group=root.querySelector<HTMLElement>('[aria-label="Вертикальное выравнивание"]')!;
+    ordinary.focus();
+    ordinary.select();
+    expect(group.hidden).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('.b-grid-merge')!.hidden).toBe(true);
+    root.querySelector<HTMLButtonElement>('[data-align="center"]')!.click();
+    group.querySelector<HTMLButtonElement>('[data-align="bottom"]')!.click();
+    expect(ordinary.style.textAlign).toBe('center');
+    expect(ordinary.closest('td')?.style.verticalAlign).toBe('bottom');
+    const saved=readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[]);
+    expect(saved[0].block).toEqual(tool.save());
+    const preview=render(<WordpressArticlePreview body="" format="html" parts={saved} media={[]}/>);
+    const cell=preview.container.querySelectorAll('td')[1];
+    expect([cell.style.textAlign,cell.style.verticalAlign,cell.colSpan,cell.rowSpan]).toEqual(['center','bottom',1,1]);
+    preview.unmount();
+    expect(formatSocialPost(wordpressArticleHtml('',saved),'html','wordpress').message).toContain(
+      '<td class="has-text-align-center has-vertical-align-bottom" style="text-align:center;vertical-align:bottom">Дуб</td>');
+    field.focus();
+    expect(group.hidden).toBe(false);
+    expect(group.querySelector('[aria-pressed="true"]')?.getAttribute('data-align')).toBe('top');
+    for(const vertical of ['middle','bottom','top']){
+      const button=group.querySelector<HTMLButtonElement>('[data-align="'+vertical+'"]')!;
+      button.click();
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(field.closest('td')?.style.verticalAlign).toBe(vertical);
+      expect(field.style.textAlign).toBe('right');
+      expect(ordinary.closest('td')?.style.verticalAlign).toBe('bottom');
+      const parts=readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[]);
+      expect(parts[0].block).toEqual(tool.save());
+      const {container,unmount}=render(<WordpressArticlePreview body="" format="html" parts={parts} media={[]}/>);
+      expect(container.querySelector('td')?.style.verticalAlign).toBe(vertical);
+      expect(container.querySelector('td')?.style.textAlign).toBe('right');
+      unmount();
+      const output=formatSocialPost(wordpressArticleHtml('',parts),'html','wordpress').message;
+      expect(output).toContain('<td rowspan="2" class="has-text-align-right has-vertical-align-'+vertical+
+        '" style="text-align:right;vertical-align:'+vertical+'">Итого</td>');
     }
   }finally{root.remove();}
 });

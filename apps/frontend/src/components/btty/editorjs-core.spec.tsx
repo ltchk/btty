@@ -416,7 +416,11 @@ test('WordPress settings and slash omit new checklists and keep existing ones ed
   below.click();
   const paragraph=editor.blocks.getBlockByIndex(5)!;
   expect(paragraph.holder.querySelector('.b-editorjs-block')?.textContent).toBe('');
-  expect(gallery.holder.querySelector('input[aria-label="Подпись"]')?.getAttribute('aria-label')).toBe('Подпись');
+  const caption=gallery.holder.querySelector<HTMLInputElement>('input[aria-label="Подпись"]')!;
+  caption.focus();
+  caption.setSelectionRange(caption.value.length,caption.value.length);
+  expect(caption.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}))).toBe(false);
+  expect(paragraph.holder.contains(window.getSelection()?.anchorNode??null)).toBe(true);
   below.click();
   expect(editor.blocks.getBlocksCount()).toBe(6);
   expect(editor.blocks.getBlockByIndex(5)?.id).toBe(paragraph.id);

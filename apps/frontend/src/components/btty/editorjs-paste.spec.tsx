@@ -91,6 +91,56 @@ test('clicking below a quote creates one ordinary paragraph outside the quote an
  }finally{t.dispose();}
 },15000);
 
+test.each(['','Автор'])('arrows cross the quote caption (%s) only at the text boundaries',async value=>{
+ const html='<h2>Заголовок</h2><blockquote><p>Первая строка</p><p>Вторая <strong>строка</strong></p><p><br></p></blockquote><p>Дальше</p>';
+ const t=await setup(html,true);
+ try{
+  const [heading,quote,paragraph]=t.roots();
+  const field=t.holder.querySelector<HTMLInputElement>('.b-quote-caption')!;
+  field.value=value;
+  const selection=window.getSelection()!;
+  const press=(target:HTMLElement,key:string,shiftKey=false)=>target.dispatchEvent(
+   new KeyboardEvent('keydown',{key,keyCode:key==='ArrowUp'?38:40,bubbles:true,cancelable:true,shiftKey})
+  );
+  const last=quote.querySelector('strong')!.firstChild!;
+  quote.focus();
+  selection.collapse(quote.firstElementChild!.firstChild,3);
+  expect(press(quote,'ArrowDown')).toBe(true);
+  expect(document.activeElement).toBe(quote);
+  selection.collapse(last,last.textContent!.length);
+  expect(press(quote,'ArrowDown',true)).toBe(true);
+  expect(press(quote,'ArrowDown')).toBe(false);
+  expect(document.activeElement).toBe(field);
+  expect(field.selectionStart).toBe(0);
+  expect(press(field,'ArrowUp')).toBe(false);
+  expect(selection.anchorNode).toBe(last);
+  expect(selection.anchorOffset).toBe(last.textContent!.length);
+  expect(press(quote,'ArrowUp')).toBe(true);
+  expect(selection.anchorNode).toBe(last);
+  expect(press(quote,'ArrowDown')).toBe(false);
+  if(value){
+   field.setSelectionRange(1,1);
+   expect(press(field,'ArrowUp')).toBe(true);
+   expect(press(field,'ArrowDown')).toBe(true);
+   field.setSelectionRange(value.length,value.length);
+  }
+  expect(press(field,'ArrowDown')).toBe(false);
+  expect(paragraph.contains(selection.anchorNode)).toBe(true);
+  expect(selection.anchorOffset).toBe(0);
+  expect(press(paragraph,'ArrowUp')).toBe(false);
+  expect(document.activeElement).toBe(field);
+  expect(field.selectionStart).toBe(value.length);
+  expect(quote.children).toHaveLength(3);
+  expect(t.roots()).toEqual([heading,quote,paragraph]);
+  expect(field.value).toBe(value);
+  quote.focus();
+  selection.collapse(quote.firstElementChild!.firstChild,0);
+  expect(press(quote,'ArrowUp')).toBe(false);
+  expect(heading.contains(selection.anchorNode)).toBe(true);
+  expect(selection.anchorOffset).toBe(heading.textContent!.length);
+ }finally{t.dispose();}
+},15000);
+
 test.each(['','Автор'])('Backspace at the start of a quote caption (%s) returns to the end of the quote',async value=>{
  const html='<blockquote><p>Первая строка</p><p>Вторая <strong>строка</strong></p><p></p><p><br></p></blockquote><p>Дальше</p>';
  const t=await setup(html,true);

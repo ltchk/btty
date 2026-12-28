@@ -3,7 +3,7 @@ import {tableCellColors} from '@gitroom/helpers/utils/social-post-format';
 import {featuredImage,hasCellFormatting,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan,type VerticalCellAlignment} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
-import {insertParagraphAfter} from './editorjs-tools';
+import {insertParagraphAfter,navigateCaption} from './editorjs-tools';
 
 const paths = {
   trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15',
@@ -928,6 +928,9 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       }
       const caption=this.field('Подпись',data.caption,value=>data.caption=value);
       caption.placeholder=data.ids.length>1?'Описание галереи':'Подпись';
+      if(!this.readOnly)caption.onkeydown=event=>{
+        if(controls.canEdit())navigateCaption(event,caption,this.api,this.block);
+      };
       el.append(frame,caption);
       this.appendParagraphTarget('Написать под фото или видео');
     }

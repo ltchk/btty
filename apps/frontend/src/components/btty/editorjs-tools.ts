@@ -46,6 +46,41 @@ function placeCaret(item:Element,selection:Selection,atEnd:boolean){
  else selection.collapseToStart();
 }
 
+function moveToQuoteEnd(quote:HTMLElement){
+ quote.focus({preventScroll:true});
+ const selection=window.getSelection();
+ if(!selection)return;
+ // A quote can end in empty paragraphs left by Enter.
+ const text=document.createTreeWalker(quote,NodeFilter.SHOW_TEXT);
+ let last=text.lastChild();
+ while(last&&!last.textContent?.trim())last=text.previousNode();
+ if(last)selection.collapse(last,last.textContent!.length);
+ else placeCaret(quote,selection,false);
+}
+
+function moveToNeighbor(event:KeyboardEvent,api:API,block:BlockAPI,up:boolean){
+ const index=api.blocks.getBlockIndex(block.id);
+ if(index<0)return;
+ const neighbor=api.blocks.getBlockByIndex(index+(up?-1:1));
+ if(!neighbor)return;
+ event.preventDefault();
+ api.caret.setToBlock(neighbor,up?'end':'start');
+}
+
+export function navigateCaption(event:KeyboardEvent,caption:HTMLInputElement,api:API,block:BlockAPI,quote?:HTMLElement){
+ if(event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
+ if(caption.selectionStart!==caption.selectionEnd)return;
+ const up=event.key==='ArrowUp';
+ if(quote&&(up||event.key==='Backspace')&&caption.selectionStart===0){
+  event.preventDefault();
+  moveToQuoteEnd(quote);
+  return;
+ }
+ if(!up&&event.key!=='ArrowDown')return;
+ if(caption.selectionStart!==(up?0:caption.value.length))return;
+ moveToNeighbor(event,api,block,up);
+}
+
 function removeItem(item:HTMLElement,selection:Selection,controls?:BlockControls){
  const previous=item.previousElementSibling;
  const neighbor=previous||item.nextElementSibling;
@@ -122,14 +157,33 @@ function deleteQuoteLine(event:KeyboardEvent,root:HTMLElement,selection:Selectio
 function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls,previousEnter?:HTMLElement){
  if(event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
  const back=event.key==='Backspace',forward=event.key==='Delete';
- if(!back&&!forward&&event.key!=='Enter')return;
+ const vertical=event.key==='ArrowUp'||event.key==='ArrowDown';
+ if(!back&&!forward&&event.key!=='Enter'&&!vertical)return;
  if(root.getAttribute('contenteditable')!=='true'||controls?.canEdit()===false)return;
  const selection=window.getSelection();
  if(!selection?.isCollapsed||!root.contains(selection.anchorNode))return;
  if(root.dataset.bttyTag==='blockquote'){
   if(back||forward)deleteQuoteLine(event,root,selection,controls);
+  if(vertical){
+   // Editor.js can still consider the caption to be the active input.
+   // Leave movement within the quote to the browser's visual line navigation.
+   event.stopPropagation();
+   if(event.key==='ArrowUp'){
+    if(atEdge(root,selection,true))moveToNeighbor(event,api,block,true);
+    return;
+   }
+   const caption=quoteCaptionField(root);
+   if(!caption)return;
+   const remaining=selection.getRangeAt(0).cloneRange();
+   remaining.setEnd(root,root.childNodes.length);
+   if(remaining.toString().trim())return;
+   event.preventDefault();
+   caption.focus();
+   caption.setSelectionRange(0,0);
+  }
   return;
  }
+ if(vertical)return;
  const index=api.blocks.getBlockIndex(block.id);
  if(index<0)return;
  if(root.dataset.bttyTag==='p'){
@@ -221,9 +275,13 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   private readonly onBlockKeyDown:(event:KeyboardEvent)=>void;
   private previousEnter?:HTMLElement;
   private readonly writeBelow:()=>void;
+  private readonly onCaptionKeyDown:(event:KeyboardEvent,caption:HTMLInputElement)=>void;
   constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
    this.data=data||{text:''};this.readOnly=readOnly;
    this.writeBelow=()=>insertParagraphAfter(api,block,controls,true);
+   this.onCaptionKeyDown=(event,caption)=>{
+    if(controls?.canEdit()!==false)navigateCaption(event,caption,api,block,this.element);
+   };
    this.onBlockKeyDown=event=>{this.previousEnter=handleBlockKey(event,this.element,api,block,controls,this.previousEnter);};
    if(controls)this.renderSettings=()=>blockSettings(api,block,this.element,controls);
   }
@@ -245,19 +303,7 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
     if(event.key==='Enter'){
      event.preventDefault();
      this.writeBelow();
-    }else if(event.key==='Backspace'&&caption.selectionStart===0&&caption.selectionEnd===0&&
-      !event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&controls?.canEdit()!==false){
-     event.preventDefault();
-     this.element.focus({preventScroll:true});
-     const selection=window.getSelection();
-     if(!selection)return;
-     // A quote can end in empty paragraphs left by Enter.
-     const text=document.createTreeWalker(this.element,NodeFilter.SHOW_TEXT);
-     let last=text.lastChild();
-     while(last&&!last.textContent?.trim())last=text.previousNode();
-     if(last)selection.collapse(last,last.textContent!.length);
-     else placeCaret(this.element,selection,false);
-    }
+    }else this.onCaptionKeyDown(event,caption);
    };
    // Keep the click target outside the editable quote and its saved HTML.
    const below=document.createElement('button');

@@ -9,7 +9,7 @@ const {PrismaClient}=require('/app/node_modules/@prisma/client'),db=new PrismaCl
 const {Module:DecorateModule}=require('/app/node_modules/@nestjs/common'),{NestFactory}=require('/app/node_modules/@nestjs/core');
 const {PrismaService}=require(dist+'libraries/nestjs-libraries/src/database/prisma/prisma.service');
 const {IntegrationManager}=require(dist+'libraries/nestjs-libraries/src/integrations/integration.manager');
-const {BTTY_PROVIDER_METADATA,BttyCapabilitiesService:Caps}=require(dist+'libraries/btty/src/content/capabilities.service');
+const {BTTY_PROVIDER_METADATA,BttyCapabilitiesService:Caps,wordpressDemoSite}=require(dist+'libraries/btty/src/content/capabilities.service');
 const {nativeProviderMetadata}=require(dist+'libraries/btty/src/content/native-validation');
 const Cases=own('cases/cases.service','BttyCasesService'),Editorial=own('editorial/editorial.service','BttyEditorialService'),Assets=own('editorial/assets.service','BttyAssetsService'),Content=own('content/content.service','BttyContentService'),Workspace=own('workspace/workspace.service','BttyWorkspaceService'),Snapshots=own('delivery/snapshots.service','BttySnapshotsService'),Review=own('delivery/review.service','BttyReviewService'),Delivery=own('delivery/delivery.service','BttyDeliveryService'),Clock=own('delivery/clock','BttyDeliveryClock'),Fake=own('delivery/fake-provider','BttyFakeProvider'),Eligibility=own('delivery/eligibility.service','BttyPublishingEligibility');
 const {BttySessionGuard:Guard,csrfFor}=require(dist+'apps/backend/src/btty/session.guard');
@@ -25,11 +25,7 @@ class PreviewCapabilities extends Caps {
   if(org!==fixtures.org)return accounts;
   return accounts.map(account=>{
    if(account.platformKey!=='wordpress'||!fixtures.channels.includes(account.integrationId))return account;
-   return {...account,wordpressSite:{
-    categories:['Санитарная обрезка','Аварийные деревья','Вырубка деревьев','Дробление пней'],
-    locations:['Александров','Балашиха','Одинцово'],
-    geocoderAddress:true,postFormats:true,seo:true,
-   }};
+   return {...account,wordpressSite:wordpressDemoSite};
   });
  }
 }

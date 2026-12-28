@@ -2,6 +2,11 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AccountCapabilities } from './contracts';
 export const BTTY_PROVIDER_METADATA='BTTY_PROVIDER_METADATA';
+export const wordpressDemoSite={
+ categories:['Санитарная обрезка','Аварийные деревья','Вырубка деревьев','Дробление пней'],
+ locations:['Александров','Балашиха','Одинцово'],
+ geocoderAddress:true,postFormats:true,seo:true,
+};
 export type ValidationMedia={id:string;mime:string;byteSize:number;localPath:string};
 export type ProviderMetadata=(identifier:string)=>{identifier:string;scopes:string[];validate?:(content:any,media:ValidationMedia[])=>Promise<string|null>}|null;
 // Explicit adapters for inspected provider code, not a shared imaginary catalog.
@@ -29,7 +34,13 @@ export class BttyCapabilitiesService {
  }
  async list(tx:Prisma.TransactionClient,org:string){
   const rows=await tx.integration.findMany({where:{organizationId:org,deletedAt:null},select:channelProjection,orderBy:{id:'asc'}});
-  return rows.map(a=>({name:a.name,picture:a.picture,...this.describe(a)}));
+  return rows.map(a=>{
+   const account={name:a.name,picture:a.picture,...this.describe(a)};
+   // The local demo is opt-in and scoped to one synthetic integration in this project.
+   if(account.platformKey==='wordpress'&&account.status==='VERIFIED'&&a.id===process.env.BTTY_WORDPRESS_DEMO_ACCOUNT_ID)
+    return {...account,wordpressSite:wordpressDemoSite};
+   return account;
+  });
  }
  async account(tx:Prisma.TransactionClient,org:string,id:string,platform:string){
   await tx.$queryRaw`SELECT id FROM "Integration" WHERE id=${id} AND "organizationId"=${org} FOR SHARE`;

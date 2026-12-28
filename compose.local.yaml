@@ -2,6 +2,8 @@
 services:
   app:
     image: btty/postiz-local:universal-stage-6-readfix
+    environment:
+      BTTY_WORDPRESS_DEMO_ACCOUNT_ID: 5d7ee1e7-542b-4579-8ed1-457f46aca6a9
     build:
       context: .
       dockerfile: infra/local/Dockerfile.universal-stage-6

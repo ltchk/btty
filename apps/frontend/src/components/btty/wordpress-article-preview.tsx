@@ -71,9 +71,9 @@ function ArticlePreviewBlock({block,media}:{block:ArticleBlock;media:Media[]}) {
     case 'checklist': return <ul className="b-article-checklist">{block.items.map((item,i)=>
       <li key={i}><input type="checkbox" disabled checked={item.checked}/>{item.text}</li>)}</ul>;
     case 'table': return <div className="b-article-table"><table><tbody>{block.rows.map((_,i)=>
-      <tr key={i}>{tableCells(block,i).map(({column,width,value})=>{
+      <tr key={i}>{tableCells(block,i).map(({column,width,height,value})=>{
         const Cell=block.headings&&i<(block.headerRows??1)?'th':'td';
-        return <Cell key={column} colSpan={width>1?width:undefined}>{value}</Cell>;
+        return <Cell key={column} colSpan={width>1?width:undefined} rowSpan={height>1?height:undefined}>{value}</Cell>;
       })}</tr>)}</tbody></table></div>;
     case 'spoiler': return <details><summary>{block.title||'Показать текст'}</summary>{block.text}</details>;
     case 'file': {

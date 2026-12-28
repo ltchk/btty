@@ -1,5 +1,5 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,type ArticleBlock,type ImageDetails} from './wordpress-article';
+import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableSpansOverlap,type ArticleBlock,type ImageDetails,type TableSpan} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
 
@@ -248,15 +248,20 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         }
         if(!data.spans)return;
         data.spans=data.spans.filter(span=>{
-          if(isRow){
-            if(span.row===index&&delta<0)return false;
-            if(span.row>=index)span.row+=delta;
-          }else if(index<span.column||(index===span.column&&delta>0))span.column+=delta;
-          else if(index<span.column+span.width){
-            if(index===span.column)rows[span.row][index+1]=rows[span.row][index];
-            span.width+=delta;
+          const start=isRow?span.row:span.column;
+          const size=isRow?span.height??1:span.width;
+          if(index<start||(index===start&&delta>0)){
+            if(isRow)span.row+=delta;
+            else span.column+=delta;
+          }else if(index<start+size){
+            if(index===start&&size>1){
+              const nextRow=span.row+Number(isRow),nextColumn=span.column+Number(!isRow);
+              if(!rows[nextRow][nextColumn])rows[nextRow][nextColumn]=rows[span.row][span.column];
+            }
+            if(isRow)span.height=size+delta;
+            else span.width+=delta;
           }
-          return span.width>1;
+          return span.width>0&&(span.height??1)>0&&span.width*(span.height??1)>1;
         });
         if(!data.spans.length)delete data.spans;
       };
@@ -280,7 +285,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         const count=isRow?rows.length:rows[0].length;
         const add=(after:boolean)=>this.button(isRow
           ?'Добавить строку '+(after?'ниже':'выше')
-          :'Добавить столбец '+(after?'справа':'слева'),()=>insert(isRow,index+(after?(isRow?1:active!.colSpan):0)));
+          :'Добавить столбец '+(after?'справа':'слева'),()=>insert(isRow,index+(after?(isRow?active!.rowSpan:active!.colSpan):0)));
         const remove=this.button(isRow?'Удалить строку':'Удалить столбец',()=>{
           const filled=isRow?rows[index].some(Boolean):rows.some(row=>row[index]);
           if(filled&&!remove.dataset.confirm){
@@ -324,11 +329,16 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       };
       rows.forEach((row,i)=>{
         const tr=table.insertRow();
-        tableCells(data,i).forEach(({value,column:j,width})=>{
+        tableCells(data,i).forEach(({value,column:j,width,height})=>{
           const cell=document.createElement(data.headings&&i<(data.headerRows??1)?'th':'td');
           cell.dataset.column=String(j);
           if(width>1)cell.colSpan=width;
-          const field=this.field(label(i,j),value,text=>row[j]=text,true) as HTMLTextAreaElement;
+          if(height>1)cell.rowSpan=height;
+          const field=this.field(label(i,j),value,text=>{
+            // An edited merged value replaces the original contents of the selection.
+            if(width>1||height>1)for(let r=i;r<i+height;r++)rows[r].fill('',j,j+width);
+            row[j]=text;
+          },true) as HTMLTextAreaElement;
           field.rows=1;
           field.placeholder='';
           field.onfocus=()=>select(cell);
@@ -347,9 +357,101 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           return button;
         };
         grid.append(plus(false),plus(true),rowHandle,columnHandle,menu);
+        this.bindTableSelection(grid,table,data);
       }
       this.element.append(grid);
       this.appendParagraphTarget('Написать под таблицей');
+    }
+    private bindTableSelection(grid:HTMLElement,table:HTMLTableElement,data:Extract<ArticleBlock,{kind:'table'}>){
+      const cells=Array.from(table.querySelectorAll<HTMLTableCellElement>('td,th'));
+      const bounds=(cell:HTMLTableCellElement):TableSpan=>({
+        row:(cell.parentElement as HTMLTableRowElement).rowIndex,column:Number(cell.dataset.column),
+        width:cell.colSpan,height:cell.rowSpan,
+      });
+      let anchor:HTMLTableCellElement|undefined;
+      let last:HTMLTableCellElement|undefined;
+      let selection:TableSpan|undefined;
+      let dragging=false;
+      const action=this.button('Объединить ячейки',()=>{
+        if(!selection)return;
+        const {row,column,width,height=1}=selection;
+        const spans=(data.spans??[]).filter(s=>!tableSpansOverlap(s,selection!));
+        if(action.dataset.split!=='true')spans.push({row,column,width,...(height>1?{height}:{})});
+        if(spans.length)data.spans=spans;
+        else delete data.spans;
+        this.change('Строка '+(row+1)+', столбец '+(column+1));
+      });
+      action.className='b-grid-merge';
+      action.hidden=true;
+      grid.append(action);
+      const clear=()=>{
+        selection=undefined;
+        action.hidden=true;
+        delete grid.dataset.selection;
+        cells.forEach(cell=>cell.removeAttribute('data-selected'));
+      };
+      const selectRange=(end:HTMLTableCellElement)=>{
+        if(!anchor||!controls.canEdit())return;
+        const a=bounds(anchor),b=bounds(end);
+        const row=Math.min(a.row,b.row),column=Math.min(a.column,b.column);
+        const bottom=Math.max(a.row+(a.height??1),b.row+(b.height??1));
+        const right=Math.max(a.column+a.width,b.column+b.width);
+        const area={row,column,width:right-column,height:bottom-row};
+        const overlaps=(data.spans??[]).filter(s=>tableSpansOverlap(s,area));
+        // A rectangle cannot cut through a previously merged cell.
+        if(overlaps.some(s=>s.row<row||s.column<column||s.row+(s.height??1)>bottom||s.column+s.width>right)){
+          clear();
+          return;
+        }
+        const split=anchor===end&&overlaps.length===1;
+        if(!split&&anchor===end){clear();return;}
+        selection=area;
+        action.hidden=false;
+        action.dataset.split=String(split);
+        action.textContent=action.title=split?'Разделить ячейку':'Объединить ячейки';
+        action.setAttribute('aria-label',action.textContent);
+        grid.dataset.selection='true';
+        cells.forEach(cell=>cell.toggleAttribute('data-selected',tableSpansOverlap(bounds(cell),area)));
+      };
+      const cellAt=(node:EventTarget|null)=>node instanceof Element?node.closest<HTMLTableCellElement>('td,th'):null;
+      table.onpointerdown=event=>{
+        const cell=cellAt(event.target);
+        if(!cell||event.button!==0||!controls.canEdit())return;
+        if(event.shiftKey&&anchor){
+          event.preventDefault();
+          selectRange(cell);
+          return;
+        }
+        anchor=cell;
+        last=cell;
+        dragging=true;
+        selectRange(cell);
+      };
+      table.onpointermove=event=>{
+        if(!dragging||!event.buttons){dragging=false;return;}
+        const cell=cellAt(document.elementFromPoint?.(event.clientX,event.clientY)??event.target);
+        if(!cell||!table.contains(cell)||cell===last)return;
+        last=cell;
+        selectRange(cell);
+        if(cell!==anchor){
+          window.getSelection()?.removeAllRanges();
+          if(!table.hasPointerCapture?.(event.pointerId))table.setPointerCapture?.(event.pointerId);
+        }
+      };
+      table.onpointerup=()=>{dragging=false;};
+      table.onpointercancel=()=>{dragging=false;clear();};
+      table.addEventListener('focusin',event=>{
+        const cell=cellAt(event.target);
+        if(!cell||dragging)return;
+        anchor=cell;
+        selectRange(cell);
+      });
+      grid.addEventListener('focusout',event=>{
+        if(!dragging&&!(event.relatedTarget instanceof Node&&grid.contains(event.relatedTarget)))clear();
+      });
+      grid.onkeydown=event=>{
+        if(event.key==='Escape'&&selection){event.stopPropagation();clear();}
+      };
     }
     private fileBlock(data:Extract<ArticleBlock,{kind:'file'}>){
       const el=this.element;

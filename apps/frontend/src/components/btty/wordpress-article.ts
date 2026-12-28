@@ -20,15 +20,21 @@ export function featuredImage(block?:ArticleBlock) {
   return block?.kind==='gallery' && block.ids.length===1 && !block.videos.length ? block.ids[0] : undefined;
 }
 
+export type TableSpan = {row:number;column:number;width:number;height?:number};
 export type ArticleBlock =
   | Gallery
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
-  | {kind:'table'; rows:string[][]; headings:boolean; headerRows?:number; spans?:{row:number;column:number;width:number}[]}
+  | {kind:'table'; rows:string[][]; headings:boolean; headerRows?:number; spans?:TableSpan[]}
   | {kind:'file'; url:string; title:string; assetId?:string; download?:string}
   | {kind:'spoiler'; title:string; text:string}
   | {kind:'delimiter'};
 export type ArticlePart = {after:number; block:ArticleBlock};
-type ArticleTable=Extract<ArticleBlock,{kind:'table'}>;
+export type ArticleTable=Extract<ArticleBlock,{kind:'table'}>;
+
+export function tableSpansOverlap(a:TableSpan,b:TableSpan) {
+  return a.row<b.row+(b.height??1)&&b.row<a.row+(a.height??1)&&
+    a.column<b.column+b.width&&b.column<a.column+a.width;
+}
 
 export function newArticleBlock(kind:ArticleBlock['kind']):ArticleBlock {
   switch(kind) {
@@ -98,14 +104,13 @@ export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:strin
         if(block.headings&&Number.isSafeInteger(b.headerRows)&&b.headerRows>1&&b.headerRows<=block.rows.length)
           block.headerRows=b.headerRows;
         if(Array.isArray(b.spans)){
-          const spans:NonNullable<ArticleTable['spans']>=[];
+          const spans:TableSpan[]=[];
           for(const span of b.spans){
-            const {row,column,width}=span||{};
-            if(![row,column,width].every(Number.isSafeInteger)||row<0||row>=block.rows.length||
-              column<0||width<2||column+width>block.rows[row].length)continue;
-            if(block.rows[row].slice(column+1,column+width).some(Boolean))continue;
-            if(spans.some(s=>s.row===row&&s.column<column+width&&column<s.column+s.width))continue;
-            spans.push({row,column,width});
+            const {row,column,width,height=1}=span||{};
+            if(![row,column,width,height].every(Number.isSafeInteger)||row<0||height<1||row+height>block.rows.length||
+              column<0||width<1||column+width>block.rows[row].length||width*height===1)continue;
+            const area={row,column,width,...(height>1?{height}:{})};
+            if(!spans.some(s=>tableSpansOverlap(s,area)))spans.push(area);
           }
           if(spans.length)block.spans=spans;
         }
@@ -188,38 +193,53 @@ export function withArticleMedia(parts:ArticlePart[], media:Media[]):ArticlePart
 const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const lines=(value:string)=>escape(value).replace(/\n/g,'<br>');
 
-// Store a rectangular grid for editing. A merged cell owns its text only
-// once, at the left edge, and its covered columns are empty.
+// Store a rectangular grid for editing. Imported spans have their text in
+// the first slot. A local merge retains the original cells for splitting.
 export function tableFromElement(table:HTMLTableElement):ArticleTable|undefined {
-  const rows:string[][]=[],spans:NonNullable<ArticleTable['spans']>=[];
+  const rows:string[][]=[],spans:TableSpan[]=[];
   let headerRows=0,columns=0;
   for(const tr of Array.from(table.rows)){
     const cells=Array.from(tr.cells);
-    if(!cells.length)continue;
+    const index=rows.length;
     const row:string[]=[];
-    if(rows.length===headerRows&&(tr.parentElement?.tagName==='THEAD'||cells.every(cell=>cell.tagName==='TH')))headerRows++;
+    for(const span of spans){
+      if(span.row+(span.height??1)<=index)continue;
+      for(let j=span.column;j<span.column+span.width;j++)row[j]='';
+    }
+    if(!cells.length&&!row.length)continue;
+    if(index===headerRows&&(tr.parentElement?.tagName==='THEAD'||cells.every(cell=>cell.tagName==='TH')))headerRows++;
+    let column=0;
     for(const cell of cells){
       const field=cell.querySelector<HTMLInputElement|HTMLTextAreaElement>('textarea,input');
       const value=field?.value??cell.textContent?.trim()??'';
-      const width=cell.colSpan;
-      if(width>1)spans.push({row:rows.length,column:row.length,width});
-      row.push(value,...Array<string>(width-1).fill(''));
+      const width=cell.colSpan,height=Math.min(cell.rowSpan||1,table.rows.length-tr.rowIndex);
+      while(row[column]!==undefined)column++;
+      if(column+width>10000||row.slice(column,column+width).some(v=>v!==undefined))return undefined;
+      if(width>1||height>1)spans.push({row:index,column,width,...(height>1?{height}:{})});
+      row[column]=value;
+      for(let j=1;j<width;j++)row[column+j]='';
+      column+=width;
     }
     columns=Math.max(columns,row.length);
     if(columns*(rows.length+1)>10000)return undefined;
     rows.push(row);
   }
   if(!rows.length)return undefined;
-  for(const row of rows)while(row.length<columns)row.push('');
+  for(const row of rows)for(let j=0;j<columns;j++)row[j]??='';
   return {kind:'table',rows,headings:headerRows>0,...(headerRows>1?{headerRows}:{}),...(spans.length?{spans}:{})};
 }
 
 export function tableCells(table:ArticleTable,row:number) {
-  const cells:{column:number;width:number;value:string}[]=[];
+  const cells:{column:number;width:number;height:number;value:string}[]=[];
   const values=table.rows[row];
   for(let column=0;column<values.length;){
-    const width=table.spans?.find(s=>s.row===row&&s.column===column)?.width??1;
-    cells.push({column,width,value:values[column]});
+    const span=table.spans?.find(s=>s.column===column&&s.row<=row&&s.row+(s.height??1)>row);
+    const width=span?.width??1,height=span?.height??1;
+    if(!span)cells.push({column,width,height,value:values[column]});
+    else if(span.row===row){
+      const value=table.rows.slice(row,row+height).flatMap(line=>line.slice(column,column+width)).filter(Boolean).join('\n');
+      cells.push({column,width,height,value});
+    }
     column+=width;
   }
   return cells;
@@ -227,16 +247,16 @@ export function tableCells(table:ArticleTable,row:number) {
 
 export function socialTableText(table:ArticleTable) {
   const headerCount=table.headings?table.headerRows??1:0;
-  const headings=table.rows[headerCount-1]?.map(cell=>cell.trim());
+  const headings=headerCount?tableCells(table,headerCount-1):[];
   const text=table.rows.flatMap((row,index)=>{
     if(index<headerCount||!row.some(cell=>cell.trim()))return [];
     return [tableCells(table,index).map(({column,width,value})=>{
-      const label=width===1?headings?.[column]:undefined;
+      const label=width===1?headings.find(cell=>cell.column===column)?.value.trim():undefined;
       return label?label+': '+(value.trim()||'—'):value.trim();
     }).filter(Boolean).join(' · ')];
   });
-  const groups=table.rows.slice(0,Math.max(0,headerCount-1)).map(row=>row.map(cell=>cell.trim()).filter(Boolean).join(' · '));
-  if(!text.length&&headings)text.push(headings.filter(Boolean).join(' · '));
+  const groups=table.rows.slice(0,Math.max(0,headerCount-1)).map((_,i)=>tableCells(table,i).map(cell=>cell.value.trim()).filter(Boolean).join(' · '));
+  if(!text.length&&headings.length)text.push(headings.map(cell=>cell.value.trim()).filter(Boolean).join(' · '));
   return [...groups,...text].filter(Boolean).join('\n');
 }
 
@@ -271,9 +291,10 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
       }
       case 'checklist': return '<ul class="btty-article-checklist">'+block.items.map(item=>
         '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';
-      case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((row,i)=>{
+      case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((_,i)=>{
         const tag=block.headings&&i<(block.headerRows??1)?'th':'td';
-        return '<tr>'+tableCells(block,i).map(({width,value})=>'<'+tag+(width>1?' colspan="'+width+'"':'')+'>'+lines(value)+'</'+tag+'>').join('')+'</tr>';
+        return '<tr>'+tableCells(block,i).map(({width,height,value})=>'<'+tag+(width>1?' colspan="'+width+'"':'')+
+          (height>1?' rowspan="'+height+'"':'')+'>'+lines(value)+'</'+tag+'>').join('')+'</tr>';
       }).join('')+'</tbody></table>';
       case 'file': {
         if(block.assetId)return '<p class="btty-article-file"><a href="https://btty-assets.invalid/'+escape(block.assetId)+

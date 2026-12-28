@@ -70,6 +70,48 @@ test.each([priceTable,priceTable.replaceAll('<','\\<').replaceAll('\n','\\\n')])
  }finally{t.dispose();}
 },15000);
 
+test('dragging across a rectangle merges its cells and splitting after reopening restores the original values',async()=>{
+ globalThis.structuredClone??=value=>deserialize(serialize(value));
+ const t=await setup('<p></p>',true);
+ try{
+  const range=document.createRange();
+  range.selectNodeContents(t.roots()[0]);
+  const html='<table><tr><td>А</td><td>Б</td><td>В</td></tr><tr><td>Г</td><td>Д</td><td>Е</td></tr></table>';
+  expect(pasteSocialBlocks(t.editor,t.holder,range,socialClipboardHtml(html,'')!,true)).toBe(true);
+  const table=t.holder.querySelector('table')!;
+  const pointer=(target:Element,shiftKey=false)=>({target,button:0,buttons:1,pointerId:1,shiftKey,preventDefault:jest.fn()} as unknown as PointerEvent);
+  table.onpointerdown!(pointer(table.rows[1].cells[1]));
+  table.onpointermove!(pointer(table.rows[0].cells[0]));
+  table.onpointerup!(pointer(table.rows[0].cells[0]));
+  expect(table.querySelectorAll('[data-selected]')).toHaveLength(4);
+  t.holder.querySelector<HTMLButtonElement>('[aria-label="Объединить ячейки"]')!.click();
+  const merged=t.holder.querySelector('td')!;
+  expect([merged.colSpan,merged.rowSpan,merged.querySelector('textarea')?.value]).toEqual([2,2,'А\nБ\nГ\nД']);
+  const block=(await t.editor.save()).blocks[0].data as Extract<ArticleBlock,{kind:'table'}>;
+  const restored=readArticleFields(articleFields([{after:0,block}],[]),[]);
+  expect(restored[0].block).toEqual(block);
+  const output=formatSocialPost(wordpressArticleHtml('',restored),'html','wordpress').message;
+  expect(output).toContain('<td colspan="2" rowspan="2">А<br>Б<br>Г<br>Д</td>');
+  expect(socialTableText(block)).toBe('А\nБ\nГ\nД · В\nЕ');
+  const reopened=t.editor.blocks.insert('article',restored[0].block,undefined,0,false,true);
+  const next=reopened.holder.querySelector('table')!;
+  next.onpointerdown!(pointer(next.rows[0].cells[0]));
+  next.onpointerup!(pointer(next.rows[0].cells[0]));
+  reopened.holder.querySelector<HTMLButtonElement>('[aria-label="Разделить ячейку"]')!.click();
+  expect(Array.from(reopened.holder.querySelectorAll('textarea'),field=>field.value)).toEqual(['А','Б','В','Г','Д','Е']);
+  const split=reopened.holder.querySelector('table')!;
+  split.onpointerdown!(pointer(split.rows[0].cells[2]));
+  split.onpointerup!(pointer(split.rows[0].cells[2]));
+  split.onpointerdown!(pointer(split.rows[1].cells[2],true));
+  reopened.holder.querySelector<HTMLButtonElement>('[aria-label="Объединить ячейки"]')!.click();
+  const edited=reopened.holder.querySelector<HTMLTextAreaElement>('td[rowspan] textarea')!;
+  edited.value='Общий текст';
+  edited.dispatchEvent(new Event('input',{bubbles:true}));
+  reopened.holder.querySelector<HTMLButtonElement>('[aria-label="Разделить ячейку"]')!.click();
+  expect(Array.from(reopened.holder.querySelectorAll('textarea'),field=>field.value)).toEqual(['А','Б','Общий текст','Г','Д','']);
+ }finally{t.dispose();}
+},15000);
+
 test('a pasted table in a WordPress paragraph splits the text around the table without blank blocks',async()=>{
  const t=await setup('<p>ДоПосле</p>',true);
  try{

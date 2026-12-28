@@ -1740,7 +1740,8 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
 [data-preview-mode="desktop"] .b-social-preview-frame:has(> .b-social-wordpress) {
   box-sizing:border-box; max-width:640px;
 }
-.btty.b-pmp .b-social-wordpress { --wp-inset:14px; padding:var(--wp-inset); }
+.btty.b-pmp .b-social-wordpress { --wp-inset:14px; padding:14px var(--wp-inset); }
+.btty.b-pmp [data-preview-mode="desktop"] .b-social-wordpress { --wp-inset:20px; }
 .btty.b-pmp .b-social-wordpress .b-article-preview figure:has(> .is-stretched) { margin-inline:calc(-1 * var(--wp-inset)); }
 .btty.b-pmp .b-social-wordpress .b-article-preview .is-stretched + figcaption { padding-inline:var(--wp-inset); }
 .btty.b-pmp .b-social-wordpress .b-preview {

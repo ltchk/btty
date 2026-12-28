@@ -1,6 +1,6 @@
 'use client';
 import React,{useEffect,useRef,useState} from 'react';
-import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,typeFor,SocialBlock} from './editorjs-content';
+import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,typeFor,SocialBlock,socialBlockData} from './editorjs-content';
 import {EditorHistory,editorCaret,restoreEditorBlocks,restoreEditorCaret,type EditorSnapshot} from './editorjs-history';
 import type {Media} from './social-versions';
 import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSocialBlockMenu,positionSocialInlineToolbar} from './editorjs-tools';
@@ -70,7 +70,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
     }else{
      const tag=el.dataset.bttyTag||'p';
      const textHtml=el.querySelector('[data-empty]')?cleanBlockHtml(el.innerHTML):el.innerHTML;
-     const entry={type:typeFor(tag),data:{tag,text:textHtml,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}};
+     const entry={type:typeFor(tag),data:socialBlockData(el,textHtml)};
      text.push(entry);
      blocks.push(entry);
     }

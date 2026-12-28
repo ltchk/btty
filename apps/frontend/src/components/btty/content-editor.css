@@ -1590,6 +1590,14 @@ body .b-social-drag-preview.b-social-media-thumb { opacity:1 !important; pointer
 .btty.b-pmp ul.b-editorjs-block { list-style:disc; }
 .btty.b-pmp ol.b-editorjs-block { list-style:decimal; }
 .btty.b-pmp blockquote.b-editorjs-block { border-inline-start:3px solid var(--b-accent); padding-inline-start:12px; }
+.btty.b-pmp .b-social-block-editor input.b-quote-caption {
+  display:block; box-sizing:border-box; width:100%; min-height:0; margin:4px 0 0;
+  padding:0 0 0 15px; border:0; border-radius:0; outline:0; background:transparent;
+  color:inherit; font:400 12.25px/18px var(--b-font);
+}
+.btty.b-pmp .b-social-block-editor input.b-quote-caption::placeholder { color:var(--b-muted); }
+.btty.b-pmp .b-social-block-editor input.b-quote-caption:focus::placeholder { opacity:0; }
+.btty.b-pmp .b-social-block-editor input.b-quote-caption:focus-visible { box-shadow:inset 0 -1px var(--b-accent); }
 .btty.b-pmp pre.b-editorjs-block { font-family:ui-monospace,monospace; padding:10px; background:var(--b-bg); border-radius:6px; }
 .btty.b-pmp :is(h1,h2,h3,h4,h5,h6).b-editorjs-block { font-size:18px; line-height:25.2px; }
 .btty.b-pmp .b-social-block-editor :is(.ce-toolbar__plus,.ce-toolbar__settings-btn,.ce-inline-tool,.ce-inline-toolbar__dropdown) { color:var(--b-ink); }
@@ -1809,15 +1817,19 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
   border-color:transparent !important; outline:none;
 }
 .btty.b-pmp .b-article-block[data-kind=gallery] input[aria-label="Подпись"]:focus::placeholder { opacity:0; }
-/* Keep the space after the last photo or table inside the editor's click target. */
-.btty.b-pmp .b-social-block-editor:has(.ce-block:last-child .b-article-below) { margin-bottom:0; }
+/* Use the editor's bottom spacing as a click target for a new paragraph. */
+.btty.b-pmp .b-social-block-editor:has(.ce-block:last-child :is(.b-article-below,.b-quote-below)) { margin-bottom:0; }
+.btty.b-pmp .b-social-block-editor .b-quote-below {
+  display:none; width:100%; height:28px; min-height:0; border:0; padding:0; background:transparent; cursor:text;
+}
+.btty.b-pmp .b-social-block-editor .ce-block:last-child .b-quote-below { display:block; }
 .btty.b-pmp .b-article-block:has(> .b-article-below) { position:relative; grid-template-columns:minmax(0,1fr); }
 .btty.b-pmp .ce-block:last-child .b-article-block:has(> .b-article-below) { padding-bottom:36px; }
 .btty.b-pmp .b-article-block > button.b-article-below {
   position:absolute; inset:auto 0 0; height:8px; min-height:0; padding:0; background:transparent; cursor:text;
 }
 .btty.b-pmp .ce-block:last-child .b-article-below { height:36px; }
-.btty.b-pmp .b-article-below:focus-visible { outline:2px solid var(--b-accent); outline-offset:-2px; }
+.btty.b-pmp :is(.b-article-below,.b-quote-below):focus-visible { outline:2px solid var(--b-accent); outline-offset:-2px; }
 .btty.b-pmp :is(.b-article-block,.b-article-preview) :is(input[type=checkbox],summary) { cursor:pointer; accent-color:var(--b-accent); }
 .btty.b-pmp :is(.b-article-block,.b-article-preview) button {
   padding:5px 9px; color:inherit; border:0; min-height:30px; border-radius:6px;

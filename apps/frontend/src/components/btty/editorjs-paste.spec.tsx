@@ -70,6 +70,51 @@ test.each([priceTable,priceTable.replaceAll('<','\\<').replaceAll('\n','\\\n')])
  }finally{t.dispose();}
 },15000);
 
+test('clicking below a quote creates one ordinary paragraph outside the quote and reuses it',async()=>{
+ const html='<blockquote><p>Цитата</p></blockquote>';
+ const t=await setup(html,true);
+ try{
+  const quote=t.roots()[0];
+  const below=t.holder.querySelector<HTMLButtonElement>('[aria-label="Написать под цитатой"]')!;
+  expect(quote.contains(below)).toBe(false);
+  below.click();
+  const paragraph=t.editor.blocks.getBlockByIndex(1)!;
+  expect(t.roots().map(root=>root.dataset.bttyTag)).toEqual(['blockquote','p']);
+  expect(t.roots()[1].contains(window.getSelection()?.anchorNode??null)).toBe(true);
+  expect(t.roots()[1].textContent).toBe('');
+  below.click();
+  expect(t.editor.blocks.getBlocksCount()).toBe(2);
+  expect(t.editor.blocks.getBlockByIndex(1)?.id).toBe(paragraph.id);
+  expect(t.roots()[0]).toBe(quote);
+  expect(quote.textContent).toBe('Цитата');
+  expect(socialBlocksToHtml((await t.editor.save()).blocks as any)).toBe(html+'<p></p>');
+ }finally{t.dispose();}
+},15000);
+
+test.each(['','Иван <Петров> & Ко'])('Enter in a quote caption (%s) moves to the next paragraph and saves the attribution separately',async value=>{
+ const html='<blockquote><p>Первая строка</p><p>Вторая строка</p></blockquote>';
+ const t=await setup(html,true);
+ try{
+  const field=t.holder.querySelector<HTMLInputElement>('.b-quote-caption')!;
+  expect(field.placeholder).toBe('Подпись');
+  field.focus();
+  field.value=value;
+  field.dispatchEvent(new InputEvent('input',{bubbles:true}));
+  const enter=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});
+  field.dispatchEvent(enter);
+  expect(enter.defaultPrevented).toBe(true);
+  expect(t.roots().map(root=>root.dataset.bttyTag)).toEqual(['blockquote','p']);
+  expect(t.roots()[1].contains(window.getSelection()?.anchorNode??null)).toBe(true);
+  expect(t.roots()[0].textContent).toBe('Первая строкаВторая строка');
+  const saved=socialBlocksToHtml((await t.editor.save()).blocks as any);
+  const [quote]=htmlToSocialBlocks(saved);
+  expect(quote.data.caption??'').toBe(value);
+  expect(quote.data.text).toBe('<p>Первая строка</p><p>Вторая строка</p>');
+  const output=formatSocialPost(wordpressArticleHtml(saved,[]),'html','wordpress').message;
+  expect(output).toBe('<blockquote>Первая строкаВторая строка'+(value?'<br>— Иван &lt;Петров&gt; &amp; Ко':'')+'</blockquote>');
+ }finally{t.dispose();}
+},15000);
+
 test('dragging across a rectangle merges its cells and splitting after reopening restores the original values',async()=>{
  globalThis.structuredClone??=value=>deserialize(serialize(value));
  const t=await setup('<p></p>',true);

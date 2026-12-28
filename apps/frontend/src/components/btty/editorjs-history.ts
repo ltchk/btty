@@ -2,7 +2,7 @@ import type {SocialBlock} from './editorjs-content';
 import type {ArticleBlock,ArticlePart} from './wordpress-article';
 import type {Media} from './social-versions';
 import type {API} from '@editorjs/editorjs';
-import {cleanBlockHtml} from './editorjs-content';
+import {cleanBlockHtml,quoteCaptionField} from './editorjs-content';
 
 type Caret = {
   index:number;
@@ -41,6 +41,8 @@ export function restoreEditorBlocks(api:API['blocks'],holder:HTMLElement,before:
     const root=roots[index];
     if(index<oldEnd&&!('kind' in block.data)&&root?.dataset.bttyTag===block.data.tag){
       root.innerHTML=cleanBlockHtml(block.data.text);
+      const caption=quoteCaptionField(root);
+      if(caption)caption.value=block.data.caption||'';
       if(block.data.start)root.setAttribute('start',block.data.start);
       else root.removeAttribute('start');
       continue;
@@ -58,12 +60,12 @@ export function editorCaret(holder:HTMLElement):Caret|undefined {
   const node=field??selection?.focusNode;
   if(!node||!holder.contains(node))return;
   const roots=historyRoots(holder);
-  const index=roots.findIndex(root=>root.contains(node));
+  const index=roots.findIndex(root=>root.contains(node)||quoteCaptionField(root)===node);
   if(index<0)return;
   const root=roots[index];
   if(field){
-    const fields=Array.from(root.querySelectorAll('textarea,input'));
-    return {index,field:fields.indexOf(field),offset:field.selectionStart??0,end:field.selectionEnd??0};
+    const position=quoteCaptionField(root)===field?0:Array.from(root.querySelectorAll('textarea,input')).indexOf(field);
+    return {index,field:position,offset:field.selectionStart??0,end:field.selectionEnd??0};
   }
   const path:number[]=[];
   for(let child:Node=node;child!==root;child=child.parentNode!){
@@ -77,7 +79,7 @@ export function restoreEditorCaret(holder:HTMLElement,caret?:Caret) {
   const root=roots[Math.min(caret?.index??0,roots.length-1)];
   if(!root)return;
   if(caret?.field!==undefined){
-    const field=root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('textarea,input')[caret.field];
+    const field=quoteCaptionField(root)??root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('textarea,input')[caret.field];
     if(field){
       field.focus({preventScroll:true});
       if(field.selectionStart!==null)field.setSelectionRange(caret.offset,caret.end??caret.offset);

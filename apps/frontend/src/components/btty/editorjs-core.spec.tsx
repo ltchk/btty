@@ -100,6 +100,46 @@ test('real Editor.js saver keeps the existing BTTY HTML semantics rather than st
  try{await editor.isReady;const saved=await editor.save();expect(socialBlocksToHtml(saved.blocks as any)).toBe(html);await editor.readOnly.toggle(true);await expect(editor.save()).rejects.toThrow('read-only');expect(socialBlocksToHtml(Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block')).map(el=>({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}})))).toBe(html);await editor.readOnly.toggle(false);expect(socialBlocksToHtml((await editor.save()).blocks as any)).toBe(html);editor.blocks.insert('quote',{text:'Новая цитата'});expect(holder.querySelectorAll('blockquote.b-editorjs-block')).toHaveLength(2);}finally{editor.destroy();holder.remove();}
 },15000);
 
+test('Backspace removes each empty quote paragraph and leaves the caret after the last word',()=>{
+ const changed=jest.fn();
+ const Tool=blockTool('blockquote','Цитата','',{roots:()=>[quote],canEdit:()=>true,changed});
+ const html='<p>Строка 1</p><p>Строка 2</p><p>Строка 3</p><p><strong>Строка 4</strong></p>';
+ const tool=new Tool({data:{text:html+'<p><br></p><p><br></p>'},api:{} as any,block:{} as any,readOnly:false});
+ const quote=tool.render();
+ document.body.append(quote);
+ const selection=window.getSelection()!;
+ const press=(key:string)=>!quote.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ try{
+  selection.collapse(quote.lastElementChild,0);
+  expect(press('Backspace')).toBe(true);
+  expect(quote.children).toHaveLength(5);
+  expect(quote.lastElementChild!.contains(selection.anchorNode)).toBe(true);
+  expect(press('Backspace')).toBe(true);
+  expect(tool.save().text).toBe(html);
+  expect(quote.lastElementChild!.contains(selection.anchorNode)).toBe(true);
+  const before=document.createRange();
+  before.selectNodeContents(quote.lastElementChild!);
+  before.setEnd(selection.anchorNode!,selection.anchorOffset);
+  expect(before.toString()).toBe('Строка 4');
+  expect(press('Backspace')).toBe(false);
+  expect(changed).toHaveBeenCalledTimes(2);
+  quote.innerHTML='Текст<p></p><p><br></p>';
+  selection.collapse(quote.lastElementChild!.firstChild,0);
+  expect(press('Backspace')).toBe(true);
+  expect(press('Backspace')).toBe(true);
+  expect(quote.innerHTML).toBe('Текст');
+  expect(selection.anchorOffset).toBe(5);
+  quote.innerHTML='<p>Текст</p><p><br></p>';
+  selection.collapse(quote.firstElementChild!.firstChild,5);
+  expect(press('Delete')).toBe(true);
+  expect(quote.innerHTML).toBe('<p>Текст</p>');
+  expect(press('Delete')).toBe(false);
+  quote.innerHTML='<p><br></p>';
+  selection.collapse(quote.firstElementChild,0);
+  expect(press('Backspace')).toBe(false);
+ }finally{quote.remove();}
+});
+
 test.each(['ul','ol'])('Enter exits an empty final %s item into a paragraph before the next block',async tag=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;

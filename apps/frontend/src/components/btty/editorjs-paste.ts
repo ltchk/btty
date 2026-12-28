@@ -1,5 +1,5 @@
 import type {API} from '@editorjs/editorjs';
-import {cleanBlockHtml,htmlToSocialBlocks,socialBlocksToHtml,SocialBlock} from './editorjs-content';
+import {cleanBlockHtml,htmlToSocialBlocks,socialBlocksToHtml,SocialBlock,socialBlockData,typeFor} from './editorjs-content';
 import {socialTableText,tableFromElement,type ArticleBlock} from './wordpress-article';
 
 // The article export may escape its tags for Markdown. Only unwrap a complete
@@ -78,7 +78,7 @@ const meaningful=(html:string)=>{
  return !!doc.body.textContent||!!doc.body.querySelector('br');
 };
 const fragmentHtml=(range:Range)=>{const box=document.createElement('div');box.append(range.cloneContents());return cleanBlockHtml(box.innerHTML);};
-const blockData=(root:HTMLElement,text:string):SocialBlock=>({type:({ul:'bulletList',ol:'numberList',blockquote:'quote',pre:'codeBlock'} as Record<string,string>)[root.dataset.bttyTag!]||(/^h[1-6]$/.test(root.dataset.bttyTag||'')?'heading':'paragraph'),data:{tag:root.dataset.bttyTag||'p',text,...(root.hasAttribute('start')?{start:root.getAttribute('start')!}:{})}});
+const blockData=(root:HTMLElement,text:string):SocialBlock=>({type:typeFor(root.dataset.bttyTag||'p'),data:socialBlockData(root,text)});
 
 export function bindSocialBlockSelection(holder:HTMLElement,api:Pick<API,'blocks'|'caret'>,canEdit:()=>boolean,changed:()=>void){
  const selected=()=>Array.from(holder.querySelectorAll<HTMLElement>('.ce-block--selected .b-editorjs-block'));
@@ -88,8 +88,13 @@ export function bindSocialBlockSelection(holder:HTMLElement,api:Pick<API,'blocks
   if(!roots.length)return;
   event.preventDefault();
   event.stopPropagation();
-  event.clipboardData.setData('text/html',socialBlocksToHtml(roots.map(root=>blockData(root,root.innerHTML))));
-  event.clipboardData.setData('text/plain',roots.map(root=>root.innerText??root.textContent).join('\n\n'));
+  const blocks=roots.map(root=>blockData(root,root.innerHTML));
+  event.clipboardData.setData('text/html',socialBlocksToHtml(blocks));
+  event.clipboardData.setData('text/plain',roots.map((root,i)=>{
+   const text=root.innerText??root.textContent;
+   const caption=blocks[i].data.caption;
+   return caption?.trim()?text+'\n— '+caption:text;
+  }).join('\n\n'));
  };
  const clear=(event:KeyboardEvent)=>{
   if((event.key!=='Backspace'&&event.key!=='Delete')||event.isComposing||!canEdit())return;

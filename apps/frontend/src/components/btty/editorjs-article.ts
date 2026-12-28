@@ -3,6 +3,7 @@ import {tableCellColors} from '@gitroom/helpers/utils/social-post-format';
 import {featuredImage,hasCellFormatting,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan,type VerticalCellAlignment} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
+import {insertParagraphAfter} from './editorjs-tools';
 
 const paths = {
   trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15',
@@ -158,17 +159,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       return el;
     }
     private insertParagraph(reuse=false){
-      if(this.readOnly||!controls.canEdit())return;
-      const index=this.api.blocks.getBlockIndex(this.block.id);
-      if(index<0)return;
-      const following=this.api.blocks.getBlockByIndex(index+1);
-      if(reuse&&following?.holder.querySelector('.b-editorjs-block')){
-        this.api.caret.setToBlock(following,'start');
-        return;
-      }
-      const next=this.api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,index+1,true);
-      this.api.caret.setToBlock(next,'start');
-      controls.changed();
+      if(!this.readOnly)insertParagraphAfter(this.api,this.block,controls,reuse);
     }
     private appendParagraphTarget(label:string){
       if(this.readOnly)return;

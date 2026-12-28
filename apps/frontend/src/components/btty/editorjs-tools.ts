@@ -1,4 +1,4 @@
-import {cleanBlockHtml,SocialBlock,editorJsHtmlRules} from './editorjs-content';
+import {cleanBlockHtml,SocialBlock,editorJsHtmlRules,quoteCaptionField,socialBlockData} from './editorjs-content';
 import {referenceIcons} from './reference-icons';
 import type {API,BlockAPI} from '@editorjs/editorjs';
 const icon=(name:keyof typeof referenceIcons)=>{const i=referenceIcons[name];return `<svg viewBox="${i.viewBox}" fill="${i.fill}" width="20" height="20">${i.body}</svg>`;};
@@ -7,6 +7,21 @@ type BlockControls={roots:()=>HTMLElement[];canEdit:()=>boolean;changed:()=>void
 
 function emptyItem(element:HTMLElement){
  return !element.textContent?.replace(/[\u200b\ufeff]/g,'').trim()&&!element.querySelector('ul,ol,img');
+}
+
+export function insertParagraphAfter(api:API,block:BlockAPI,controls?:BlockControls,reuse=false){
+ if(controls?.canEdit()===false)return;
+ const index=api.blocks.getBlockIndex(block.id);
+ if(index<0)return;
+ const following=api.blocks.getBlockByIndex(index+1);
+ const paragraph=reuse&&following?.holder.querySelector<HTMLElement>('.b-editorjs-block[data-btty-tag="p"]');
+ if(paragraph&&emptyItem(paragraph)){
+  api.caret.setToBlock(following,'start');
+  return;
+ }
+ const next=api.blocks.insert('paragraph',{text:'',tag:'p'},undefined,index+1,true);
+ api.caret.setToBlock(next,'start');
+ controls?.changed();
 }
 
 function atEdge(element:HTMLElement,selection:Selection,start:boolean){
@@ -72,6 +87,38 @@ function exitListItem(root:HTMLElement,item:HTMLElement,api:API,block:BlockAPI,i
  controls?.changed();
 }
 
+function deleteQuoteLine(event:KeyboardEvent,root:HTMLElement,selection:Selection,controls?:BlockControls){
+ const back=event.key==='Backspace';
+ const node=selection.anchorNode!;
+ // Chrome inserts a separate paragraph for Enter inside an existing quote.
+ // Editor.js treats those paragraphs as inputs and moves focus instead of deleting one.
+ const line=node===root?root.childNodes[selection.anchorOffset-(back?1:0)]:
+  (node instanceof Element?node:node.parentElement)?.closest('p,div');
+ if(!(line instanceof HTMLElement)||line.parentElement!==root||!line.matches('p,div'))return;
+ const blank=(element:Node|null)=>element instanceof HTMLElement&&
+  element.matches('p,div')&&emptyItem(element)&&element.querySelectorAll('br').length<=1;
+ let remove:HTMLElement|undefined;
+ if(blank(line))remove=line;
+ else if(node!==root&&atEdge(line,selection,back)){
+  const adjacent=back?line.previousSibling:line.nextSibling;
+  if(adjacent instanceof HTMLElement&&blank(adjacent))remove=adjacent;
+ }
+ if(!remove||(!remove.previousSibling&&!remove.nextSibling))return;
+ event.preventDefault();
+ event.stopPropagation();
+ const previous=remove.previousSibling;
+ const next=remove.nextSibling;
+ const offset=Array.from(root.childNodes).indexOf(remove);
+ remove.remove();
+ if(remove===line){
+  const neighbor=previous??next;
+  if(neighbor instanceof HTMLElement&&!neighbor.matches('br'))placeCaret(neighbor,selection,!!previous&&!blank(neighbor));
+  else if(neighbor?.nodeType===Node.TEXT_NODE)selection.collapse(neighbor,previous?neighbor.textContent!.length:0);
+  else selection.collapse(root,offset);
+ }
+ controls?.changed();
+}
+
 function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:BlockAPI,controls?:BlockControls,previousEnter?:HTMLElement){
  if(event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
  const back=event.key==='Backspace',forward=event.key==='Delete';
@@ -79,6 +126,10 @@ function handleBlockKey(event:KeyboardEvent,root:HTMLElement,api:API,block:Block
  if(root.getAttribute('contenteditable')!=='true'||controls?.canEdit()===false)return;
  const selection=window.getSelection();
  if(!selection?.isCollapsed||!root.contains(selection.anchorNode))return;
+ if(root.dataset.bttyTag==='blockquote'){
+  if(back||forward)deleteQuoteLine(event,root,selection,controls);
+  return;
+ }
  const index=api.blocks.getBlockIndex(block.id);
  if(index<0)return;
  if(root.dataset.bttyTag==='p'){
@@ -159,7 +210,8 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   static get toolbox(){return {title,icon:tag==='pre'?icon('inlineCode'):tag==='blockquote'?icon('quote'):tag==='ul'?icon('bullet'):tag==='ol'?icon('ordered'):icon('doc')};}
   static get isReadOnlySupported(){return true;}
   static get enableLineBreaks(){return ['pre','ul','ol','blockquote'].includes(tag);}
-  static get sanitize(){return {text:editorJsHtmlRules,tag:false,start:false};}
+  // The caption is plain text, written only to input.value and textContent.
+  static get sanitize(){return {text:editorJsHtmlRules,tag:false,start:false,caption:true};}
   static get conversionConfig(){
    // The WordPress toolbox already supplies the formats in renderSettings.
    if(controls?.article)return undefined;
@@ -168,12 +220,39 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
   element!:HTMLElement;data:SocialBlock['data'];readOnly:boolean;
   private readonly onBlockKeyDown:(event:KeyboardEvent)=>void;
   private previousEnter?:HTMLElement;
+  private readonly writeBelow:()=>void;
   constructor({data,readOnly,api,block}:{data:SocialBlock['data'];readOnly:boolean;api:API;block:BlockAPI}){
    this.data=data||{text:''};this.readOnly=readOnly;
+   this.writeBelow=()=>insertParagraphAfter(api,block,controls,true);
    this.onBlockKeyDown=event=>{this.previousEnter=handleBlockKey(event,this.element,api,block,controls,this.previousEnter);};
    if(controls)this.renderSettings=()=>blockSettings(api,block,this.element,controls);
   }
   renderSettings?:()=>ReturnType<typeof blockSettings>;
+  rendered(){
+   if(tag!=='blockquote'||quoteCaptionField(this.element))return;
+   const caption=document.createElement('input');
+   caption.type='text';
+   caption.className='b-quote-caption';
+   caption.placeholder='Подпись';
+   caption.setAttribute('aria-label','Подпись к цитате');
+   caption.value=this.data.caption||'';
+   caption.readOnly=this.readOnly;
+   this.element.after(caption);
+   if(this.readOnly)return;
+   caption.onkeydown=event=>{
+    event.stopPropagation();
+    if(event.key!=='Enter'||event.isComposing)return;
+    event.preventDefault();
+    this.writeBelow();
+   };
+   // Keep the click target outside the editable quote and its saved HTML.
+   const below=document.createElement('button');
+   below.type='button';
+   below.className='b-quote-below';
+   below.setAttribute('aria-label','Написать под цитатой');
+   below.onclick=event=>{event.stopPropagation();this.writeBelow();};
+   caption.after(below);
+  }
   render(){
    const actual=/^h[1-6]$/.test(this.data.tag||'')?this.data.tag!:tag;
    const el=document.createElement(actual==='p'?'div':actual);this.element=el;
@@ -186,11 +265,11 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
     if(!el.querySelector('li'))el.innerHTML='<li>'+el.innerHTML+'</li>';
     el.addEventListener('pointerdown',()=>{this.previousEnter=undefined;});
    }
-   if(actual==='p'||actual==='ul'||actual==='ol')el.addEventListener('keydown',this.onBlockKeyDown,true);
+   if(actual==='p'||actual==='ul'||actual==='ol'||actual==='blockquote')el.addEventListener('keydown',this.onBlockKeyDown,true);
    if(actual==='pre'&&this.data.tag!=='pre')el.textContent=el.textContent;
    return el;
   }
-  save(){return {text:cleanBlockHtml(this.element.innerHTML),tag:this.element.dataset.bttyTag,...(this.element.hasAttribute('start')?{start:this.element.getAttribute('start')!}:{})};}
+  save(){return socialBlockData(this.element,cleanBlockHtml(this.element.innerHTML));}
   merge(data:SocialBlock['data']){
    const html=cleanBlockHtml(data.text||'');
    const last=this.element.lastElementChild;

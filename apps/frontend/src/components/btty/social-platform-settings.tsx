@@ -1,8 +1,10 @@
 'use client';
 import React,{useEffect,useId,useRef} from 'react';
 import {BttyIcon} from './icons';
+import {WordpressSettings,wordpressDefaults,type WordpressSite,type WordpressSettingValue} from './wordpress-settings';
 
-type Target={platformKey:string;formatKey?:string;settings?:Record<string,any>;clientId?:string;name?:string};
+type Target={platformKey:string;formatKey?:string;settings?:Record<string,any>;clientId?:string;name?:string;
+  wordpressSite?:WordpressSite;publicationTitle?:string};
 type SettingChange=(key:string,platforms:string[],value:boolean|string)=>void;
 type Field={key:string;title:string;description:string;platforms:string[]};
 // One visible preference per key; apply only to compatible selected revisions.
@@ -30,7 +32,7 @@ export const showsSocialPlatformSettings=(target:Target)=>hasSocialPlatformSetti
 // Native DTO defaults only for newly selected TikTok revisions; no music or
 // external lookup is enabled. Unknown privacy stays unselected until chosen.
 export function socialPlatformDefaults(platform:string):Record<string,any>{
- if(platform==='wordpress')return {type:'posts',status:'publish'};
+ if(platform==='wordpress')return {...wordpressDefaults};
  return platform==='youtube'?{type:'public'}:tiktokPlatforms.includes(platform)?{comment:true,duet:false,stitch:false,autoAddMusic:'no',brand_content_toggle:false,brand_organic_toggle:false,content_posting_method:'DIRECT_POST'}:{};
 }
 function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:SettingChange}){
@@ -55,23 +57,9 @@ function TiktokPrivacy({targets,onChange}:{targets:Target[];onChange:SettingChan
  const current=values.every(v=>v===values[0])?values[0]:undefined;
  return <div className="b-youtube-privacy" role="radiogroup" aria-label="Статус конфиденциальности TikTok"><div>Статус конфиденциальности TikTok</div>{[['PUBLIC_TO_EVERYONE','Общедоступный для всех'],['MUTUAL_FOLLOW_FRIENDS','Взаимные друзья-подписчики'],['SELF_ONLY','Только для себя']].map(([value,label])=><label className="b-social-setting-row" key={value}><input type="radio" name={group} value={value} checked={current===value} onChange={()=>onChange('privacy_level',tiktokPlatforms,value)}/><span className="b-social-setting-radio" aria-hidden="true"/><span>{label}</span></label>)}</div>;
 }
-function WordpressSettings({target,onChange}:{target:Target;onChange:(key:string,value:string)=>void}){
- const {type='posts',status='publish'}=target.settings||{};
- return <div className="b-social-wordpress-settings" role="group" aria-label={target.name||'WordPress'}>
-   <strong>{target.name||'WordPress'}</strong>
-   <label>Тип материала<select value={type} onChange={event=>onChange('type',event.target.value)}>
-     <option value="posts">Запись</option><option value="pages">Страница</option>
-     {!['posts','pages'].includes(type)&&<option value={type}>{type}</option>}
-   </select></label>
-   <label>Статус<select value={status} onChange={event=>onChange('status',event.target.value)}>
-     <option value="publish">Опубликовать</option><option value="draft">Черновик</option>
-     <option value="pending">На проверку</option><option value="private">Приватная запись</option>
-   </select></label>
- </div>;
-}
 export function SocialPlatformSettings({targets,disabled,onChange,onClose,onAccountChange,children}:{
  targets:Target[];disabled?:boolean;onChange:SettingChange;onClose:()=>void;
- onAccountChange?:(clientId:string,key:string,value:string)=>void;children?:React.ReactNode;
+ onAccountChange?:(clientId:string,key:string,value:WordpressSettingValue)=>void;children?:React.ReactNode;
 }){
  const visible=targets.filter(showsSocialPlatformSettings);
  const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey)));

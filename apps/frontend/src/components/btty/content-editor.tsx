@@ -289,7 +289,11 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   const {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings,caption} = versionChecks(version,accounts,sizes);
   const hashtags = hashtagCount(counter.text);
   const thumbnailRatios = Object.fromEntries(Object.entries(sizes).map(([path,size])=>[path,size.width/size.height]));
-  const settingsTargets = targets.map(target=>({...target,formatKey,name:accountFor(target)?.name}));
+  const settingsTargets = targets.map(target=>{
+    const account = accountFor(target);
+    return {...target,formatKey,name:account?.name,wordpressSite:account?.wordpressSite,
+      publicationTitle:target.platformKey==='wordpress' ? publicationTitle(version) : undefined};
+  });
   const nativeTargets = targets.filter(t=>!hasSocialPlatformSettings(t.platformKey) &&
     !['max','ok','odnoklassniki'].includes(t.platformKey) &&
     getProviderSettingsMeta(Providers.find(p=>p.identifier===t.platformKey)?.component)?.SettingsComponent);

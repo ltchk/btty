@@ -1,5 +1,5 @@
 import React from 'react';
-import {render,screen,fireEvent,cleanup} from '@testing-library/react';
+import {render,screen,fireEvent,cleanup,within} from '@testing-library/react';
 import {SocialPlatformSettings,socialPlatformDefaults,showsSocialPlatformSettings} from './social-platform-settings';
 afterEach(cleanup);
 test('Threads and WordPress use one settings panel and only the selected blog receives its fields',()=>{
@@ -20,6 +20,54 @@ test('Threads and WordPress use one settings panel and only the selected blog re
  fireEvent.click(screen.getByRole('checkbox',{name:/Отметить как созданное ИИ/}));
  expect(onChange).toHaveBeenLastCalledWith('made_with_ai',['threads'],true);
  expect(screen.queryByRole('textbox',{name:'Заголовок'})).toBeNull();
+});
+test('WordPress site fields are account-specific and the primary category follows the selection',()=>{
+ const site={categories:['Обрезка','Аварийные деревья'],locations:['Одинцово'],geocoderAddress:true,seo:true,postFormats:true};
+ const targets=[
+   {platformKey:'wordpress',name:'Блог',clientId:'blog',wordpressSite:site,settings:socialPlatformDefaults('wordpress')},
+   {platformKey:'wordpress',name:'Другой сайт',clientId:'other',settings:{type:'pages',status:'publish'}},
+ ];
+ const panel=()=> <SocialPlatformSettings targets={targets} onChange={()=>{}} onClose={()=>{}}
+   onAccountChange={(id,key,value)=>{
+     const target=targets.find(t=>t.clientId===id)!;
+     target.settings={...target.settings,[key]:value};
+   }}/>;
+ const {rerender}=render(panel());
+ const blog=within(screen.getByRole('group',{name:'Блог'}));
+ const other=within(screen.getByRole('group',{name:'Другой сайт'}));
+ const field=(name:string)=>blog.getByRole('combobox',{name});
+ expect(field('Тип материала')).toHaveProperty('value','posts');
+ expect(field('Статус')).toHaveProperty('value','draft');
+ expect(other.getByRole('combobox',{name:'Статус'})).toHaveProperty('value','publish');
+ expect(other.queryByRole('textbox')).toBeNull();
+ expect(other.queryByRole('checkbox')).toBeNull();
+ const toggle=blog.getByRole('button',{name:'Рубрики'});
+ expect(toggle.getAttribute('aria-expanded')).toBe('false');
+ fireEvent.click(toggle);
+ fireEvent.click(blog.getByRole('checkbox',{name:'Обрезка'}));
+ rerender(panel());
+ const search=blog.getByRole('searchbox',{name:'Поиск по рубрикам'});
+ fireEvent.change(search,{target:{value:'ДЕРЕВ'}});
+ expect(blog.queryByRole('checkbox',{name:'Обрезка'})).toBeNull();
+ fireEvent.click(blog.getByRole('checkbox',{name:'Аварийные деревья'}));
+ rerender(panel());
+ fireEvent.keyDown(search,{key:'Escape'});
+ expect(toggle.textContent).toBe('Обрезка, Аварийные деревья');
+ expect(document.activeElement).toBe(toggle);
+ fireEvent.change(field('Основная рубрика'),{target:{value:'Аварийные деревья'}});
+ rerender(panel());
+ expect(field('Основная рубрика')).toHaveProperty('value','Аварийные деревья');
+ fireEvent.click(toggle);
+ fireEvent.click(blog.getByRole('checkbox',{name:'Аварийные деревья'}));
+ rerender(panel());
+ expect(field('Основная рубрика')).toHaveProperty('value','Обрезка');
+ expect(targets[0].settings.bttyWordpress).toMatchObject({categories:['Обрезка'],primaryCategory:'Обрезка'});
+ fireEvent.change(field('Тип материала'),{target:{value:'pages'}});
+ rerender(panel());
+ expect(blog.queryByRole('checkbox')).toBeNull();
+ expect(blog.queryByRole('combobox',{name:'Формат'})).toBeNull();
+ expect(blog.getByRole('textbox',{name:'Адрес для геокодера'})).toBeTruthy();
+ expect(targets[1].settings).toEqual({type:'pages',status:'publish'});
 });
 test('selected networks contribute a deduplicated union; shared changes target only compatible revisions',()=>{
  const onChange=jest.fn(),onClose=jest.fn();

@@ -17,9 +17,25 @@ const controllers=['content','cases','editorial','workspace','delivery'].map(f=>
 const manager=new IntegrationManager(),metadata=id=>nativeProviderMetadata(manager.getSocialIntegration(id));
 const stateFile='/stage5-report/fixtures.json';
 let fixtures,sessions=new Map();
+
+// Only the synthetic blog in the isolated preview has this example site profile.
+class PreviewCapabilities extends Caps {
+ async list(tx,org){
+  const accounts=await super.list(tx,org);
+  if(org!==fixtures.org)return accounts;
+  return accounts.map(account=>{
+   if(account.platformKey!=='wordpress'||!fixtures.channels.includes(account.integrationId))return account;
+   return {...account,wordpressSite:{
+    categories:['Санитарная обрезка','Аварийные деревья','Вырубка деревьев','Дробление пней'],
+    locations:['Александров','Балашиха','Одинцово'],
+    geocoderAddress:true,postFormats:true,seo:true,
+   }};
+  });
+ }
+}
 (async()=>{
  class PreviewModule{}
- DecorateModule({controllers,providers:[{provide:PrismaService,useValue:db},Cases,Editorial,Assets,Content,Workspace,Caps,Snapshots,Review,Delivery,Clock,Fake,Eligibility,Guard,{provide:BTTY_PROVIDER_METADATA,useValue:metadata}]})(PreviewModule);
+ DecorateModule({controllers,providers:[{provide:PrismaService,useValue:db},Cases,Editorial,Assets,Content,Workspace,{provide:Caps,useFactory:()=>new PreviewCapabilities(metadata)},Snapshots,Review,Delivery,Clock,Fake,Eligibility,Guard,{provide:BTTY_PROVIDER_METADATA,useValue:metadata}]})(PreviewModule);
  const app=await NestFactory.create(PreviewModule,{logger:['error','warn']});
  const express=require('/app/node_modules/express');app.use(require('/app/node_modules/cookie-parser')());app.use(express.json({limit:'2mb'}));
  const content=app.get(Content),assets=app.get(Assets),review=app.get(Review),delivery=app.get(Delivery),editorial=app.get(Editorial);

@@ -595,7 +595,8 @@ test.each(['wordpress','youtube'])('the shared field reads the saved %s title ev
 
 test('one title above the body follows WordPress and YouTube in the same version and survives saving',async()=>{
  const channels=['wordpress','youtube'];
- mockAccounts.push(...channels.map(platformKey=>({integrationId:platformKey,platformKey,name:platformKey,status:'VERIFIED',formats:['post']})));
+ mockAccounts.push(...channels.map(platformKey=>({integrationId:platformKey,platformKey,name:platformKey,status:'VERIFIED',formats:['post'],
+   wordpressSite:platformKey==='wordpress'?{geocoderAddress:true,locations:['Одинцово'],seo:true}:undefined})));
  let saved:any;
  mockRequest.mockImplementation(async(path:string,method='GET',data:any)=>{
    if(method==='POST' && path==='/content')return {id:'new-social'};
@@ -622,16 +623,28 @@ test('one title above the body follows WordPress and YouTube in the same version
    expect(document.querySelector('.b-wordpress-label')).toBeNull();
    expect(field().value).toBe('Общий заголовок');
    pick('wordpress');
+   const seo=version().getByRole('textbox',{name:'SEO-заголовок'});
+   expect(seo).toHaveProperty('placeholder','Общий заголовок');
+   fireEvent.change(seo,{target:{value:'SEO для статьи'}});
+   fireEvent.change(version().getByRole('textbox',{name:'Метаописание'}),{target:{value:'Описание'}});
+   fireEvent.change(version().getByRole('textbox',{name:'Адрес для геокодера'}),{target:{value:'Знаменское'}});
+   fireEvent.change(version().getByRole('combobox',{name:'Локация'}),{target:{value:'Одинцово'}});
+   expect(field().value).toBe('Общий заголовок');
    fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
    await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
    for(const destination of saved.destinations){
      expect(destination.overrides.body).toBe('Текст');
      if(destination.platformKey==='telegram')expect(destination.overrides.settings.title).toBeUndefined();
      else expect(destination.overrides).toMatchObject({title:'Общий заголовок',settings:{title:'Общий заголовок'}});
+     if(destination.platformKey==='wordpress')expect(destination.overrides.settings).toMatchObject({
+       type:'posts',status:'draft',bttyWordpress:{seoTitle:'SEO для статьи',metaDescription:'Описание',geocoderAddress:'Знаменское',location:'Одинцово'}});
+     else expect(destination.overrides.settings.bttyWordpress).toBeUndefined();
    }
    cleanup();mockLoaded=await mockRequest('/content/new-social');
    render(<SocialEditor contentId="loaded-social"/>);
    await waitFor(()=>expect(field().value).toBe('Общий заголовок'),{timeout:10000});
+   expect(version().getByRole('textbox',{name:'SEO-заголовок'})).toHaveProperty('value','SEO для статьи');
+   expect(version().getByRole('combobox',{name:'Локация'})).toHaveProperty('value','Одинцово');
    expect(text().value).toBe('Текст');
    pick('wordpress');pick('youtube');
    expect(version().queryByRole('textbox',{name:'Заголовок публикации'})).toBeNull();

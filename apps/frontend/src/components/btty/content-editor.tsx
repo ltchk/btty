@@ -305,9 +305,10 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     if (!sameSocialMedia(media,pictures)) update(v=>({...v,pictures:media,
       article:v.article && remapArticle(v.article,v.pictures,media)}));
   };
-  const changeArticle = (body:string,article:ArticlePart[])=>{
+  const changeArticle = (body:string,article:ArticlePart[],restoredMedia?:Media[])=>{
     snapshots.current.set(version.key,body);
-    update(v=>({...v,article,content:{...v.content,body,format:'html'}}));
+    if(restoredMedia)mediaRef.current=restoredMedia;
+    update(v=>({...v,article,pictures:restoredMedia??v.pictures,content:{...v.content,body,format:'html'}}));
   };
   const appendMedia = (media: Media[]) => {
     const complete=articleUpload.current;
@@ -430,7 +431,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           textEditor={({onFiles,registerCommands})=>{
             if (story) return null;
             uploadFiles.current=onFiles;
-            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision+':'+pictures.filter(m=>m.frozen).map(m=>m.id).sort().join(','):editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
+            return <SocialBlockEditor key={isArticle?'wp-'+editorRevision:editorRevision} value={body} onReady={onReady} registerCommands={commands=>{
               textCommands.current=commands;
               registerCommands(commands);
             }}
@@ -443,7 +444,10 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
                   onFiles(files);
                 },
                 remove:ids=>update(v=>({...v,pictures:v.pictures.filter(m=>!ids.includes(m.id))})),
-                reorder:ids=>update(v=>({...v,pictures:reorderGalleryMedia(v.pictures,ids)})),
+                reorder:ids=>{
+                  mediaRef.current=reorderGalleryMedia(mediaRef.current,ids);
+                  update(v=>({...v,pictures:reorderGalleryMedia(v.pictures,ids)}));
+                },
                 change:changeArticle,
               }:undefined}
               limitBody={caption} limitWarnings={textWarnings} readOnly={readOnly} onFiles={onFiles} flushRef={flushRef} onChange={changeBody}/>;
@@ -991,6 +995,9 @@ export function SocialEditor({
     setItem(fresh);
     setTitle(materialTitle);
     setDirty(false);
+    // Frozen IDs replace temporary uploads only after a successful save.
+    // Removing a photo during editing must keep the same editor and history.
+    if(drafts.some(d=>d.article&&d.pictures.some(m=>!m.frozen)))setEditorGeneration(value=>value+1);
     setVersions(rows=>rows.map(v=>({
       ...v,
       draftId:draftIds.get(v.key),

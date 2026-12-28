@@ -1,4 +1,8 @@
 import EditorJS from '@editorjs/editorjs';
+import React from 'react';
+import {act,fireEvent,render,waitFor} from '@testing-library/react';
+import {SocialBlockEditor} from './social-block-editor';
+import type {ArticlePart} from './wordpress-article';
 import {blockTool,markTool,socialBlockTools} from './editorjs-tools';
 import {articleTool,articleToolbox} from './editorjs-article';
 import {deserialize,serialize} from 'node:v8';
@@ -8,6 +12,85 @@ import {htmlToSocialBlocks,socialBlocksToHtml} from './editorjs-content';
 beforeAll(()=>{
  if(!Range.prototype.getBoundingClientRect)Range.prototype.getBoundingClientRect=()=>({top:0,bottom:0} as DOMRect);
 });
+test('undo and redo restore text, table structure and a removed photo in the same editor',async()=>{
+ globalThis.structuredClone??=value=>deserialize(serialize(value));
+ Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
+ globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
+ const parts:ArticlePart[]=[
+  {after:0,block:{kind:'gallery',ids:['photo'],videos:[],caption:'Подпись',background:'none',border:false,stretch:false}},
+  {after:1,block:{kind:'table',headings:false,rows:[['А','Б']],spans:[{row:0,column:0,width:2,align:'right'}]}},
+ ];
+ const original=[{id:'photo',path:'/photo.jpg',frozen:true}];
+ let pictures=original;
+ const onReady=jest.fn(),change=jest.fn((_:string,__:ArticlePart[],media?:typeof pictures)=>{if(media)pictures=media;});
+ const {container,unmount}=render(<SocialBlockEditor value="<p>Текст</p><ul><li>Пункт</li></ul>" onChange={jest.fn()} onFiles={jest.fn()}
+  article={{parts,media:()=>pictures,upload:jest.fn(),uploadPdf:jest.fn(),remove:()=>{pictures=[];},change}}
+  onReady={onReady} flushRef={{current:undefined}} registerCommands={jest.fn()}/>);
+ try{
+  await waitFor(()=>expect(onReady).toHaveBeenCalled(),{timeout:10000});
+  const paragraph=()=>container.querySelector<HTMLElement>('.b-editorjs-block')!;
+  const initialText=paragraph();
+  const originalPhoto=container.querySelector('.b-article-block img');
+  const originalTable=container.querySelector('table');
+  const originalList=container.querySelector('ul.b-editorjs-block');
+  const shortcut=async(key:string,metaKey=false,shiftKey=false,expected=true)=>{
+   const before=change.mock.calls.length;
+   await act(async()=>{fireEvent.keyDown(document.activeElement!,{key,metaKey,ctrlKey:!metaKey,shiftKey});});
+   if(expected)await waitFor(()=>expect(change).toHaveBeenCalledTimes(before+1));
+   else expect(change).toHaveBeenCalledTimes(before);
+  };
+  paragraph().focus();
+  window.getSelection()!.collapse(paragraph().firstChild,5);
+  for(const char of ['1','2']){
+   fireEvent(paragraph(),new InputEvent('beforeinput',{inputType:'insertText',bubbles:true}));
+   paragraph().firstChild!.textContent+=char;
+   window.getSelection()!.collapse(paragraph().firstChild,paragraph().textContent!.length);
+   fireEvent.input(paragraph(),{inputType:'insertText'});
+  }
+  await shortcut('z',true);
+  expect(paragraph().textContent).toBe('Текст');
+  expect(paragraph()).toBe(initialText);
+  expect(container.querySelector('.b-article-block img')).toBe(originalPhoto);
+  expect(container.querySelector('table')).toBe(originalTable);
+  await waitFor(()=>expect(window.getSelection()?.focusOffset).toBe(5));
+  await shortcut('z',true,true);
+  expect(paragraph().textContent).toBe('Текст12');
+  fireEvent.click(container.querySelector('[aria-label="Добавить столбец"]')!);
+  expect(container.querySelectorAll('col')).toHaveLength(3);
+  const expandedTable=container.querySelector('table');
+  const remove=container.querySelector<HTMLButtonElement>('[aria-label="Убрать фото"]')!;
+  remove.focus();
+  fireEvent.click(remove);
+  expect(pictures).toEqual([]);
+  await shortcut('z');
+  expect(pictures).toEqual(original);
+  expect(container.querySelector('.b-article-block img')?.getAttribute('src')).toBe('/photo.jpg');
+  expect(container.querySelector('table')).toBe(expandedTable);
+  const restoredPhoto=container.querySelector('.b-article-block img');
+  await shortcut('z');
+  expect(container.querySelectorAll('col')).toHaveLength(2);
+  expect(container.querySelector('.b-article-block img')).toBe(restoredPhoto);
+  expect(container.querySelector('ul.b-editorjs-block')).toBe(originalList);
+  expect(paragraph()).toBe(initialText);
+  expect(container.querySelector('td')?.colSpan).toBe(2);
+  expect(change).toHaveBeenLastCalledWith('<p>Текст12</p><ul><li>Пункт</li></ul>',parts,original);
+  await shortcut('y');
+  expect(container.querySelectorAll('col')).toHaveLength(3);
+  await shortcut('z');
+  paragraph().focus();
+  paragraph().firstChild!.textContent='Новая правка';
+  fireEvent.input(paragraph(),{inputType:'insertText'});
+  await shortcut('y',false,false,false);
+  expect(container.querySelectorAll('col')).toHaveLength(2);
+  expect(paragraph().textContent).toBe('Новая правка');
+  const item=container.querySelector('ul.b-editorjs-block li')!;
+  item.setAttribute('data-empty','false');
+  fireEvent.input(item);
+  await shortcut('z');
+  expect(paragraph().textContent).toBe('Текст12');
+ }finally{unmount();}
+},30000);
+
 test('real Editor.js saver keeps the existing BTTY HTML semantics rather than stripping block/inline formatting',async()=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;

@@ -9,7 +9,7 @@ export function cleanBlockHtml(html:string,clipboardTable=false):string{
  if(clipboardTable)attrs.push('colspan','rowspan');
  return DOMPurify.sanitize(html.replace(/<(\/?)(div|section|article)\b[^<>]*>/gi,'<$1p>'),{ALLOWED_TAGS:allowedTags,ALLOWED_ATTR:attrs,ALLOW_DATA_ATTR:false,ADD_URI_SAFE_ATTR:['start','data-btty-spoiler','target','rel','colspan','rowspan'],ADD_TAGS:['tg-spoiler'],ALLOWED_URI_REGEXP:/^(?:https?:|mailto:|\/|#)/i});
 }
-const typeFor=(tag:string)=>tag==='ul'?'bulletList':tag==='ol'?'numberList':tag==='blockquote'?'quote':tag==='pre'?'codeBlock':/^h[1-6]$/.test(tag)?'heading':'paragraph';
+export const typeFor=(tag:string)=>tag==='ul'?'bulletList':tag==='ol'?'numberList':tag==='blockquote'?'quote':tag==='pre'?'codeBlock':/^h[1-6]$/.test(tag)?'heading':'paragraph';
 export function htmlToSocialBlocks(html:string):SocialBlock[]{
  const doc=new DOMParser().parseFromString(cleanBlockHtml(html),'text/html');
  const blocks:SocialBlock[]=[];let inline=doc.createElement('p');

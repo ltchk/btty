@@ -1,6 +1,8 @@
 'use client';
 import React,{useEffect,useRef,useState} from 'react';
-import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,SocialBlock} from './editorjs-content';
+import {htmlToSocialBlocks,socialBlocksToHtml,cleanBlockHtml,typeFor,SocialBlock} from './editorjs-content';
+import {EditorHistory,editorCaret,restoreEditorBlocks,restoreEditorCaret,type EditorSnapshot} from './editorjs-history';
+import type {Media} from './social-versions';
 import {socialBlockTools,blockFormatTool,markTool,decorateEditorJsUi,positionSocialBlockMenu,positionSocialInlineToolbar} from './editorjs-tools';
 import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
 import {SocialTextLimitAnnotations} from './social-text-limit-annotations';
@@ -12,7 +14,7 @@ import {Dialog} from './dialog';
 type ArticleEditor=Pick<ArticleControls,'media'|'upload'|'uploadPdf'|'reorder'> & {
  remove:(ids:string[])=>void;
  parts:ArticlePart[];
- change:(body:string,parts:ArticlePart[])=>void;
+ change:(body:string,parts:ArticlePart[],restoredMedia?:Media[])=>void;
 };
 
 type ImageDialogProps=Parameters<NonNullable<ArticleControls['editImage']>>[0];
@@ -51,34 +53,126 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
  const [error,setError]=useState(false);
  const [image,setImage]=useState<ImageDialogProps>();
  useEffect(()=>{
-  const target=holder.current!;let disposed=false,ready=false,last='',editor:any;
+  const target=holder.current!;let disposed=false,ready=false,editor:any;
+  let history:EditorHistory,restoring=false,active=false,inputType:string|undefined;
+  let restoringMedia:Media[]|undefined;
   let releaseSelection:(()=>void)|undefined;
   const articleData=new WeakMap<HTMLElement,ArticleBlock>();
   let placed=articleMediaIds(article?.parts||[]);
-  const collect=()=>{
-   const blocks:SocialBlock[]=[],parts:ArticlePart[]=[];
+  const collect=():EditorSnapshot=>{
+   const blocks:EditorSnapshot['blocks']=[],text:SocialBlock[]=[],parts:ArticlePart[]=[];
    for(const el of Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block,.b-article-block'))){
     const block=articleData.get(el);
-    if(block)parts.push({after:blocks.length,block:structuredClone(block)});
-    else blocks.push({type:'paragraph',data:{tag:el.dataset.bttyTag,text:el.innerHTML,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}});
+    if(block){
+     const data=structuredClone(block);
+     parts.push({after:text.length,block:data});
+     blocks.push({type:'article',data});
+    }else{
+     const tag=el.dataset.bttyTag||'p';
+     const textHtml=el.querySelector('[data-empty]')?cleanBlockHtml(el.innerHTML):el.innerHTML;
+     const entry={type:typeFor(tag),data:{tag,text:textHtml,...(el.hasAttribute('start')?{start:el.getAttribute('start')!}:{})}};
+     text.push(entry);
+     blocks.push(entry);
+    }
    }
-   const html=socialBlocksToHtml(blocks);
-   return {html,parts,signature:article?JSON.stringify([html,parts]):html};
+   const html=socialBlocksToHtml(text);
+   // Editor.js changes attributes such as data-empty when moving the caret.
+   // Compare the saved HTML and block layout, including empty paragraphs.
+   return {blocks,parts,html,signature:JSON.stringify([html,parts,blocks.map(block=>block.type)]),
+    media:latest.current.article?.media().slice()??[],caret:editorCaret(target)};
   };
   const publish=()=>{
-   if(!ready||disposed||latest.current.readOnly)return;
-   const {html,parts,signature}=collect();
-   if(signature===last)return;
-   last=signature;
+   if(!ready||disposed||restoring||latest.current.readOnly)return;
+   const next=collect();
+   if(!history.record(next,inputType))return;
+   inputType=undefined;
+   const {html,parts}=next;
    if(latest.current.article){
     const remaining=articleMediaIds(parts);
     const removed=Array.from(placed).filter(id=>!remaining.has(id));
     placed=remaining;
-    if(removed.length)latest.current.article.remove(removed);
+    if(removed.length){
+     next.media=next.media.filter(media=>!removed.includes(media.id));
+     latest.current.article.remove(removed);
+    }
     latest.current.article.change(html,parts);
    }else latest.current.onChange(html);
   };
   flushRef.current=publish;
+  const restore=(redo:boolean)=>{
+   if(!ready||disposed||restoring||latest.current.readOnly)return;
+   publish();
+   const before=history.current;
+   const snapshot=history.step(redo);
+   if(!snapshot)return;
+   restoring=true;
+   const scroll=target.closest<HTMLElement>('.b-social-edit-area');
+   const scrollTop=scroll?.scrollTop;
+   const anchoring=scroll?.style.overflowAnchor;
+   if(scroll)scroll.style.overflowAnchor='none';
+   try{
+    restoringMedia=snapshot.media;
+    editor.toolbar?.close();
+    restoreEditorBlocks(editor.blocks,target,before,snapshot);
+    placed=articleMediaIds(snapshot.parts);
+    if(latest.current.article)latest.current.article.change(snapshot.html,snapshot.parts,snapshot.media);
+    else latest.current.onChange(snapshot.html);
+    restoreEditorCaret(target,snapshot.caret);
+    selection();
+   }finally{
+    if(scroll&&scrollTop!==undefined){
+     if(scroll.scrollTop!==scrollTop)scroll.scrollTop=scrollTop;
+     scroll.style.overflowAnchor=anchoring??'';
+    }
+    restoringMedia=undefined;
+    restoring=false;
+   }
+  };
+  const remember=()=>{
+   if(!ready||restoring)return;
+   const caret=editorCaret(target);
+   if(caret)history.current.caret=caret;
+  };
+  const activate=(event:Event)=>{
+   active=event.target instanceof Node&&target.contains(event.target);
+   if(!ready||restoring)return;
+   if(event.type==='pointerdown'){
+    history.breakTyping();
+    inputType=undefined;
+    if(active)remember();
+   }
+  };
+  const shortcut=(event:KeyboardEvent)=>{
+   if(!ready||disposed||event.isComposing||latest.current.readOnly)return;
+   if(!(event.target instanceof Node&&target.contains(event.target))&&!(active&&event.target===document.body))return;
+   const key=event.key.toLowerCase();
+   const undo=key==='z'||event.code==='KeyZ';
+   const redo=key==='y'||event.code==='KeyY';
+   if(!event.altKey&&(event.metaKey||event.ctrlKey)&&(undo||redo)){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    restore(redo||event.shiftKey);
+    return;
+   }
+   if(restoring){event.preventDefault();event.stopImmediatePropagation();return;}
+   if(key.startsWith('arrow')||['home','end','enter','tab'].includes(key))history.breakTyping();
+   remember();
+  };
+  const beforeInput=(event:InputEvent)=>{
+   if(!ready||disposed||latest.current.readOnly)return;
+   if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    restore(event.inputType==='historyRedo');
+    return;
+   }
+   remember();
+   inputType=event.inputType;
+  };
+  document.addEventListener('keydown',shortcut,true);
+  document.addEventListener('pointerdown',activate,true);
+  document.addEventListener('focusin',activate,true);
+  target.addEventListener('beforeinput',beforeInput,true);
   let savedRange:Range|undefined;
   let positionFrame=0;
   const queuePosition=()=>{
@@ -93,7 +187,7 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   document.addEventListener('selectionchange',selection);
   window.addEventListener('resize',queuePosition);window.addEventListener('scroll',queuePosition,true);
   registerCommands({focus:()=>{if(ready)editor.caret.setToLastBlock('end');},insertText:text=>{
-   if(!ready||disposed||latest.current.readOnly)return;
+   if(!ready||disposed||restoring||latest.current.readOnly)return;
    if(!savedRange?.startContainer.isConnected){editor.caret.setToLastBlock('end');selection();}
    if(!savedRange||!target.contains(savedRange.commonAncestorContainer))return;
    const start=savedRange.startContainer;((start instanceof Element?start:start.parentElement)?.closest('.b-editorjs-block') as HTMLElement)?.focus();
@@ -101,9 +195,14 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    const current=window.getSelection();current?.removeAllRanges();current?.addRange(savedRange);publish();
   }});
   const uiObserver=new MutationObserver(()=>{decorateEditorJsUi(target);queuePosition();});uiObserver.observe(target,{childList:true,subtree:true});
-  const onInput=()=>publish();target.addEventListener('input',onInput,true);
+  const onInput=(event:Event)=>{
+   inputType??=(event as InputEvent).inputType;
+   publish();
+   inputType=undefined;
+  };
+  target.addEventListener('input',onInput);
   const onPaste=(event:ClipboardEvent)=>{
-   if(!ready||latest.current.readOnly){event.preventDefault();return;}
+   if(!ready||restoring||latest.current.readOnly){event.preventDefault();return;}
    if(event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement){event.stopPropagation();return;}
    const files=Array.from(event.clipboardData?.files||[]);
    if(files.length){event.preventDefault();event.stopPropagation();latest.current.onFiles(files);return;}
@@ -124,11 +223,11 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
   void import('@editorjs/editorjs').then(async({default:EditorJS})=>{
    if(disposed)return;
    const blockControls={article:!!article,articleTools:article?articleToolbox():undefined,
-    roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!latest.current.readOnly,changed:()=>{publish();selection();}};
+    roots:()=>Array.from(target.querySelectorAll<HTMLElement>('.b-editorjs-block')),canEdit:()=>ready&&!disposed&&!restoring&&!latest.current.readOnly,changed:()=>{publish();selection();}};
    const tools:any={
     ...socialBlockTools(blockControls),
     ...(article?{article:{class:articleTool({
-     ...blockControls,media:()=>latest.current.article?.media()||[],
+     ...blockControls,media:()=>restoringMedia??latest.current.article?.media()??[],
      editImage:setImage,
      reorder:ids=>latest.current.article?.reorder?.(ids),
      upload:(files,complete)=>latest.current.article?.upload(files,complete),
@@ -151,10 +250,24 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
    releaseSelection=bindSocialBlockSelection(target,editor,blockControls.canEdit,blockControls.changed);
    const toolbar=article&&target.querySelector('.ce-toolbar');
    if(toolbar)uiObserver.observe(toolbar,{attributes:true,attributeFilter:['style','class']});
-   last=collect().signature;
+   history=new EditorHistory(collect());
    decorateEditorJsUi(target);ready=true;queuePosition();
   }).catch(()=>{if(!disposed)setError(true);}).finally(()=>{if(!disposed)latest.current.onReady?.();});
-  return()=>{disposed=true;ready=false;releaseSelection?.();cancelAnimationFrame(positionFrame);uiObserver.disconnect();if(flushRef.current===publish)flushRef.current=undefined;registerCommands(undefined);document.removeEventListener('selectionchange',selection);window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);target.removeEventListener('input',onInput,true);target.removeEventListener('paste',onPaste,true);if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});if(instance.current===editor)instance.current=undefined;};
+  return()=>{
+   disposed=true;ready=false;releaseSelection?.();cancelAnimationFrame(positionFrame);uiObserver.disconnect();
+   if(flushRef.current===publish)flushRef.current=undefined;
+   registerCommands(undefined);
+   document.removeEventListener('keydown',shortcut,true);
+   document.removeEventListener('pointerdown',activate,true);
+   document.removeEventListener('focusin',activate,true);
+   document.removeEventListener('selectionchange',selection);
+   window.removeEventListener('resize',queuePosition);window.removeEventListener('scroll',queuePosition,true);
+   target.removeEventListener('beforeinput',beforeInput,true);
+   target.removeEventListener('input',onInput);
+   target.removeEventListener('paste',onPaste,true);
+   if(editor)void editor.isReady.then(()=>editor.destroy?.()).catch(()=>{});
+   if(instance.current===editor)instance.current=undefined;
+  };
  },[]);
  useEffect(()=>{let active=true;const editor=instance.current;if(editor)void editor.isReady.then(()=>{if(active&&editor.readOnly.isEnabled!==!!readOnly)return editor.readOnly.toggle(!!readOnly);}).catch(()=>{});return()=>{active=false;};},[readOnly]);
  return <div className="b-social-block-editor" data-article={!!article}>

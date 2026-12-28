@@ -9,6 +9,19 @@ import {socialBlockTools} from './editorjs-tools';
 import {deserialize,serialize} from 'node:v8';
 
 const ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'];
+function measureGallery(){
+  const row=screen.getByRole('group',{name:'Галерея'});
+  Object.defineProperties(row,{clientWidth:{value:620},scrollWidth:{value:1012}});
+  Array.from(row.children).forEach((item,index)=>{
+    Object.defineProperties(item,{offsetLeft:{value:index*508},offsetWidth:{value:500}});
+  });
+  row.scrollTo=({left}:ScrollToOptions)=>{
+    row.scrollLeft=Math.min(left??0,row.scrollWidth-row.clientWidth);
+    fireEvent.scroll(row);
+  };
+  fireEvent.scroll(row);
+  return row;
+}
 const media=ids.map((id,i)=>({id,path:'/file'+i+'.jpg'}));
 const body='<h2>Заголовок</h2><p>Первый абзац</p><p>Второй абзац</p>';
 const parts:ArticlePart[]=[
@@ -83,6 +96,7 @@ test('the image fields and individual captions follow each photo through draft r
   expect(formatSocialPost(html,'html','instagram').text).not.toContain('Первая фотография');
   const {container,rerender}=render(<WordpressArticlePreview body={body} format="html" parts={[gallery]} media={media}/>);
   expect(screen.getByRole('img',{name:details.alt}).getAttribute('title')).toBe(details.title);
+  measureGallery();
   expect(container.querySelector('figcaption')?.textContent).toBe('Галерея');
   fireEvent.click(screen.getByRole('button',{name:'Следующее фото'}));
   expect(screen.getByRole('img',{name:'Клён'})).toBeTruthy();
@@ -139,11 +153,26 @@ test('WordPress preview shows the photos in place, the full caption and an expan
   expect(container.querySelector('figure img')?.getAttribute('loading')).toBe('lazy');
   expect(container.querySelector('figure')?.nextElementSibling?.textContent).toBe('Второй абзац');
   expect(container.querySelector('figcaption')?.textContent).toBe('Вид с <площадки>');
+  const row=measureGallery();
+  expect(screen.getAllByRole('img').map(img=>img.getAttribute('src'))).toEqual(media.map(item=>item.path));
+  expect(screen.queryByRole('button',{name:'Предыдущее фото'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Следующее фото'}));
-  expect(screen.getByRole('img').getAttribute('src')).toBe(media[1].path);
+  expect(row.scrollLeft).toBe(392);
+  expect(screen.queryByRole('button',{name:'Следующее фото'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Предыдущее фото'}));
+  expect(row.scrollLeft).toBe(0);
   expect(screen.getByRole('columnheader',{name:'Цена'})).toBeTruthy();
   fireEvent.click(screen.getByText('Подробнее'));
   expect(container.querySelector('details')?.open).toBe(true);
+});
+
+test('preview keeps video and photo together, with no arrows when both fit',()=>{
+  const mixed:ArticlePart={after:0,block:{kind:'gallery',ids,videos:[ids[0]],caption:'',border:false,stretch:false,background:'none'}};
+  render(<WordpressArticlePreview body="" format="html" parts={[mixed]} media={media}/>);
+  const row=screen.getByRole('group',{name:'Галерея'});
+  expect(Array.from(row.children,item=>item.tagName)).toEqual(['VIDEO','IMG']);
+  expect(row.querySelector('video')?.controls).toBe(true);
+  expect(screen.queryByRole('button',{name:'Следующее фото'})).toBeNull();
 });
 
 test('dragging a photo moves its neighbours and commits the new order only on release',()=>{

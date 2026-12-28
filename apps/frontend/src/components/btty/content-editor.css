@@ -1911,11 +1911,29 @@ body.dark .btty.b-pmp :is(.b-article-block,.b-article-preview) { --b-table-line:
   display:grid; place-items:center; width:32px; height:32px; min-width:32px; padding:0;
 }
 .btty.b-pmp .b-article-media-actions button svg { display:block; width:20px; height:20px; }
-.btty.b-pmp .b-article-preview .b-article-media-actions {
-  position:absolute; bottom:10px; left:50%; transform:translateX(-50%); color:white; background:#14191dcc;
-  border-radius:8px; padding:4px; white-space:nowrap;
+.btty.b-pmp .b-article-preview figure:has(> .is-gallery:not(.is-stretched)) { margin-inline-end:calc(-1 * var(--wp-inset)); }
+.btty.b-pmp .b-article-preview .b-article-strip {
+  position:relative; scroll-snap-type:x mandatory; padding-inline-end:var(--wp-inset);
 }
-.btty.b-pmp .b-article-preview .b-article-media-actions button { background:transparent; }
+.btty.b-pmp .b-article-preview .b-article-strip > :is(img,video) {
+  flex:none; margin:0; width:auto; height:280px; max-width:100%;
+  object-fit:cover; border-radius:10px; scroll-snap-align:start;
+}
+.btty.b-pmp .b-article-preview .b-article-media-actions {
+  position:absolute; inset-inline:18px; top:50%; transform:translateY(-50%); pointer-events:none;
+}
+.btty.b-pmp .b-article-preview .b-article-media-actions button {
+  width:42px; height:42px; border-radius:50%; color:white; background:#292d31de; pointer-events:auto;
+}
+@media (hover:hover) and (pointer:fine) {
+  .btty.b-pmp .b-article-preview .b-article-frame:not(:hover, :has(:focus-visible)) .b-article-media-actions button {
+    opacity:0; pointer-events:none;
+  }
+}
+.btty.b-pmp .b-article-preview .b-article-media-actions button[aria-label="Следующее фото"] { margin-left:auto; }
+.btty.b-pmp .b-article-preview .b-article-media-actions button[aria-label="Предыдущее фото"] { margin-right:auto; }
+.btty.b-pmp .b-article-preview .b-article-media-actions button:hover { background:#41464b; }
+.btty.b-pmp .b-article-preview .b-article-media-actions button svg { width:24px; height:24px; }
 .btty.b-pmp .b-article-block .b-article-frame.is-empty {
   width:min(240px,100%); aspect-ratio:1; background:var(--b-control);
 }

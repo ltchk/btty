@@ -2,6 +2,10 @@ import EditorJS from '@editorjs/editorjs';
 import {blockTool} from './editorjs-tools';
 import {htmlToSocialBlocks,socialBlocksToHtml} from './editorjs-content';
 import {socialClipboardHtml,pasteSocialBlocks,bindSocialBlockSelection} from './editorjs-paste';
+import {articleTool} from './editorjs-article';
+import {readArticleFields,articleFields,wordpressArticleHtml,socialTableText,type ArticleBlock} from './wordpress-article';
+import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
+import {deserialize,serialize} from 'node:v8';
 
 const sample='<h2>Подъём и удаление ветвей</h2><p>Дерево было живым.</p><p>Работы прошли в два этапа:</p><ul><li><strong>Удаление ветви.</strong> Верёвка и блок.</li><li><strong>Санитарная обрезка.</strong> <a href="https://www.treesaregood.org/Tree-Owner-Resources/Pruning-Your-Trees">Руководство ISA</a></li></ul>';
 beforeEach(()=>{
@@ -9,12 +13,81 @@ beforeEach(()=>{
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
  globalThis.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}} as any;
 });
-async function setup(html:string){
+async function setup(html:string,article=false){
  const holder=document.createElement('div');document.body.append(holder);
- const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},tools:{paragraph:{class:blockTool('p','Текст')},heading:{class:blockTool('h3','Заголовок')},bulletList:{class:blockTool('ul','Список')},numberList:{class:blockTool('ol','Список')},quote:{class:blockTool('blockquote','Цитата')},codeBlock:{class:blockTool('pre','Код')}}} as any);
+ const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+ const editor=new EditorJS({holder,logLevel:'ERROR',data:{blocks:htmlToSocialBlocks(html)},tools:{
+  ...(article?{article:{class:articleTool(controls,new WeakMap())}}:{}),
+  paragraph:{class:blockTool('p','Текст')},heading:{class:blockTool('h3','Заголовок')},bulletList:{class:blockTool('ul','Список')},numberList:{class:blockTool('ol','Список')},quote:{class:blockTool('blockquote','Цитата')},codeBlock:{class:blockTool('pre','Код')}}} as any);
  await editor.isReady;
  return {editor,holder,roots:()=>Array.from(holder.querySelectorAll<HTMLElement>('.b-editorjs-block')),dispose:()=>{editor.destroy();holder.remove();}};
 }
+const priceTable=`<table class="price-table">
+<thead><tr><th>Виды</th><th colspan="4">Диаметр ствола</th></tr>
+<tr><th></th><th>до 20 см</th><th>20–40 см</th><th>40–60 см</th><th>от 60 см</th></tr></thead>
+<tbody><tr><td>Спил деревьев целиком</td><td>от 500 руб.</td><td>от 800 руб.</td><td>от 1500 руб.</td><td>от 2500 руб.</td></tr>
+<tr><td>С оттяжкой</td><td>от 800 руб.</td><td>от 1500 руб.</td><td>от 2800 руб.</td><td>от 3700 руб.</td></tr>
+<tr><td>Спил деревьев частям</td><td>от 3000 руб.</td><td>от 4500 руб.</td><td>от 5500 руб.</td><td>от 6500 руб.</td></tr>
+<tr><td>Со свободным сбросом</td><td>от 2000 руб.</td><td>от 3000 руб.</td><td>от 4000 руб.</td><td>от 5000 руб.</td></tr>
+<tr><td>С помощью лебедки</td><td>от 1000 руб.</td><td>от 1800 руб.</td><td>от 2500 руб.</td><td>от 3500 руб.</td></tr>
+<tr><td>Альпинистами в стесненных условиях</td><td colspan="4">Договорная</td></tr></tbody></table>`;
+
+test.each([priceTable,priceTable.replaceAll('<','\\<').replaceAll('\n','\\\n')])('price table replaces the empty paragraph and keeps merged cells through save and restore',async text=>{
+ globalThis.structuredClone??=value=>deserialize(serialize(value));
+ const t=await setup('<p></p>',true);
+ try{
+  const range=document.createRange();
+  range.selectNodeContents(t.roots()[0]);
+  const html=socialClipboardHtml(text,'<p>Код</p>')!;
+  expect(pasteSocialBlocks(t.editor,t.holder,range,html,true)).toBe(true);
+  expect(t.editor.blocks.getBlocksCount()).toBe(1);
+  expect(t.roots()).toHaveLength(0);
+  const table=t.holder.querySelector('table')!;
+  expect(table.rows).toHaveLength(8);
+  expect(table.rows[0].cells[1].colSpan).toBe(4);
+  expect(table.rows[1].cells[0].querySelector('textarea')?.value).toBe('');
+  expect(table.rows[7].cells[1].colSpan).toBe(4);
+  expect(table.rows[7].cells[1].querySelector('textarea')?.value).toBe('Договорная');
+  const block=(await t.editor.save()).blocks[0].data as Extract<ArticleBlock,{kind:'table'}>;
+  const restored=readArticleFields(articleFields([{after:0,block}],[]),[]);
+  expect(restored[0].block).toEqual(block);
+  expect(block.rows.every(row=>row.length===5)).toBe(true);
+  const output=formatSocialPost(wordpressArticleHtml('',restored),'html','wordpress').message;
+  expect(output).toContain('<th colspan="4">Диаметр ствола</th>');
+  expect(output).toContain('<td colspan="4">Договорная</td>');
+  expect(socialTableText(block)).toContain('до 20 см: от 500 руб.');
+  expect(socialTableText(block)).toContain('Альпинистами в стесненных условиях · Договорная');
+ }finally{t.dispose();}
+},15000);
+
+test('a pasted table in a WordPress paragraph splits the text around the table without blank blocks',async()=>{
+ const t=await setup('<p>ДоПосле</p>',true);
+ try{
+  const range=document.createRange();
+  range.setStart(t.roots()[0].firstChild!,2);
+  range.collapse(true);
+  const html=socialClipboardHtml('',priceTable)!;
+  expect(pasteSocialBlocks(t.editor,t.holder,range,html,true)).toBe(true);
+  expect(t.editor.blocks.getBlocksCount()).toBe(3);
+  expect(t.roots().map(root=>root.textContent)).toEqual(['До','После']);
+  expect(t.holder.querySelectorAll('table')).toHaveLength(1);
+ }finally{t.dispose();}
+});
+
+test('a pasted HTML table in a social post becomes one text block between the surrounding words',async()=>{
+ const t=await setup('<p>ДоПосле</p>');
+ try{
+  const range=document.createRange();
+  range.setStart(t.roots()[0].firstChild!,2);
+  range.collapse(true);
+  const html=socialClipboardHtml('',priceTable.replace('<table','<table onclick="bad()"'))!;
+  expect(html).not.toContain('onclick');
+  expect(pasteSocialBlocks(t.editor,t.holder,range,html)).toBe(true);
+  expect(t.roots()).toHaveLength(1);
+  expect(t.roots()[0].textContent).toMatch(/^До.*Спил деревьев целиком.*ДоговорнаяПосле$/);
+ }finally{t.dispose();}
+});
+
 test('clipboard HTML and explicit plain-text HTML share the existing sanitizer; ordinary text stays literal',()=>{
  expect(socialClipboardHtml(sample,'<p>escaped source</p>')).toBe(sample);
  expect(socialClipboardHtml('Обычный текст','')).toBeNull();

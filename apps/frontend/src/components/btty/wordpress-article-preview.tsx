@@ -3,7 +3,7 @@ import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 import {RichPreview} from './content';
 import {socialBlocksToHtml,type SocialBlock} from './editorjs-content';
 import {postUrl,type Media} from './social-versions';
-import {articleBlocks,withArticleMedia,type ArticlePart,type ArticleBlock} from './wordpress-article';
+import {articleBlocks,tableCells,withArticleMedia,type ArticlePart,type ArticleBlock} from './wordpress-article';
 
 function ArticleMedia({block,media}:{block:Extract<ArticleBlock,{ids:string[]}>;media:Media[]}) {
   const strip=useRef<HTMLDivElement>(null);
@@ -70,8 +70,11 @@ function ArticlePreviewBlock({block,media}:{block:ArticleBlock;media:Media[]}) {
     case 'gallery': return <ArticleMedia block={block} media={media}/>;
     case 'checklist': return <ul className="b-article-checklist">{block.items.map((item,i)=>
       <li key={i}><input type="checkbox" disabled checked={item.checked}/>{item.text}</li>)}</ul>;
-    case 'table': return <div className="b-article-table"><table><tbody>{block.rows.map((row,i)=>
-      <tr key={i}>{row.map((cell,j)=>block.headings&&!i?<th key={j}>{cell}</th>:<td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>;
+    case 'table': return <div className="b-article-table"><table><tbody>{block.rows.map((_,i)=>
+      <tr key={i}>{tableCells(block,i).map(({column,width,value})=>{
+        const Cell=block.headings&&i<(block.headerRows??1)?'th':'td';
+        return <Cell key={column} colSpan={width>1?width:undefined}>{value}</Cell>;
+      })}</tr>)}</tbody></table></div>;
     case 'spoiler': return <details><summary>{block.title||'Показать текст'}</summary>{block.text}</details>;
     case 'file': {
       if(block.assetId&&block.download)return <a className="b-article-file" href={block.download} download>{block.title||'PDF'}</a>;

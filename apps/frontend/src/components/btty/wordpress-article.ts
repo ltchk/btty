@@ -23,11 +23,12 @@ export function featuredImage(block?:ArticleBlock) {
 export type ArticleBlock =
   | Gallery
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
-  | {kind:'table'; rows:string[][]; headings:boolean}
+  | {kind:'table'; rows:string[][]; headings:boolean; headerRows?:number; spans?:{row:number;column:number;width:number}[]}
   | {kind:'file'; url:string; title:string; assetId?:string; download?:string}
   | {kind:'spoiler'; title:string; text:string}
   | {kind:'delimiter'};
 export type ArticlePart = {after:number; block:ArticleBlock};
+type ArticleTable=Extract<ArticleBlock,{kind:'table'}>;
 
 export function newArticleBlock(kind:ArticleBlock['kind']):ArticleBlock {
   switch(kind) {
@@ -94,6 +95,20 @@ export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:strin
         if(!Array.isArray(b.rows)||!b.rows.length||!b.rows[0]?.length||
           !b.rows.every((row:unknown)=>Array.isArray(row)&&row.length===b.rows[0].length)) continue;
         block={kind:b.kind,rows:b.rows.map((row:unknown[])=>row.map(string)),headings:b.headings===true};
+        if(block.headings&&Number.isSafeInteger(b.headerRows)&&b.headerRows>1&&b.headerRows<=block.rows.length)
+          block.headerRows=b.headerRows;
+        if(Array.isArray(b.spans)){
+          const spans:NonNullable<ArticleTable['spans']>=[];
+          for(const span of b.spans){
+            const {row,column,width}=span||{};
+            if(![row,column,width].every(Number.isSafeInteger)||row<0||row>=block.rows.length||
+              column<0||width<2||column+width>block.rows[row].length)continue;
+            if(block.rows[row].slice(column+1,column+width).some(Boolean))continue;
+            if(spans.some(s=>s.row===row&&s.column<column+width&&column<s.column+s.width))continue;
+            spans.push({row,column,width});
+          }
+          if(spans.length)block.spans=spans;
+        }
         break;
       case 'file': {
         block={kind:b.kind,url:string(b.url),title:string(b.title)};
@@ -173,15 +188,56 @@ export function withArticleMedia(parts:ArticlePart[], media:Media[]):ArticlePart
 const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const lines=(value:string)=>escape(value).replace(/\n/g,'<br>');
 
-export function socialTableText(table:Extract<ArticleBlock,{kind:'table'}>) {
-  const rows=table.rows.map(row=>row.map(cell=>cell.trim()));
-  const headings=table.headings?rows.shift():undefined;
-  const text=rows.filter(row=>row.some(Boolean)).map(row=>row.map((cell,index)=>{
-    const label=headings?.[index];
-    return label?label+': '+(cell||'—'):cell;
-  }).filter(Boolean).join(' · '));
-  if(!text.length&&headings)return headings.filter(Boolean).join(' · ');
-  return text.join('\n');
+// Store a rectangular grid for editing. A merged cell owns its text only
+// once, at the left edge, and its covered columns are empty.
+export function tableFromElement(table:HTMLTableElement):ArticleTable|undefined {
+  const rows:string[][]=[],spans:NonNullable<ArticleTable['spans']>=[];
+  let headerRows=0,columns=0;
+  for(const tr of Array.from(table.rows)){
+    const cells=Array.from(tr.cells);
+    if(!cells.length)continue;
+    const row:string[]=[];
+    if(rows.length===headerRows&&(tr.parentElement?.tagName==='THEAD'||cells.every(cell=>cell.tagName==='TH')))headerRows++;
+    for(const cell of cells){
+      const field=cell.querySelector<HTMLInputElement|HTMLTextAreaElement>('textarea,input');
+      const value=field?.value??cell.textContent?.trim()??'';
+      const width=cell.colSpan;
+      if(width>1)spans.push({row:rows.length,column:row.length,width});
+      row.push(value,...Array<string>(width-1).fill(''));
+    }
+    columns=Math.max(columns,row.length);
+    if(columns*(rows.length+1)>10000)return undefined;
+    rows.push(row);
+  }
+  if(!rows.length)return undefined;
+  for(const row of rows)while(row.length<columns)row.push('');
+  return {kind:'table',rows,headings:headerRows>0,...(headerRows>1?{headerRows}:{}),...(spans.length?{spans}:{})};
+}
+
+export function tableCells(table:ArticleTable,row:number) {
+  const cells:{column:number;width:number;value:string}[]=[];
+  const values=table.rows[row];
+  for(let column=0;column<values.length;){
+    const width=table.spans?.find(s=>s.row===row&&s.column===column)?.width??1;
+    cells.push({column,width,value:values[column]});
+    column+=width;
+  }
+  return cells;
+}
+
+export function socialTableText(table:ArticleTable) {
+  const headerCount=table.headings?table.headerRows??1:0;
+  const headings=table.rows[headerCount-1]?.map(cell=>cell.trim());
+  const text=table.rows.flatMap((row,index)=>{
+    if(index<headerCount||!row.some(cell=>cell.trim()))return [];
+    return [tableCells(table,index).map(({column,width,value})=>{
+      const label=width===1?headings?.[column]:undefined;
+      return label?label+': '+(value.trim()||'—'):value.trim();
+    }).filter(Boolean).join(' · ')];
+  });
+  const groups=table.rows.slice(0,Math.max(0,headerCount-1)).map(row=>row.map(cell=>cell.trim()).filter(Boolean).join(' · '));
+  if(!text.length&&headings)text.push(headings.filter(Boolean).join(' · '));
+  return [...groups,...text].filter(Boolean).join('\n');
 }
 
 // Keep generated captions distinguishable from ordinary paragraphs so a
@@ -216,8 +272,8 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
       case 'checklist': return '<ul class="btty-article-checklist">'+block.items.map(item=>
         '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';
       case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((row,i)=>{
-        const tag=i===0&&block.headings?'th':'td';
-        return '<tr>'+row.map(cell=>'<'+tag+'>'+lines(cell)+'</'+tag+'>').join('')+'</tr>';
+        const tag=block.headings&&i<(block.headerRows??1)?'th':'td';
+        return '<tr>'+tableCells(block,i).map(({width,value})=>'<'+tag+(width>1?' colspan="'+width+'"':'')+'>'+lines(value)+'</'+tag+'>').join('')+'</tr>';
       }).join('')+'</tbody></table>';
       case 'file': {
         if(block.assetId)return '<p class="btty-article-file"><a href="https://btty-assets.invalid/'+escape(block.assetId)+

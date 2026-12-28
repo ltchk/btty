@@ -1,5 +1,6 @@
 import type {API} from '@editorjs/editorjs';
 import {cleanBlockHtml,htmlToSocialBlocks,socialBlocksToHtml,SocialBlock} from './editorjs-content';
+import {socialTableText,tableFromElement,type ArticleBlock} from './wordpress-article';
 
 // The article export may escape its tags for Markdown. Only unwrap a complete
 // envelope and leave ordinary text, including standalone angle brackets, alone.
@@ -23,17 +24,53 @@ function cleanArticlePaste(source:string):string{
   paragraph.append(...summary.childNodes);
   summary.replaceWith(paragraph);
  }
- return cleanBlockHtml(template.innerHTML);
+ return cleanBlockHtml(template.innerHTML,!!template.content.querySelector('table'));
 }
 
 export function socialClipboardHtml(text:string,html:string):string|null{
- const article=unwrapArticle(text);
- const source=/^\s*<(?:h[1-6]|p|ul|ol|blockquote|pre|details)\b[^>]*>/i.test(article)?article:html;
+ let article=unwrapArticle(text);
+ if(/^\s*\\<table\b[\s\S]*\\<\/table>\s*$/i.test(article))
+  article=article.replace(/\\<(?=\/?[a-z][\w-]*\b)/gi,'<').replace(/\\(?=\r?\n)/g,'');
+ const source=/^\s*<(?:h[1-6]|p|ul|ol|blockquote|pre|details|table)\b[^>]*>/i.test(article)?article:html;
  if(!source)return null;
  // Older Editor.js copies wrap every block in a p. Unwrap only invalid pairs
  // before the HTML parser turns them into empty paragraphs around the block.
  const unwrapped=source.replace(/<p>\s*(<(h[1-6]|ul|ol|blockquote|pre)\b[^>]*>[\s\S]*?<\/\2>)\s*<\/p>/gi,'$1');
- return /<details\b|\bhref\s*=\s*["']\[/i.test(unwrapped)?cleanArticlePaste(unwrapped):cleanBlockHtml(unwrapped);
+ if(/<details\b|\bhref\s*=\s*["']\[/i.test(unwrapped))return cleanArticlePaste(unwrapped);
+ return cleanBlockHtml(unwrapped,/<table\b/i.test(unwrapped));
+}
+
+type PasteBlock=SocialBlock|{type:'article';data:Extract<ArticleBlock,{kind:'table'}>};
+function clipboardBlocks(html:string,article:boolean):PasteBlock[]{
+ if(!/<table\b/i.test(html))return htmlToSocialBlocks(html);
+ const template=document.createElement('template');
+ template.innerHTML=html;
+ const blocks:PasteBlock[]=[];
+ const range=document.createRange();
+ range.selectNodeContents(template.content);
+ const appendText=()=>{
+  const fragment=document.createElement('div');
+  fragment.append(range.cloneContents());
+  if(fragment.textContent?.trim()||fragment.querySelector('br'))blocks.push(...htmlToSocialBlocks(fragment.innerHTML));
+ };
+ for(const element of template.content.querySelectorAll<HTMLTableElement>('table:not(table table)')){
+  range.setEndBefore(element);
+  appendText();
+  range.setStartAfter(element);
+  range.setEnd(template.content,template.content.childNodes.length);
+  const table=tableFromElement(element);
+  if(table&&article)blocks.push({type:'article',data:table});
+  else {
+   const text=table?socialTableText(table):element.textContent?.trim();
+   if(text){
+    const paragraph=document.createElement('p');
+    paragraph.textContent=text;
+    blocks.push({type:'paragraph',data:{tag:'p',text:paragraph.innerHTML.replace(/\n/g,'<br>')}});
+   }
+  }
+ }
+ appendText();
+ return blocks;
 }
 
 const meaningful=(html:string)=>{
@@ -82,13 +119,14 @@ export function bindSocialBlockSelection(holder:HTMLElement,api:Pick<API,'blocks
 // Public synchronous Core operations keep a following Save/account switch from
 // racing paste. Unselected blocks/IDs are retained; only the selected range is
 // replaced. All DOM fragments pass through the existing HTML allowlist.
-export function pasteSocialBlocks(api:Pick<API,'blocks'>,holder:HTMLElement,range:Range,html:string):boolean{
+export function pasteSocialBlocks(api:Pick<API,'blocks'>,holder:HTMLElement,range:Range,html:string,article=false):boolean{
  if(!holder.contains(range.commonAncestorContainer))return false;
  const rootOf=(node:Node)=>(node instanceof Element?node:node.parentElement)?.closest<HTMLElement>('.b-editorjs-block');
  const first=rootOf(range.startContainer),last=rootOf(range.endContainer);
  if(!first||!last||first.dataset.bttyTag==='pre'||last.dataset.bttyTag==='pre')return false;
- const incoming=htmlToSocialBlocks(html);
- if(incoming.length===1&&incoming[0].type==='paragraph'&&first===last)return false;
+ const incoming=clipboardBlocks(html,article);
+ if(!incoming.length)return true;
+ if(incoming.length===1&&incoming[0].type==='paragraph'&&first===last&&!/<table\b/i.test(html))return false;
  const firstBlock=api.blocks.getBlockByElement(first),lastBlock=api.blocks.getBlockByElement(last);
  if(!firstBlock||!lastBlock)return false;
  const from=api.blocks.getBlockIndex(firstBlock.id),to=api.blocks.getBlockIndex(lastBlock.id);
@@ -96,26 +134,29 @@ export function pasteSocialBlocks(api:Pick<API,'blocks'>,holder:HTMLElement,rang
  const before=range.cloneRange();before.selectNodeContents(first);before.setEnd(range.startContainer,range.startOffset);
  const after=range.cloneRange();after.selectNodeContents(last);after.setStart(range.endContainer,range.endOffset);
  const blank=(root:HTMLElement)=>root.dataset.bttyTag==='p'&&!root.textContent?.trim()&&root.querySelectorAll('br').length<=1;
- const prefix=blank(first)?'':fragmentHtml(before),suffix=blank(last)?'':fragmentHtml(after),rows:SocialBlock[]=[];
+ const prefix=blank(first)?'':fragmentHtml(before),suffix=blank(last)?'':fragmentHtml(after),rows:PasteBlock[]=[];
  if(meaningful(prefix)){
-  if(first.dataset.bttyTag==='p'&&incoming[0].data.tag==='p')incoming[0].data.text=prefix+incoming[0].data.text;
+  if(first.dataset.bttyTag==='p'&&'text' in incoming[0].data&&incoming[0].data.tag==='p')incoming[0].data.text=prefix+incoming[0].data.text;
   else rows.push(blockData(first,prefix));
  }
  rows.push(...incoming);
- const caretRow=rows.length-1,caretHtml=rows[caretRow].data.text;
+ const caretRow=rows.length-1,caretData=rows[caretRow].data;
+ const caretHtml='text' in caretData?caretData.text:'';
  if(meaningful(suffix)){
-  if(last.dataset.bttyTag==='p'&&rows[caretRow].data.tag==='p')rows[caretRow].data.text+=suffix;
+  if(last.dataset.bttyTag==='p'&&'text' in caretData&&caretData.tag==='p')caretData.text+=suffix;
   else rows.push(blockData(last,suffix));
  }
  api.blocks.insert(rows[0].type,rows[0].data,undefined,from,false,true,firstBlock.id);
  for(let index=to;index>from;index--)api.blocks.delete(index);
  for(let index=1;index<rows.length;index++)api.blocks.insert(rows[index].type,rows[index].data,undefined,from+index,false);
- const caretRoot=api.blocks.getBlockByIndex(from+caretRow)?.holder.querySelector<HTMLElement>('.b-editorjs-block');
- if(caretRoot){
+ const placed=api.blocks.getBlockByIndex(from+caretRow)?.holder;
+ const caretRoot=placed?.querySelector<HTMLElement>('.b-editorjs-block');
+ if(!caretRoot)placed?.querySelector<HTMLTextAreaElement>('.b-article-grid textarea')?.focus();
+ else{
   caretRoot.focus();
   const caret=document.createRange(),selection=window.getSelection();
   caret.selectNodeContents(caretRoot);caret.collapse(false);
-  if(rows[caretRow].data.text!==caretHtml){
+  if('text' in caretData&&caretData.text!==caretHtml){
    let remaining=new DOMParser().parseFromString(caretHtml,'text/html').body.textContent?.length||0;
    const walker=document.createTreeWalker(caretRoot,NodeFilter.SHOW_TEXT);
    let node:Node|null;while((node=walker.nextNode())){if(remaining<=(node.textContent?.length||0)){caret.setStart(node,remaining);caret.collapse(true);break;}remaining-=node.textContent?.length||0;}

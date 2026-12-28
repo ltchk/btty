@@ -1,5 +1,5 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,type ArticleBlock,type ImageDetails} from './wordpress-article';
+import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,type ArticleBlock,type ImageDetails} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
 
@@ -235,7 +235,27 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       table.dataset.headings=String(data.headings);
       const rows=data.rows;
       const label=(i:number,j:number)=>'Строка '+(i+1)+', столбец '+(j+1);
+      const resize=(isRow:boolean,index:number,delta:number)=>{
+        if(isRow&&data.headerRows&&index<data.headerRows){
+          data.headerRows+=delta;
+          if(data.headerRows===1)delete data.headerRows;
+        }
+        if(!data.spans)return;
+        data.spans=data.spans.filter(span=>{
+          if(isRow){
+            if(span.row===index&&delta<0)return false;
+            if(span.row>=index)span.row+=delta;
+          }else if(index<span.column||(index===span.column&&delta>0))span.column+=delta;
+          else if(index<span.column+span.width){
+            if(index===span.column)rows[span.row][index+1]=rows[span.row][index];
+            span.width+=delta;
+          }
+          return span.width>1;
+        });
+        if(!data.spans.length)delete data.spans;
+      };
       const insert=(isRow:boolean,index:number)=>{
+        resize(isRow,index,1);
         if(isRow)rows.splice(index,0,rows[0].map(()=>''));
         else rows.forEach(row=>row.splice(index,0,''));
         this.change(isRow?label(index,0):label(0,index));
@@ -250,11 +270,11 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           menu.hidePopover();
           return;
         }
-        const index=isRow?(active.parentElement as HTMLTableRowElement).rowIndex:active.cellIndex;
+        const index=isRow?(active.parentElement as HTMLTableRowElement).rowIndex:Number(active.dataset.column);
         const count=isRow?rows.length:rows[0].length;
         const add=(after:boolean)=>this.button(isRow
           ?'Добавить строку '+(after?'ниже':'выше')
-          :'Добавить столбец '+(after?'справа':'слева'),()=>insert(isRow,index+Number(after)));
+          :'Добавить столбец '+(after?'справа':'слева'),()=>insert(isRow,index+(after?(isRow?1:active!.colSpan):0)));
         const remove=this.button(isRow?'Удалить строку':'Удалить столбец',()=>{
           const filled=isRow?rows[index].some(Boolean):rows.some(row=>row[index]);
           if(filled&&!remove.dataset.confirm){
@@ -262,6 +282,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
             remove.textContent='Подтвердить удаление';
             return;
           }
+          resize(isRow,index,-1);
           if(isRow)rows.splice(index,1);
           else rows.forEach(row=>row.splice(index,1));
           const next=Math.min(index,count-2);
@@ -297,8 +318,10 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       };
       rows.forEach((row,i)=>{
         const tr=table.insertRow();
-        row.forEach((value,j)=>{
-          const cell=document.createElement(data.headings&&!i?'th':'td');
+        tableCells(data,i).forEach(({value,column:j,width})=>{
+          const cell=document.createElement(data.headings&&i<(data.headerRows??1)?'th':'td');
+          cell.dataset.column=String(j);
+          if(width>1)cell.colSpan=width;
           const field=this.field(label(i,j),value,text=>row[j]=text,true) as HTMLTextAreaElement;
           field.rows=1;
           field.placeholder='';
@@ -555,7 +578,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           },data.stretch,data.background==='blue'));
       }
       if(data.kind==='table')settings.push(action('headings','Первая строка — заголовки',paths.table,
-        ()=>{data.headings=!data.headings;this.draw();},false,data.headings));
+        ()=>{data.headings=!data.headings;delete data.headerRows;this.draw();},false,data.headings));
       if(data.kind!=='gallery')settings.push(action('paragraph','Добавить текст ниже','M12 5v14 M5 12h14',()=>this.insertParagraph()));
       return [...settings,
         action('move-up','Переместить вверх','M12 20V4m-7 7 7-7 7 7',()=>this.api.blocks.move(index-1,index),index===0),

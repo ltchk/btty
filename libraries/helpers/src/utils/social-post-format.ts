@@ -120,7 +120,11 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
       const rows=children.filter(n=>n.tagName==='tbody').flatMap(n=>n.childNodes||[])
         .filter(row=>row.tagName==='tr').map(row=>wrap(combine((row.childNodes||[])
           .filter(cell=>cell.tagName==='th'||cell.tagName==='td')
-          .map(cell=>wrap(inline(cell),cell.tagName!)),'\t'),'tr'));
+          .map(cell=>{
+            const span=Number(attribute(cell,'colspan'));
+            const attrs=Number.isInteger(span)&&span>1&&span<=1000?' colspan="'+span+'"':'';
+            return wrap(inline(cell),cell.tagName!,attrs);
+          }),'\t'),'tr'));
       return wrap(wrap(wrap(combine(rows,'\n'),'tbody'),'table'),'figure',' class="wp-block-table"');
     }
     if(node.tagName!=='p')return empty;

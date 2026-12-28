@@ -1,6 +1,6 @@
 import {socialTextBlock,socialTextIgnored,socialTextContent,splitSocialText} from './social-text-limits';
 import {layoutSocialPost,supportsSocialPostLayout,type SocialPostNode} from '@gitroom/helpers/utils/social-post-format';
-import {socialTableText} from './wordpress-article';
+import {socialTableText,tableFromElement} from './wordpress-article';
 
 type Run={node:Text;start:number;end:number};
 // Match the counter's semantic text while keeping positions in the original
@@ -19,8 +19,8 @@ export function socialEditorTextMap(holder:HTMLElement,platform=''){
    if(!root.matches('.b-article-block'))return editorNode(root);
    const table=root.querySelector('table');
    if(!table)return editorNode(root);
-   const rows=Array.from(table.rows,row=>Array.from(row.cells,cell=>cell.querySelector('textarea,input')?.value||''));
-   const text=socialTableText({kind:'table',headings:table.dataset.headings==='true',rows});
+   const data=tableFromElement(table);
+   const text=data?socialTableText(data):'';
    // Inputs have no DOM text nodes. A synthetic source keeps offsets aligned,
    // and the marker can anchor to the table when the limit falls inside it.
    const source=document.createTextNode(text);

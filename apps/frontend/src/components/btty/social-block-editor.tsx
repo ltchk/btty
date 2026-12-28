@@ -113,9 +113,9 @@ export function SocialBlockEditor({value,onChange,readOnly,onFiles,flushRef,regi
     const selection=window.getSelection(),range=selection?.rangeCount?selection.getRangeAt(0):undefined;
     const node=range?.startContainer,root=(node instanceof Element?node:node?.parentElement)?.closest('.b-editorjs-block');
     if(root?.getAttribute('data-btty-tag')==='pre')document.execCommand('insertText',false,text||new DOMParser().parseFromString(html,'text/html').body.textContent||'');
-    else if(!range||!pasteSocialBlocks(editor,target,range,html)){
+    else if(!range||!pasteSocialBlocks(editor,target,range,html,!!latest.current.article)){
      const blocks=htmlToSocialBlocks(html);
-     document.execCommand('insertHTML',false,blocks.length===1&&blocks[0].type==='paragraph'?blocks[0].data.text:html);
+     document.execCommand('insertHTML',false,blocks.length===1&&blocks[0].type==='paragraph'?blocks[0].data.text:cleanBlockHtml(html));
     }
     publish();if(selection?.rangeCount)savedRange=selection.getRangeAt(0).cloneRange();queuePosition();
    }

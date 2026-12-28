@@ -1,5 +1,6 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan,type VerticalCellAlignment} from './wordpress-article';
+import {tableCellColors} from '@gitroom/helpers/utils/social-post-format';
+import {featuredImage,hasCellFormatting,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan,type VerticalCellAlignment} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
 
@@ -17,6 +18,17 @@ const labels = {
   file:'Файл', spoiler:'Спойлер', delimiter:'Разделитель',
 };
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+
+const cellPalette=[
+  ['Серый','#e2e5e9'],['Розовый','#ffd6df'],['Персиковый','#ffdfbf'],['Жёлтый','#fff0ad'],
+  ['Зелёный','#c9efd8'],['Голубой','#d5ecff'],['Сиреневый','#e6dcff'],['Тёмный','#20252c'],
+];
+
+function paintCell(cell:HTMLTableCellElement,backgroundColor?:string){
+  const colors=tableCellColors(backgroundColor);
+  cell.style.backgroundColor=colors.backgroundColor??'';
+  cell.style.color=colors.color??'';
+}
 
 export type ArticleControls = {
   reorder?:(ids:string[])=>void;
@@ -274,7 +286,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
             if(isRow)span.height=size+delta;
             else span.width+=delta;
           }
-          return span.width>0&&(span.height??1)>0&&(span.width*(span.height??1)>1||!!span.align||!!span.verticalAlign);
+          return span.width>0&&(span.height??1)>0&&(span.width*(span.height??1)>1||hasCellFormatting(span));
         });
         if(!data.spans.length)delete data.spans;
       };
@@ -314,14 +326,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         });
         remove.disabled=count===1;
         menu.replaceChildren(add(false),add(true),remove);
-        menu.showPopover();
-        const anchor=button.getBoundingClientRect();
-        const bounds=grid.getBoundingClientRect();
-        const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-menu.offsetWidth));
-        const top=anchor.bottom+menu.offsetHeight<=window.innerHeight?anchor.bottom:anchor.top-menu.offsetHeight;
-        menu.style.left=left+'px';
-        menu.style.top=Math.max(0,top)+'px';
-        menu.querySelector('button')?.focus({preventScroll:true});
+        this.openGridMenu(grid,button,menu);
       };
       const handle=(isRow:boolean)=>{
         const button=this.button(isRow?'Настройки строки':'Настройки столбца',()=>options(isRow,button),'');
@@ -342,12 +347,13 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       };
       rows.forEach((row,i)=>{
         const tr=table.insertRow();
-        tableCells(data,i).forEach(({value,column:j,width,height,align,verticalAlign})=>{
+        tableCells(data,i).forEach(({value,column:j,width,height,align,verticalAlign,backgroundColor})=>{
           const cell=document.createElement(data.headings&&i<(data.headerRows??1)?'th':'td');
           cell.dataset.column=String(j);
           if(width>1)cell.colSpan=width;
           if(height>1)cell.rowSpan=height;
           if(verticalAlign)cell.style.verticalAlign=verticalAlign;
+          paintCell(cell,backgroundColor);
           const field=this.field(label(i,j),value,text=>{
             // An edited merged value replaces the original contents of the selection.
             if(width>1||height>1)for(let r=i;r<i+height;r++)rows[r].fill('',j,j+width);
@@ -449,6 +455,16 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         };
       }
     }
+    private openGridMenu(grid:HTMLElement,button:HTMLButtonElement,menu:HTMLElement){
+      menu.showPopover();
+      const anchor=button.getBoundingClientRect();
+      const bounds=grid.getBoundingClientRect();
+      const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-menu.offsetWidth));
+      const top=anchor.bottom+menu.offsetHeight<=window.innerHeight?anchor.bottom:anchor.top-menu.offsetHeight;
+      menu.style.left=left+'px';
+      menu.style.top=Math.max(0,top)+'px';
+      menu.querySelector('button')?.focus({preventScroll:true});
+    }
     private bindTableSelection(grid:HTMLElement,table:HTMLTableElement,data:ArticleTable){
       const cells=Array.from(table.querySelectorAll<HTMLTableCellElement>('td,th'));
       const bounds=(cell:HTMLTableCellElement):TableSpan=>({
@@ -473,6 +489,21 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         this.change('Строка '+(row+1)+', столбец '+(column+1));
       });
       action.className='b-grid-merge';
+      const applySelection=(apply:(span:TableSpan,cell:HTMLTableCellElement)=>void)=>{
+        if(!selectedCells.length||!controls.canEdit())return;
+        const spans=new Set(data.spans);
+        for(const {cell,span} of selectedCells){
+          apply(span,cell);
+          if(hasCellFormatting(span)||span.width*(span.height??1)>1)spans.add(span);
+          else spans.delete(span);
+        }
+        if(spans.size)data.spans=Array.from(spans);
+        else delete data.spans;
+        updateControls();
+        // Returning focus to a field would collapse a range to that one cell.
+        if(selectedCells.length===1)selectedCells[0].cell.querySelector('textarea')!.focus({preventScroll:true});
+        controls.changed();
+      };
       const alignmentGroup=<T extends string>(
         name:string,choices:[T,string,string][],current:(span:TableSpan)=>T,
         apply:(span:TableSpan,cell:HTMLTableCellElement,value:T)=>void,
@@ -483,19 +514,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         group.setAttribute('role','group');
         group.setAttribute('aria-label',name);
         for(const [value,label,path] of choices){
-          const button=this.button(label,()=>{
-            if(!selectedCells.length)return;
-            const spans=new Set(data.spans);
-            for(const {cell,span} of selectedCells){
-              apply(span,cell,value);
-              spans.add(span);
-            }
-            data.spans=Array.from(spans);
-            update();
-            // Returning focus to a field would collapse a range to that one cell.
-            if(selectedCells.length===1)selectedCells[0].cell.querySelector('textarea')!.focus({preventScroll:true});
-            controls.changed();
-          },'');
+          const button=this.button(label,()=>applySelection((span,cell)=>apply(span,cell,value)),'');
           button.dataset.align=value;
           button.innerHTML=icon(path);
           group.append(button);
@@ -527,17 +546,60 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         span.verticalAlign=value;
         cell.style.verticalAlign=value;
       });
-      const updateAlignment=()=>{
+      const palette=document.createElement('div');
+      palette.className='b-grid-palette';
+      palette.setAttribute('popover','auto');
+      palette.setAttribute('role','group');
+      palette.setAttribute('aria-label','Цвет фона ячеек');
+      const background=this.button('Цвет фона',()=>{
+        if(palette.matches(':popover-open'))palette.hidePopover();
+        else this.openGridMenu(grid,background,palette);
+      },'');
+      background.className='b-grid-background';
+      background.innerHTML=icon('M3 10l7-7 9 9-7 7z M3 10h14 M7 2l6 6 M20 15q-4 6 0 6t0-6');
+      background.setAttribute('aria-expanded','false');
+      palette.addEventListener('toggle',()=>background.setAttribute('aria-expanded',String(palette.matches(':popover-open'))));
+      const setBackground=(color?:string)=>{
+        palette.hidePopover?.();
+        applySelection((span,cell)=>{
+          if(color)span.backgroundColor=color;
+          else delete span.backgroundColor;
+          paintCell(cell,color);
+        });
+      };
+      for(const [name,color] of cellPalette){
+        const swatch=this.button(name,()=>setBackground(color),'');
+        swatch.dataset.color=color;
+        swatch.style.backgroundColor=color;
+        palette.append(swatch);
+      }
+      const custom=document.createElement('input');
+      custom.type='color';
+      custom.setAttribute('aria-label','Свой цвет');
+      custom.onchange=()=>setBackground(custom.value);
+      const customLabel=document.createElement('label');
+      customLabel.append(custom,'Свой цвет');
+      const reset=this.button('Без фона',()=>setBackground());
+      reset.dataset.color='';
+      palette.append(customLabel,reset);
+      const updateControls=()=>{
         updateHorizontal();
         updateVertical();
+        const colors=new Set(selectedCells.map(({span})=>span.backgroundColor??''));
+        const color=colors.size===1?[...colors][0]:undefined;
+        background.style.setProperty('--cell-color',color||'transparent');
+        custom.value=color||'#ffffff';
+        for(const swatch of palette.querySelectorAll<HTMLButtonElement>('[data-color]')){
+          swatch.setAttribute('aria-pressed',String(swatch.dataset.color===color));
+        }
       };
-      actions.append(action);
+      actions.append(background,action,palette);
       grid.append(actions);
       const clear=()=>{
         selection=undefined;
         selectedCells=[];
         actions.hidden=true;
-        updateAlignment();
+        palette.hidePopover?.();
         delete grid.dataset.selection;
         cells.forEach(cell=>cell.removeAttribute('data-selected'));
       };
@@ -568,7 +630,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           selectedCells.push({cell,span});
         }
         actions.hidden=false;
-        updateAlignment();
+        updateControls();
         action.hidden=single&&!split;
         action.dataset.split=String(split);
         action.textContent=action.title=split?'Разделить ячейку':'Объединить ячейки';

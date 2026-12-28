@@ -303,6 +303,48 @@ test('a range containing merged and ordinary cells keeps both alignments through
   }finally{root.remove();}
 });
 
+test('cell backgrounds survive a draft round trip and can be cleared without removing alignment or spans',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const data={kind:'table' as const,headings:true,rows:[['Заголовок','','Цена'],['Дуб','Сосна','500']],
+    spans:[{row:0,column:0,width:2,align:'right' as const}]};
+  const tool=new Tool({data,api:{} as any,block:{} as any,readOnly:false});
+  const root=tool.render();
+  document.body.append(root);
+  try{
+    const table=root.querySelector('table')!;
+    const fields=table.querySelectorAll('textarea');
+    fields[0].focus();
+    table.onpointerdown!({target:fields[3],button:0,shiftKey:true,preventDefault:jest.fn()} as unknown as PointerEvent);
+    root.querySelector<HTMLButtonElement>('[aria-label="Голубой"]')!.click();
+    expect(table.querySelectorAll('[data-selected]')).toHaveLength(3);
+    expect(Array.from(table.querySelectorAll('td,th'),cell=>cell.style.backgroundColor)).toEqual([
+      'rgb(213, 236, 255)','','rgb(213, 236, 255)','rgb(213, 236, 255)','',
+    ]);
+    fields[2].focus();
+    fireEvent.change(root.querySelector('input[type=color]')!,{target:{value:'#112233'}});
+    const parts=readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[]);
+    expect(parts[0].block).toEqual(tool.save());
+    const {container,unmount}=render(<WordpressArticlePreview body="" format="html" parts={parts} media={[]}/>);
+    const cells=container.querySelectorAll('td,th');
+    expect(cells[0].style.backgroundColor).toBe('rgb(213, 236, 255)');
+    expect(cells[2].style.backgroundColor).toBe('rgb(17, 34, 51)');
+    expect(cells[2].style.color).toBe('rgb(255, 255, 255)');
+    expect(cells[4].style.backgroundColor).toBe('');
+    unmount();
+    const output=formatSocialPost(wordpressArticleHtml('',parts),'html','wordpress').message;
+    expect(output).toContain('text-align:right;background-color:#d5ecff;color:#000000');
+    expect(output).toContain('background-color:#112233;color:#ffffff');
+    fields[0].focus();
+    table.onpointerdown!({target:fields[3],button:0,shiftKey:true,preventDefault:jest.fn()} as unknown as PointerEvent);
+    root.querySelector<HTMLButtonElement>('[aria-label="Без фона"]')!.click();
+    expect(tool.save()).toEqual(data);
+    expect(table.rows[0].cells[0].style.backgroundColor).toBe('');
+    expect(fields[0].style.textAlign).toBe('right');
+  }finally{root.remove();}
+});
+
 test('dragging a table divider preserves neighbouring proportions in the draft and preview',()=>{
   globalThis.structuredClone??=value=>deserialize(serialize(value));
   const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};

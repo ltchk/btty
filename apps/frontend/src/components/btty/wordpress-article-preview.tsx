@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
+import {formatSocialPost,tableCellColors} from '@gitroom/helpers/utils/social-post-format';
 import {RichPreview} from './content';
 import {socialBlocksToHtml,type SocialBlock} from './editorjs-content';
 import {postUrl,type Media} from './social-versions';
@@ -73,10 +73,10 @@ function ArticlePreviewBlock({block,media}:{block:ArticleBlock;media:Media[]}) {
     case 'table': return <div className="b-article-table"><table>
       <colgroup>{tableColumnWidths(block).map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>
       <tbody>{block.rows.map((_,i)=>
-      <tr key={i}>{tableCells(block,i).map(({column,width,height,value,align,verticalAlign})=>{
+      <tr key={i}>{tableCells(block,i).map(({column,width,height,value,align,verticalAlign,backgroundColor})=>{
         const Cell=block.headings&&i<(block.headerRows??1)?'th':'td';
         return <Cell key={column} colSpan={width>1?width:undefined} rowSpan={height>1?height:undefined}
-          style={{textAlign:align,verticalAlign}}>{value}</Cell>;
+          style={{textAlign:align,verticalAlign,...tableCellColors(backgroundColor)}}>{value}</Cell>;
       })}</tr>)}</tbody></table></div>;
     case 'spoiler': return <details><summary>{block.title||'Показать текст'}</summary>{block.text}</details>;
     case 'file': {

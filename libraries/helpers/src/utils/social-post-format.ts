@@ -20,6 +20,16 @@ const inlineTags: Record<string, string> = {
   b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', s: 's', del: 's', code: 'code',
 };
 
+export function tableCellColors(backgroundColor?: string): { backgroundColor?: string; color?: string } {
+  if (!backgroundColor || !/^#[0-9a-f]{6}$/i.test(backgroundColor)) return {};
+  const [red, green, blue] = [1, 3, 5].map(offset => {
+    const channel = parseInt(backgroundColor.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return { backgroundColor, color: luminance > 0.179 ? '#000000' : '#ffffff' };
+}
+
 export function supportsSocialPostLayout(platform: string) {
   return platforms.has(platform);
 }
@@ -128,10 +138,14 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
             const classes=(attribute(cell,'class')??'').split(/\s+/);
             const horizontal=classes.find(name=>/^has-text-align-(left|center|right)$/.test(name));
             const vertical=classes.find(name=>/^has-vertical-align-(top|middle|bottom)$/.test(name));
-            const names=[horizontal,vertical].filter(Boolean).join(' ');
+            const background=classes.find(name=>/^btty-cell-bg-[0-9a-f]{6}$/i.test(name));
+            const colors=tableCellColors(background&&'#'+background.slice('btty-cell-bg-'.length));
+            const names=[horizontal,vertical,background].filter(Boolean).join(' ');
             const rules=[
               horizontal&&'text-align:'+horizontal.slice('has-text-align-'.length),
               vertical&&'vertical-align:'+vertical.slice('has-vertical-align-'.length),
+              colors.backgroundColor&&'background-color:'+colors.backgroundColor,
+              colors.color&&'color:'+colors.color,
             ].filter(Boolean).join(';');
             const style=names?' class="'+names+'" style="'+rules+'"':'';
             return wrap(inline(cell),cell.tagName!,attrs+style);

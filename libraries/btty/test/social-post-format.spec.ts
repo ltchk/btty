@@ -41,6 +41,16 @@ test('only recognised alignment on table cells survives WordPress formatting',()
   expect(html).not.toMatch(/onclick|color:red|invalid/);
 });
 
+test('WordPress table backgrounds accept only six hex digits and preserve plain social text',()=>{
+  const body='<table class="btty-article-table"><tbody><tr>'+
+    '<td class="btty-cell-bg-112233">Фон</td>'+
+    '<td class="btty-cell-bg-ff0000;color:red" style="background:red">Текст</td></tr></tbody></table>';
+  const html=formatSocialPost(body,'html','wordpress').message;
+  expect(html).toContain('<td class="btty-cell-bg-112233" style="background-color:#112233;color:#ffffff">Фон</td>');
+  expect(html).toContain('<td>Текст</td>');
+  expect(formatSocialPost(body,'html','instagram').message).not.toContain('background-color');
+});
+
 test('article blocks and frozen media stay in WordPress only',()=>{
   const id='00000000-0000-4000-8000-000000000001';
   const html='<p>До</p><p class="btty-article-gallery btty-bg-blue btty-border">'+

@@ -14,14 +14,14 @@ function cleanArticlePaste(source:string):string{
  // A template keeps pasted markup inert until it passes the existing allowlist.
  const template=document.createElement('template');
  template.innerHTML=source;
- for(const link of template.content.querySelectorAll('a[href]')){
+ for(const link of Array.from(template.content.querySelectorAll('a[href]'))){
   const href=link.getAttribute('href')!;
   const match=href.match(/^\[(https?:\/\/[^\s<>"\[\]]+)\]\(\1\)$/i);
   if(match)link.setAttribute('href',match[1]);
  }
- for(const summary of template.content.querySelectorAll('details > summary')){
+ for(const summary of Array.from(template.content.querySelectorAll('details > summary'))){
   const paragraph=document.createElement('p');
-  paragraph.append(...summary.childNodes);
+  paragraph.append(...Array.from(summary.childNodes));
   summary.replaceWith(paragraph);
  }
  return cleanBlockHtml(template.innerHTML,!!template.content.querySelector('table'));
@@ -53,7 +53,7 @@ function clipboardBlocks(html:string,article:boolean):PasteBlock[]{
   fragment.append(range.cloneContents());
   if(fragment.textContent?.trim()||fragment.querySelector('br'))blocks.push(...htmlToSocialBlocks(fragment.innerHTML));
  };
- for(const element of template.content.querySelectorAll<HTMLTableElement>('table:not(table table)')){
+ for(const element of Array.from(template.content.querySelectorAll<HTMLTableElement>('table:not(table table)'))){
   range.setEndBefore(element);
   appendText();
   range.setStartAfter(element);

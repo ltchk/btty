@@ -459,7 +459,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       const top=anchor.bottom+menu.offsetHeight<=window.innerHeight?anchor.bottom:anchor.top-menu.offsetHeight;
       menu.style.left=left+'px';
       menu.style.top=Math.max(0,top)+'px';
-      menu.querySelector('button:not([hidden])')?.focus({preventScroll:true});
+      menu.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({preventScroll:true});
     }
     private bindTableSelection(grid:HTMLElement,table:HTMLTableElement,data:ArticleTable){
       const cells=Array.from(table.querySelectorAll<HTMLTableCellElement>('td,th'));
@@ -532,7 +532,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         const update=()=>{
           if(!selectedCells.length)return;
           const values=new Set<string>(selectedCells.map(({span})=>current(span)));
-          for(const button of group.querySelectorAll('button')){
+          for(const button of Array.from(group.querySelectorAll('button'))){
             button.setAttribute('aria-pressed',String(values.size===1&&values.has(button.getAttribute('data-align')!)));
           }
         };
@@ -594,7 +594,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         const color=colors.size===1?[...colors][0]:undefined;
         background.style.setProperty('--cell-color',color||'transparent');
         custom.value=color||'#ffffff';
-        for(const swatch of palette.querySelectorAll<HTMLButtonElement>('[data-color]')){
+        for(const swatch of Array.from(palette.querySelectorAll<HTMLButtonElement>('[data-color]'))){
           swatch.setAttribute('aria-pressed',String(swatch.dataset.color===color));
         }
       };

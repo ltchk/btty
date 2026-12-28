@@ -14,7 +14,7 @@ export function cleanBlockHtml(html:string,clipboardTable=false):string{
  if(!hasCaption)return clean;
  const template=document.createElement('template');
  template.innerHTML=clean;
- for(const el of template.content.querySelectorAll('[class]')){
+ for(const el of Array.from(template.content.querySelectorAll('[class]'))){
   if(!el.matches('blockquote > span.btty-quote-caption:last-child'))el.removeAttribute('class');
   else el.className=quoteCaptionClass;
  }

@@ -120,7 +120,7 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
   // permitted markup instead of forwarding arbitrary classes or attributes.
   function wordpressBlock(node:SocialPostNode,kind:string):Piece {
     const children=node.childNodes||[];
-    const empty={text:'',html:'',runs:[]};
+    const empty:Piece={text:'',html:'',runs:[]};
     if(kind==='delimiter'&&node.tagName==='hr') return {...empty,html:'<hr>'};
     if(kind==='checklist'&&node.tagName==='ul') {
       const rows=children.filter(n=>n.tagName==='li').map(n=>wrap(inline(n),'li'));

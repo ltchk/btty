@@ -659,7 +659,7 @@ export function SocialEditor({
   const flushers = useRef(new Set<() => void>());
   const quickCommands = useSocialQuickCommands();
   const writable = ['ADMIN', 'SUPERADMIN'].includes(role);
-  const backup = useRef<SocialDraftBackup>();
+  const backup = useRef<SocialDraftBackup | undefined>(undefined);
   const snapshots = useRef(new Map<string,string>());
   const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
@@ -1078,19 +1078,19 @@ export function SocialEditor({
       overrides.find((p:any)=>p.publicationId===member.publicationId) || {...schedule,publicationId:member.publicationId}) : [];
     setPreview({ ...v,members,excluded,plans,purpose,key:id() });
   }
-  const saveDraft = ()=>void run(async()=>{await save();},'Черновик сохранён');
-  const saveTemplate = (done:(template:{id:string;title:string})=>void)=>void run(async()=>{
+  const saveDraft = ():void=>void run(async()=>{await save();},'Черновик сохранён');
+  const saveTemplate = (done:(template:{id:string;title:string})=>void):void=>void run(async()=>{
     const source = dirty || !item ? await save() : item;
     const title = ('Шаблон · '+source.title).slice(0,300);
     const copy = await write('/content/'+source.id+'/duplicate','POST',{expectedVersion:source.version,title});
     done({id:copy.id,title:source.title});
   },'Шаблон сохранён');
-  const useTemplate = (template:{id:string;title:string})=>void run(async()=>{
+  const useTemplate = (template:{id:string;title:string}):void=>void run(async()=>{
     const source = await request('/content/'+template.id);
     const copy = await write('/content/'+source.id+'/duplicate','POST',{expectedVersion:source.version,title:template.title});
     window.location.assign('/btty/content/'+copy.id);
   },'Создан черновик из шаблона');
-  const openHistory = ()=>void run(async()=>{
+  const openHistory = ():void=>void run(async()=>{
     const [delivery,editorial] = await Promise.all([request('/content/'+materialId.current+'/delivery-history'),request('/content/'+materialId.current+'/history')]);
     setHistory(delivery);
     setRevisions(editorial.revisions);

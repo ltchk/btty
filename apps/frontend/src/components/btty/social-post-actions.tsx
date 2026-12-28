@@ -44,7 +44,7 @@ export function readPostSchedule(value:unknown): PostSchedule|undefined {
       return {when:'SCHEDULE',at,timeZone,deleteAt};
     }
     if (repeat!==undefined) {
-      if (!repeat || !positive(repeat.interval) || !Object.hasOwn(repeatUnits,repeat.unit)) return;
+      if (!repeat || !positive(repeat.interval) || !Object.prototype.hasOwnProperty.call(repeatUnits,repeat.unit)) return;
       if (repeat.count!==undefined && (!positive(repeat.count) || repeat.until!==undefined)) return;
       if (repeat.until!==undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(repeat.until) ||
         new Date(repeat.until).toISOString().slice(0,10)!==repeat.until || repeat.until<localInput(at,timeZone).slice(0,10))) return;
@@ -315,7 +315,7 @@ function PostPlanning({plan,zone,close,save}: {
   };
   const at = resolve(wall,plan?.at);
   const deleteAt = mode==='delete' ? resolve(removeWall,plan?.deleteAt) : undefined;
-  const repeat = mode==='repeat' ? {unit,interval:Number(interval),
+  const repeat:RepeatRule|undefined = mode==='repeat' ? {unit,interval:Number(interval),
     ...(end==='date' ? {until:until || nextDay} : end==='count' ? {count:Number(count)} : {})} : undefined;
   const reason = !at || Date.parse(at)<=Date.now() ? 'Выберите дату и время в будущем.'
     : mode==='delete' && (!deleteAt || Date.parse(deleteAt)<=Date.parse(at)) ? 'Укажите время удаления после публикации.'

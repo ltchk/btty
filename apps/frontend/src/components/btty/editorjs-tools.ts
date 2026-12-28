@@ -9,7 +9,7 @@ function emptyItem(element:HTMLElement){
  return !element.textContent?.replace(/[\u200b\ufeff]/g,'').trim()&&!element.querySelector('ul,ol,img');
 }
 
-export function insertParagraphAfter(api:API,block:BlockAPI,controls?:BlockControls,reuse=false){
+export function insertParagraphAfter(api:API,block:BlockAPI,controls?:Pick<BlockControls,'canEdit'|'changed'>,reuse=false){
  if(controls?.canEdit()===false)return;
  const index=api.blocks.getBlockIndex(block.id);
  if(index<0)return;
@@ -67,7 +67,7 @@ function moveToNeighbor(event:KeyboardEvent,api:API,block:BlockAPI,up:boolean){
  api.caret.setToBlock(neighbor,up?'end':'start');
 }
 
-export function navigateCaption(event:KeyboardEvent,caption:HTMLInputElement,api:API,block:BlockAPI,quote?:HTMLElement){
+export function navigateCaption(event:KeyboardEvent,caption:HTMLInputElement|HTMLTextAreaElement,api:API,block:BlockAPI,quote?:HTMLElement){
  if(event.defaultPrevented||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;
  if(caption.selectionStart!==caption.selectionEnd)return;
  const up=event.key==='ArrowUp';
@@ -93,7 +93,7 @@ function removeItem(item:HTMLElement,selection:Selection,controls?:BlockControls
 function joinItems(first:HTMLElement,second:HTMLElement,selection:Selection,controls?:BlockControls){
  if(emptyItem(first))first.replaceChildren();
  const offset=first.childNodes.length;
- if(!emptyItem(second))first.append(...second.childNodes);
+ if(!emptyItem(second))first.append(...Array.from(second.childNodes));
  second.remove();
  selection.collapse(first,offset);
  controls?.changed();

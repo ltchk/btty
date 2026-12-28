@@ -261,6 +261,48 @@ test('vertical alignment moves a merged cell field independently of horizontal a
   }finally{root.remove();}
 });
 
+test('a range containing merged and ordinary cells keeps both alignments through draft and preview',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const data={kind:'table' as const,headings:true,rows:[['Заголовок','','Цена'],['Дуб','Сосна','500']],
+    spans:[{row:0,column:0,width:2,align:'right' as const}]};
+  const tool=new Tool({data,api:{} as any,block:{} as any,readOnly:false});
+  const root=tool.render();
+  document.body.append(root);
+  try{
+    const table=root.querySelector('table')!;
+    const fields=table.querySelectorAll('textarea');
+    fields[0].focus();
+    table.onpointerdown!({target:fields[3],button:0,shiftKey:true,preventDefault:jest.fn()} as unknown as PointerEvent);
+    const choose=(value:string)=>{
+      const button=root.querySelector<HTMLButtonElement>('[data-align="'+value+'"]')!;
+      button.focus();
+      button.click();
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(table.querySelectorAll('[data-selected]')).toHaveLength(3);
+    };
+    choose('center');
+    choose('bottom');
+    expect(controls.changed).toHaveBeenCalledTimes(2);
+    expect(Array.from(fields,field=>field.style.textAlign)).toEqual(['center','','center','center','']);
+    expect(Array.from(fields,field=>field.closest('td,th')!.style.verticalAlign)).toEqual(['bottom','','bottom','bottom','']);
+    const parts=readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[]);
+    expect(parts[0].block).toEqual(tool.save());
+    const {container,unmount}=render(<WordpressArticlePreview body="" format="html" parts={parts} media={[]}/>);
+    const cells=container.querySelectorAll('td,th');
+    expect(cells[0].getAttribute('colspan')).toBe('2');
+    expect(Array.from(cells,cell=>cell.getAttribute('style'))).toEqual([
+      'text-align: center; vertical-align: bottom;',null,'text-align: center; vertical-align: bottom;',
+      'text-align: center; vertical-align: bottom;',null,
+    ]);
+    unmount();
+    const output=formatSocialPost(wordpressArticleHtml('',parts),'html','wordpress').message;
+    expect(output.match(/style="text-align:center;vertical-align:bottom"/g)).toHaveLength(3);
+    expect(output).toContain('<td>500</td>');
+  }finally{root.remove();}
+});
+
 test('dragging a table divider preserves neighbouring proportions in the draft and preview',()=>{
   globalThis.structuredClone??=value=>deserialize(serialize(value));
   const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};

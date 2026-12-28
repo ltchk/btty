@@ -458,7 +458,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       let anchor:HTMLTableCellElement|undefined;
       let last:HTMLTableCellElement|undefined;
       let selection:TableSpan|undefined;
-      let activeCell:TableSpan|undefined;
+      let selectedCells:{cell:HTMLTableCellElement;span:TableSpan}[]=[];
       let dragging=false;
       const actions=document.createElement('div');
       actions.className='b-grid-actions';
@@ -484,11 +484,16 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         group.setAttribute('aria-label',name);
         for(const [value,label,path] of choices){
           const button=this.button(label,()=>{
-            if(!activeCell||!anchor)return;
-            apply(activeCell,anchor,value);
-            if(!data.spans?.includes(activeCell))(data.spans??=[]).push(activeCell);
+            if(!selectedCells.length)return;
+            const spans=new Set(data.spans);
+            for(const {cell,span} of selectedCells){
+              apply(span,cell,value);
+              spans.add(span);
+            }
+            data.spans=Array.from(spans);
             update();
-            anchor.querySelector('textarea')!.focus({preventScroll:true});
+            // Returning focus to a field would collapse a range to that one cell.
+            if(selectedCells.length===1)selectedCells[0].cell.querySelector('textarea')!.focus({preventScroll:true});
             controls.changed();
           },'');
           button.dataset.align=value;
@@ -496,11 +501,11 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           group.append(button);
         }
         const update=()=>{
-          group.hidden=!activeCell;
-          if(!activeCell)return;
-          const selected=current(activeCell);
+          group.hidden=!selectedCells.length;
+          if(!selectedCells.length)return;
+          const values=new Set<string>(selectedCells.map(({span})=>current(span)));
           for(const button of Array.from(group.children)){
-            button.setAttribute('aria-pressed',String(button.getAttribute('data-align')===selected));
+            button.setAttribute('aria-pressed',String(values.size===1&&values.has(button.getAttribute('data-align')!)));
           }
         };
         actions.append(group);
@@ -530,7 +535,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       grid.append(actions);
       const clear=()=>{
         selection=undefined;
-        activeCell=undefined;
+        selectedCells=[];
         actions.hidden=true;
         updateAlignment();
         delete grid.dataset.selection;
@@ -552,7 +557,16 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         const single=anchor===end;
         const split=single&&area.width*area.height>1;
         selection=area;
-        activeCell=single?(overlaps[0]??{row,column,width:1}):undefined;
+        selectedCells=[];
+        const byPosition=new Map(overlaps.map(span=>[span.row+':'+span.column,span]));
+        for(const cell of cells){
+          const position=bounds(cell);
+          const selected=tableSpansOverlap(position,area);
+          cell.toggleAttribute('data-selected',selected&&(!single||split));
+          if(!selected)continue;
+          const span=byPosition.get(position.row+':'+position.column)??{row:position.row,column:position.column,width:1};
+          selectedCells.push({cell,span});
+        }
         actions.hidden=false;
         updateAlignment();
         action.hidden=single&&!split;
@@ -561,7 +575,6 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         action.setAttribute('aria-label',action.textContent);
         if(action.hidden)delete grid.dataset.selection;
         else grid.dataset.selection='true';
-        cells.forEach(cell=>cell.toggleAttribute('data-selected',!action.hidden&&tableSpansOverlap(bounds(cell),area)));
       };
       const cellAt=(node:EventTarget|null)=>node instanceof Element?node.closest<HTMLTableCellElement>('td,th'):null;
       table.onpointerdown=event=>{

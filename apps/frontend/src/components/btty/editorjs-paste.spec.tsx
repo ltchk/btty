@@ -86,7 +86,12 @@ test('dragging across a rectangle merges its cells and splitting after reopening
   table.onpointermove!(pointer(table.rows[0].cells[0]));
   table.onpointerup!(pointer(table.rows[0].cells[0]));
   expect(table.querySelectorAll('[data-selected]')).toHaveLength(4);
-  expect(t.holder.querySelector<HTMLElement>('.b-grid-alignment')!.hidden).toBe(true);
+  expect(t.holder.querySelector<HTMLElement>('.b-grid-alignment')!.hidden).toBe(false);
+  expect(t.holder.querySelector('[aria-label="Выравнивание текста"] [aria-pressed="true"]')).toBeNull();
+  expect(t.holder.querySelector('[data-align="top"]')?.getAttribute('aria-pressed')).toBe('true');
+  t.holder.querySelector<HTMLButtonElement>('[data-align="center"]')!.click();
+  expect(table.querySelectorAll('[data-selected]')).toHaveLength(4);
+  expect(Array.from(table.querySelectorAll('textarea'),field=>field.style.textAlign)).toEqual(['center','center','','center','center','']);
   t.holder.querySelector<HTMLButtonElement>('[aria-label="Объединить ячейки"]')!.click();
   const merged=t.holder.querySelector('td')!;
   expect([merged.colSpan,merged.rowSpan,merged.querySelector('textarea')?.value]).toEqual([2,2,'А\nБ\nГ\nД']);

@@ -176,14 +176,17 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       below.className='b-article-below';
       this.element.append(below);
     }
-    private button(label:string,action:()=>void,text=label){
+    private button(label:string,action?:()=>void,text=label){
       const button=document.createElement('button');
       button.type='button';
       button.title=label;
       button.setAttribute('aria-label',label);
       button.textContent=text;
       button.disabled=this.readOnly;
-      button.onclick=()=>{if(controls.canEdit())action();};
+      button.onclick=event=>{
+        if(!controls.canEdit())event.preventDefault();
+        else action?.();
+      };
       return button;
     }
     private field(label:string,value:string,set:(text:string)=>void,multiline=false){
@@ -457,13 +460,16 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
     }
     private openGridMenu(grid:HTMLElement,button:HTMLButtonElement,menu:HTMLElement){
       menu.showPopover();
+      this.positionGridMenu(grid,button,menu);
+    }
+    private positionGridMenu(grid:HTMLElement,button:HTMLButtonElement,menu:HTMLElement){
       const anchor=button.getBoundingClientRect();
       const bounds=grid.getBoundingClientRect();
-      const left=Math.max(bounds.left,Math.min(anchor.left,bounds.right-menu.offsetWidth));
+      const left=Math.max(8,Math.min(anchor.left,bounds.right-menu.offsetWidth,window.innerWidth-menu.offsetWidth-8));
       const top=anchor.bottom+menu.offsetHeight<=window.innerHeight?anchor.bottom:anchor.top-menu.offsetHeight;
       menu.style.left=left+'px';
       menu.style.top=Math.max(0,top)+'px';
-      menu.querySelector('button')?.focus({preventScroll:true});
+      menu.querySelector('button:not([hidden])')?.focus({preventScroll:true});
     }
     private bindTableSelection(grid:HTMLElement,table:HTMLTableElement,data:ArticleTable){
       const cells=Array.from(table.querySelectorAll<HTMLTableCellElement>('td,th'));
@@ -478,9 +484,23 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       let dragging=false;
       const actions=document.createElement('div');
       actions.className='b-grid-actions';
-      actions.hidden=true;
+      actions.setAttribute('popover','auto');
+      actions.setAttribute('role','group');
+      actions.setAttribute('aria-label','Действия с ячейками');
+      const menuButton=(name:string,menu:HTMLElement)=>{
+        const button=this.button(name,undefined,'');
+        button.popoverTargetElement=menu;
+        menu.addEventListener('toggle',()=>{
+          if(menu.matches(':popover-open'))this.positionGridMenu(grid,button,menu);
+        });
+        return button;
+      };
+      const trigger=menuButton('Меню ячейки',actions);
+      trigger.className='b-grid-trigger';
+      trigger.innerHTML=icon('M5 12h.1 M12 12h.1 M19 12h.1');
       const action=this.button('Объединить ячейки',()=>{
         if(!selection)return;
+        actions.hidePopover?.();
         const {row,column,width,height=1}=selection;
         const spans=(data.spans??[]).filter(s=>!tableSpansOverlap(s,selection!));
         if(action.dataset.split!=='true')spans.push({row,column,width,...(height>1?{height}:{})});
@@ -500,8 +520,6 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         if(spans.size)data.spans=Array.from(spans);
         else delete data.spans;
         updateControls();
-        // Returning focus to a field would collapse a range to that one cell.
-        if(selectedCells.length===1)selectedCells[0].cell.querySelector('textarea')!.focus({preventScroll:true});
         controls.changed();
       };
       const alignmentGroup=<T extends string>(
@@ -510,9 +528,11 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       )=>{
         const group=document.createElement('div');
         group.className='b-grid-alignment';
-        group.hidden=true;
         group.setAttribute('role','group');
         group.setAttribute('aria-label',name);
+        const label=document.createElement('span');
+        label.textContent=name;
+        group.append(label);
         for(const [value,label,path] of choices){
           const button=this.button(label,()=>applySelection((span,cell)=>apply(span,cell,value)),'');
           button.dataset.align=value;
@@ -520,17 +540,16 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           group.append(button);
         }
         const update=()=>{
-          group.hidden=!selectedCells.length;
           if(!selectedCells.length)return;
           const values=new Set<string>(selectedCells.map(({span})=>current(span)));
-          for(const button of Array.from(group.children)){
+          for(const button of group.querySelectorAll('button')){
             button.setAttribute('aria-pressed',String(values.size===1&&values.has(button.getAttribute('data-align')!)));
           }
         };
         actions.append(group);
         return update;
       };
-      const updateHorizontal=alignmentGroup<CellAlignment>('Выравнивание текста',[
+      const updateHorizontal=alignmentGroup<CellAlignment>('По горизонтали',[
         ['left','По левому краю','M3 5h18 M3 10h11 M3 15h18 M3 20h11'],
         ['center','По центру','M3 5h18 M6 10h12 M3 15h18 M6 20h12'],
         ['right','По правому краю','M3 5h18 M10 10h11 M3 15h18 M10 20h11'],
@@ -538,7 +557,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         span.align=value;
         cell.querySelector('textarea')!.style.textAlign=value;
       });
-      const updateVertical=alignmentGroup<VerticalCellAlignment>('Вертикальное выравнивание',[
+      const updateVertical=alignmentGroup<VerticalCellAlignment>('По вертикали',[
         ['top','Сверху','M3 3h18 M12 21V7 M7 12l5-5 5 5'],
         ['middle','По центру по вертикали','M3 12h18 M12 2v6 M9 5l3 3 3-3 M12 22v-6 M9 19l3-3 3 3'],
         ['bottom','Снизу','M3 21h18 M12 3v14 M7 12l5 5 5-5'],
@@ -551,15 +570,11 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       palette.setAttribute('popover','auto');
       palette.setAttribute('role','group');
       palette.setAttribute('aria-label','Цвет фона ячеек');
-      const background=this.button('Цвет фона',()=>{
-        if(palette.matches(':popover-open'))palette.hidePopover();
-        else this.openGridMenu(grid,background,palette);
-      },'');
+      const background=menuButton('Цвет фона',palette);
       background.className='b-grid-background';
-      background.innerHTML=icon('M3 10l7-7 9 9-7 7z M3 10h14 M7 2l6 6 M20 15q-4 6 0 6t0-6');
-      background.setAttribute('aria-expanded','false');
-      palette.addEventListener('toggle',()=>background.setAttribute('aria-expanded',String(palette.matches(':popover-open'))));
+      background.innerHTML=icon('M3 10l7-7 9 9-7 7z M3 10h14 M7 2l6 6 M20 15q-4 6 0 6t0-6')+'<span>Цвет фона</span>';
       const setBackground=(color?:string)=>{
+        if(palette.contains(document.activeElement))background.focus({preventScroll:true});
         palette.hidePopover?.();
         applySelection((span,cell)=>{
           if(color)span.backgroundColor=color;
@@ -593,13 +608,37 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           swatch.setAttribute('aria-pressed',String(swatch.dataset.color===color));
         }
       };
-      actions.append(background,action,palette);
+      const erase=this.button('Очистить текст',()=>{
+        if(!erase.hasAttribute('data-confirm')){
+          erase.dataset.confirm='true';
+          erase.textContent='Подтвердить очистку';
+          erase.setAttribute('aria-label',erase.textContent);
+          return;
+        }
+        for(const {span,cell} of selectedCells){
+          cell.querySelector('textarea')!.value='';
+          for(let row=span.row;row<span.row+(span.height??1);row++){
+            data.rows[row].fill('',span.column,span.column+span.width);
+          }
+        }
+        actions.hidePopover();
+        controls.changed();
+      });
+      erase.className='b-grid-erase';
+      const resetErase=()=>{
+        delete erase.dataset.confirm;
+        erase.innerHTML=icon('M3 15l10-11 8 7-8 9H8z M8 10l8 7 M13 20h8')+'<span>Очистить текст</span>';
+        erase.setAttribute('aria-label','Очистить текст');
+      };
+      actions.addEventListener('toggle',resetErase);
+      resetErase();
+      actions.append(background,action,erase,palette);
       grid.append(actions);
       const clear=()=>{
         selection=undefined;
         selectedCells=[];
-        actions.hidden=true;
-        palette.hidePopover?.();
+        actions.hidePopover?.();
+        trigger.remove();
         delete grid.dataset.selection;
         cells.forEach(cell=>cell.removeAttribute('data-selected'));
       };
@@ -629,17 +668,23 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
           const span=byPosition.get(position.row+':'+position.column)??{row:position.row,column:position.column,width:1};
           selectedCells.push({cell,span});
         }
-        actions.hidden=false;
+        const corner=selectedCells.find(({span})=>span.row===row&&span.column+span.width===right);
+        const target=corner?.cell??end;
+        if(trigger.parentElement!==target)target.append(trigger);
+        trigger.title=single?'Меню ячейки':'Меню выделенных ячеек';
+        trigger.setAttribute('aria-label',trigger.title);
         updateControls();
         action.hidden=single&&!split;
         action.dataset.split=String(split);
-        action.textContent=action.title=split?'Разделить ячейку':'Объединить ячейки';
-        action.setAttribute('aria-label',action.textContent);
+        action.title=split?'Разделить ячейку':'Объединить ячейки';
+        action.innerHTML=icon(split?'M3 4h18v16H3z M12 4v16 M3 12h18':'M3 4h18v16H3z M6 12h4 M8 10l2 2-2 2 M18 12h-4 M16 10l-2 2 2 2')+'<span>'+action.title+'</span>';
+        action.setAttribute('aria-label',action.title);
         if(action.hidden)delete grid.dataset.selection;
         else grid.dataset.selection='true';
       };
       const cellAt=(node:EventTarget|null)=>node instanceof Element?node.closest<HTMLTableCellElement>('td,th'):null;
       table.onpointerdown=event=>{
+        if(event.target instanceof Node&&trigger.contains(event.target))return;
         const cell=cellAt(event.target);
         if(!cell||event.button!==0||!controls.canEdit())return;
         if(event.shiftKey&&anchor){
@@ -666,6 +711,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       table.onpointerup=()=>{dragging=false;};
       table.onpointercancel=()=>{dragging=false;clear();};
       table.addEventListener('focusin',event=>{
+        if(event.target===trigger)return;
         const cell=cellAt(event.target);
         if(!cell||dragging)return;
         anchor=cell;
@@ -675,7 +721,19 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         if(!dragging&&!(event.relatedTarget instanceof Node&&grid.contains(event.relatedTarget)))clear();
       });
       grid.onkeydown=event=>{
-        if(event.key==='Escape'&&selection){event.stopPropagation();clear();}
+        if(event.isComposing)return;
+        if(event.key==='Tab'&&event.target instanceof HTMLTextAreaElement){
+          const current=cellAt(event.target);
+          const next=current&&cells[cells.indexOf(current)+(event.shiftKey?-1:1)];
+          if(next){
+            event.preventDefault();
+            next.querySelector('textarea')!.focus();
+          }
+        }
+        if(event.key==='Escape'&&selection){
+          event.stopPropagation();
+          if(!actions.matches(':popover-open'))clear();
+        }
       };
     }
     private fileBlock(data:Extract<ArticleBlock,{kind:'file'}>){

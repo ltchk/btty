@@ -87,7 +87,7 @@ test('dragging across a rectangle merges its cells and splitting after reopening
   table.onpointerup!(pointer(table.rows[0].cells[0]));
   expect(table.querySelectorAll('[data-selected]')).toHaveLength(4);
   expect(t.holder.querySelector<HTMLElement>('.b-grid-alignment')!.hidden).toBe(false);
-  expect(t.holder.querySelector('[aria-label="Выравнивание текста"] [aria-pressed="true"]')).toBeNull();
+  expect(t.holder.querySelector('[aria-label="По горизонтали"] [aria-pressed="true"]')).toBeNull();
   expect(t.holder.querySelector('[data-align="top"]')?.getAttribute('aria-pressed')).toBe('true');
   t.holder.querySelector<HTMLButtonElement>('[data-align="center"]')!.click();
   expect(table.querySelectorAll('[data-selected]')).toHaveLength(4);

@@ -186,7 +186,7 @@ test('only the selected cell changes alignment in the editor, draft, preview and
   document.body.append(root);
   try{
     const fields=root.querySelectorAll('textarea');
-    const group=root.querySelector<HTMLElement>('[aria-label="Выравнивание текста"]')!;
+    const group=root.querySelector<HTMLElement>('[aria-label="По горизонтали"]')!;
     fields[1].focus();
     expect(group.hidden).toBe(false);
     fields[0].focus();
@@ -221,7 +221,7 @@ test('vertical alignment moves a merged cell field independently of horizontal a
   document.body.append(root);
   try{
     const [field,ordinary]=root.querySelectorAll('textarea');
-    const group=root.querySelector<HTMLElement>('[aria-label="Вертикальное выравнивание"]')!;
+    const group=root.querySelector<HTMLElement>('[aria-label="По вертикали"]')!;
     ordinary.focus();
     ordinary.select();
     expect(group.hidden).toBe(false);
@@ -342,6 +342,43 @@ test('cell backgrounds survive a draft round trip and can be cleared without rem
     expect(tool.save()).toEqual(data);
     expect(table.rows[0].cells[0].style.backgroundColor).toBe('');
     expect(fields[0].style.textAlign).toBe('right');
+  }finally{root.remove();}
+});
+
+test('cell editing keeps the menu at the active cell and Tab skips dividers and covered cells',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const data={kind:'table' as const,headings:false,rows:[['А','Б','В'],['Г','Д','Е']],spans:[{row:0,column:0,width:2}]};
+  const tool=new Tool({data,api:{} as any,block:{} as any,readOnly:false});
+  const root=tool.render();
+  document.body.append(root);
+  try{
+    const fields=root.querySelectorAll('textarea');
+    const menu=root.querySelector<HTMLElement>('.b-grid-actions')!;
+    expect(menu.getAttribute('popover')).toBe('auto');
+    expect(root.querySelector('.b-grid-trigger')).toBeNull();
+    fields[0].focus();
+    const button=root.querySelector<HTMLButtonElement>('.b-grid-trigger')!;
+    expect(button.parentElement).toBe(fields[0].parentElement);
+    expect(button.popoverTargetElement).toBe(menu);
+    expect(menu.querySelector('[aria-label="Разделить ячейку"]')).toBeTruthy();
+    fireEvent.keyDown(fields[0],{key:'Tab'});
+    expect(document.activeElement).toBe(fields[1]);
+    expect(button.parentElement).toBe(fields[1].parentElement);
+    expect(menu.querySelector<HTMLButtonElement>('.b-grid-merge')!.hidden).toBe(true);
+    fireEvent.keyDown(fields[1],{key:'Tab',shiftKey:true});
+    expect(document.activeElement).toBe(fields[0]);
+    fireEvent.pointerDown(button);
+    button.focus();
+    expect(menu.querySelector('[aria-label="Разделить ячейку"]')).toBeTruthy();
+    const erase=menu.querySelector<HTMLButtonElement>('.b-grid-erase')!;
+    menu.hidePopover=jest.fn();
+    erase.click();
+    expect(fields[0].value).toBe('А\nБ');
+    erase.click();
+    expect(fields[0].value).toBe('');
+    expect(tool.save()).toEqual({...data,rows:[['','','В'],['Г','Д','Е']]});
   }finally{root.remove();}
 });
 

@@ -368,7 +368,7 @@ test('one block menu converts in place, moves the target and requires confirmati
  }finally{editor.destroy();holder.remove();}
 },15000);
 
-test('WordPress settings offer the same article tools as slash and insert without overwriting text',async()=>{
+test('WordPress settings and slash omit new checklists and keep existing ones editable',async()=>{
  const original=globalThis.structuredClone;
  globalThis.structuredClone=original||((value)=>deserialize(serialize(value)));
  Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:false,addEventListener(){},removeEventListener(){}})});
@@ -388,8 +388,10 @@ test('WordPress settings offer the same article tools as slash and insert withou
  try{
   await editor.isReady;
   const items=await open(0);
+  const tools=Tool.toolbox.map(item=>item.title);
+  expect(tools).toEqual(['Фото или видео','Таблица','Файл','Спойлер','Разделитель']);
   expect(items.map(i=>i.textContent)).toEqual(['Текст','Заголовок H1','Заголовок H2','Заголовок H3',
-   'Маркированный список','Нумерованный список','Цитата','Блок кода',...Tool.toolbox.map(item=>item.title),
+   'Маркированный список','Нумерованный список','Цитата','Блок кода',...tools,
    'Переместить вверх','Переместить вниз','Удалить блок']);
   items.find(i=>i.textContent==='Таблица')!.click();
   expect(editor.blocks.getBlocksCount()).toBe(3);
@@ -404,10 +406,10 @@ test('WordPress settings offer the same article tools as slash and insert withou
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Строка 3, столбец 1');
   expect(roots().map(r=>r.textContent)).toEqual(['Первый','Второй']);
   const empty=editor.blocks.insert('paragraph',{text:'',tag:'p'},undefined,3,true);
-  (await open(3)).find(i=>i.textContent==='Чек-лист')!.click();
+  (await open(3)).find(i=>i.textContent==='Таблица')!.click();
   expect(editor.blocks.getBlocksCount()).toBe(4);
   expect(editor.blocks.getBlockByIndex(3)?.id).toBe(empty.id);
-  expect(editor.blocks.getBlockByIndex(3)?.holder.querySelector('[type=checkbox]')).toBeTruthy();
+  expect(editor.blocks.getBlockByIndex(3)?.holder.querySelector('table')).toBeTruthy();
   const gallery=editor.blocks.insert('article',{kind:'gallery',ids:['photo'],videos:[],caption:'Подпись',
    border:false,stretch:false,background:'none'},undefined,4,true);
   const below=gallery.holder.querySelector<HTMLButtonElement>('[aria-label="Написать под фото или видео"]')!;
@@ -456,5 +458,12 @@ test('WordPress settings offer the same article tools as slash and insert withou
   background.click();
   expect(frame().dataset.background).toBe('none');
   editor.toolbar.close();
+  const saved={kind:'checklist',items:[{text:'Работа',checked:true}]};
+  const existing=editor.blocks.insert('article',saved,undefined,6,true);
+  expect(existing.holder.querySelector('[aria-label="Чек-лист"]')).toBeTruthy();
+  const check=existing.holder.querySelector<HTMLInputElement>('[type=checkbox]')!;
+  expect(check.checked).toBe(true);
+  check.click();
+  expect((await editor.save()).blocks[6].data).toEqual({kind:'checklist',items:[{text:'Работа',checked:false}]});
  }finally{editor.destroy();holder.remove();globalThis.structuredClone=original;}
 },15000);

@@ -8,14 +8,13 @@ import {insertParagraphAfter} from './editorjs-tools';
 const paths = {
   trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15',
   gallery:'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1',
-  checklist:'M3 7l2 2 4-5 M12 7h9 M3 16l2 2 4-5 M12 16h9',
   table:'M3 4h18v16H3z M3 10h18 M3 15h18 M10 4v16',
   file:'M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7 M9 17h5',
   spoiler:'M2 12Q12 -3 22 12Q12 27 2 12 M12 9a3 3 0 1 0 .1 0 M3 3l18 18',
   delimiter:'M3 12h18',
 };
 const labels = {
-  gallery:'Фото или видео', checklist:'Чек-лист', table:'Таблица',
+  gallery:'Фото или видео', table:'Таблица',
   file:'Файл', spoiler:'Спойлер', delimiter:'Разделитель',
 };
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
@@ -42,7 +41,7 @@ export type ArticleControls = {
 };
 
 export function articleToolbox(){
-  return (Object.keys(labels) as ArticleBlock['kind'][]).map(kind=>({
+  return (Object.keys(labels) as (keyof typeof labels)[]).map(kind=>({
     title:labels[kind],icon:icon(paths[kind]),data:{...newArticleBlock(kind),choose:kind==='gallery'||kind==='file'},
   }));
 }
@@ -143,7 +142,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       el.className='b-article-block cdx-block';
       el.dataset.kind=this.data.kind;
       el.setAttribute('role','group');
-      el.setAttribute('aria-label',labels[this.data.kind]);
+      el.setAttribute('aria-label',this.data.kind==='checklist'?'Чек-лист':labels[this.data.kind]);
       blocks.set(el,this.data);
       el.addEventListener('keydown',event=>{
         // Native inputs keep their own selection and editing keys.

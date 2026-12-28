@@ -1,5 +1,5 @@
 import type {API,BlockAPI} from '@editorjs/editorjs';
-import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type ImageDetails,type TableSpan} from './wordpress-article';
+import {featuredImage,imageDetails,isArticleVideo,newArticleBlock,photoBackgrounds,tableCells,tableColumnWidths,tableSpansOverlap,type ArticleBlock,type ArticleTable,type CellAlignment,type ImageDetails,type TableSpan} from './wordpress-article';
 import {postUrl,type Media} from './social-versions';
 import {referenceIcons} from './reference-icons';
 
@@ -342,7 +342,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       };
       rows.forEach((row,i)=>{
         const tr=table.insertRow();
-        tableCells(data,i).forEach(({value,column:j,width,height})=>{
+        tableCells(data,i).forEach(({value,column:j,width,height,align})=>{
           const cell=document.createElement(data.headings&&i<(data.headerRows??1)?'th':'td');
           cell.dataset.column=String(j);
           if(width>1)cell.colSpan=width;
@@ -353,6 +353,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
             row[j]=text;
           },true) as HTMLTextAreaElement;
           field.rows=1;
+          if(align)field.style.textAlign=align;
           field.placeholder='';
           field.onfocus=()=>select(cell);
           cell.onpointerenter=()=>select(cell);
@@ -456,7 +457,11 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       let anchor:HTMLTableCellElement|undefined;
       let last:HTMLTableCellElement|undefined;
       let selection:TableSpan|undefined;
+      let merged:TableSpan|undefined;
       let dragging=false;
+      const actions=document.createElement('div');
+      actions.className='b-grid-actions';
+      actions.hidden=true;
       const action=this.button('Объединить ячейки',()=>{
         if(!selection)return;
         const {row,column,width,height=1}=selection;
@@ -467,11 +472,42 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         this.change('Строка '+(row+1)+', столбец '+(column+1));
       });
       action.className='b-grid-merge';
-      action.hidden=true;
-      grid.append(action);
+      const alignments=document.createElement('div');
+      alignments.className='b-grid-alignment';
+      alignments.hidden=true;
+      alignments.setAttribute('role','group');
+      alignments.setAttribute('aria-label','Выравнивание текста');
+      const choices:[CellAlignment,string,string][]=[
+        ['left','По левому краю','M3 5h18 M3 10h11 M3 15h18 M3 20h11'],
+        ['center','По центру','M3 5h18 M6 10h12 M3 15h18 M6 20h12'],
+        ['right','По правому краю','M3 5h18 M10 10h11 M3 15h18 M10 20h11'],
+      ];
+      const updateAlignment=()=>{
+        for(const button of Array.from(alignments.children)){
+          button.setAttribute('aria-pressed',String(button.getAttribute('data-align')===(merged?.align??'left')));
+        }
+      };
+      for(const [align,label,path] of choices){
+        const button=this.button(label,()=>{
+          if(!merged||!anchor)return;
+          const field=anchor.querySelector('textarea')!;
+          merged.align=align;
+          field.style.textAlign=align;
+          updateAlignment();
+          field.focus({preventScroll:true});
+          controls.changed();
+        },'');
+        button.dataset.align=align;
+        button.innerHTML=icon(path);
+        alignments.append(button);
+      }
+      actions.append(alignments,action);
+      grid.append(actions);
       const clear=()=>{
         selection=undefined;
-        action.hidden=true;
+        merged=undefined;
+        actions.hidden=true;
+        alignments.hidden=true;
         delete grid.dataset.selection;
         cells.forEach(cell=>cell.removeAttribute('data-selected'));
       };
@@ -491,7 +527,10 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         const split=anchor===end&&overlaps.length===1;
         if(!split&&anchor===end){clear();return;}
         selection=area;
-        action.hidden=false;
+        merged=split?overlaps[0]:undefined;
+        actions.hidden=false;
+        alignments.hidden=!merged;
+        if(merged)updateAlignment();
         action.dataset.split=String(split);
         action.textContent=action.title=split?'Разделить ячейку':'Объединить ячейки';
         action.setAttribute('aria-label',action.textContent);

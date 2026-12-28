@@ -20,7 +20,8 @@ export function featuredImage(block?:ArticleBlock) {
   return block?.kind==='gallery' && block.ids.length===1 && !block.videos.length ? block.ids[0] : undefined;
 }
 
-export type TableSpan = {row:number;column:number;width:number;height?:number};
+export type CellAlignment = 'left'|'center'|'right';
+export type TableSpan = {row:number;column:number;width:number;height?:number;align?:CellAlignment};
 export type ArticleBlock =
   | Gallery
   | {kind:'checklist'; items:{text:string; checked:boolean}[]}
@@ -122,7 +123,8 @@ export function readArticleParts(value:unknown, media:Media[],pdfPath?:(id:strin
             const {row,column,width,height=1}=span||{};
             if(![row,column,width,height].every(Number.isSafeInteger)||row<0||height<1||row+height>block.rows.length||
               column<0||width<1||column+width>block.rows[row].length||width*height===1)continue;
-            const area={row,column,width,...(height>1?{height}:{})};
+            const area:TableSpan={row,column,width,...(height>1?{height}:{})};
+            if(span.align==='left'||span.align==='center'||span.align==='right')area.align=span.align;
             if(!spans.some(s=>tableSpansOverlap(s,area)))spans.push(area);
           }
           if(spans.length)block.spans=spans;
@@ -243,7 +245,7 @@ export function tableFromElement(table:HTMLTableElement):ArticleTable|undefined 
 }
 
 export function tableCells(table:ArticleTable,row:number) {
-  const cells:{column:number;width:number;height:number;value:string}[]=[];
+  const cells:{column:number;width:number;height:number;value:string;align?:CellAlignment}[]=[];
   const values=table.rows[row];
   for(let column=0;column<values.length;){
     const span=table.spans?.find(s=>s.column===column&&s.row<=row&&s.row+(s.height??1)>row);
@@ -251,7 +253,7 @@ export function tableCells(table:ArticleTable,row:number) {
     if(!span)cells.push({column,width,height,value:values[column]});
     else if(span.row===row){
       const value=table.rows.slice(row,row+height).flatMap(line=>line.slice(column,column+width)).filter(Boolean).join('\n');
-      cells.push({column,width,height,value});
+      cells.push({column,width,height,value,align:span.align});
     }
     column+=width;
   }
@@ -306,8 +308,8 @@ export function wordpressArticleHtml(body:string, parts:ArticlePart[]) {
         '<li>'+(item.checked?'☑ ':'☐ ')+lines(item.text)+'</li>').join('')+'</ul>';
       case 'table': return '<table class="btty-article-table"><tbody>'+block.rows.map((_,i)=>{
         const tag=block.headings&&i<(block.headerRows??1)?'th':'td';
-        return '<tr>'+tableCells(block,i).map(({width,height,value})=>'<'+tag+(width>1?' colspan="'+width+'"':'')+
-          (height>1?' rowspan="'+height+'"':'')+'>'+lines(value)+'</'+tag+'>').join('')+'</tr>';
+        return '<tr>'+tableCells(block,i).map(({width,height,value,align})=>'<'+tag+(width>1?' colspan="'+width+'"':'')+
+          (height>1?' rowspan="'+height+'"':'')+(align?' class="has-text-align-'+align+'"':'')+'>'+lines(value)+'</'+tag+'>').join('')+'</tr>';
       }).join('')+'</tbody></table>';
       case 'file': {
         if(block.assetId)return '<p class="btty-article-file"><a href="https://btty-assets.invalid/'+escape(block.assetId)+

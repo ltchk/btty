@@ -175,6 +175,41 @@ test('preview keeps video and photo together, with no arrows when both fit',()=>
   expect(screen.queryByRole('button',{name:'Следующее фото'})).toBeNull();
 });
 
+test('only the selected merged cell changes alignment in the editor, draft, preview and WordPress output',()=>{
+  globalThis.structuredClone??=value=>deserialize(serialize(value));
+  const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};
+  const Tool=articleTool(controls,new WeakMap());
+  const data={kind:'table' as const,headings:true,rows:[['Заголовок','','Цена'],['Дуб','Сосна','500']],
+    spans:[{row:0,column:0,width:2}]};
+  const tool=new Tool({data,api:{} as any,block:{} as any,readOnly:false});
+  const root=tool.render();
+  document.body.append(root);
+  try{
+    const fields=root.querySelectorAll('textarea');
+    const group=root.querySelector<HTMLElement>('[aria-label="Выравнивание текста"]')!;
+    fields[1].focus();
+    expect(group.hidden).toBe(true);
+    fields[0].focus();
+    expect(group.hidden).toBe(false);
+    for(const align of ['center','right','left']){
+      const button=group.querySelector<HTMLButtonElement>('[data-align="'+align+'"]')!;
+      button.click();
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(fields[0].style.textAlign).toBe(align);
+      expect(fields[1].style.textAlign).toBe('');
+      const parts=readArticleFields(articleFields([{after:0,block:tool.save()}],[]),[]);
+      expect(parts[0].block).toEqual(tool.save());
+      const {container,unmount}=render(<WordpressArticlePreview body="" format="html" parts={parts} media={[]}/>);
+      expect(container.querySelector('th')?.style.textAlign).toBe(align);
+      expect(container.querySelector('td')?.style.textAlign).toBe('');
+      unmount();
+      const output=formatSocialPost(wordpressArticleHtml('',parts),'html','wordpress').message;
+      expect(output).toContain('<th colspan="2" class="has-text-align-'+align+'" style="text-align:'+align+'">Заголовок</th>');
+      expect(output).toContain('<th>Цена</th>');
+    }
+  }finally{root.remove();}
+});
+
 test('dragging a table divider preserves neighbouring proportions in the draft and preview',()=>{
   globalThis.structuredClone??=value=>deserialize(serialize(value));
   const controls={media:()=>[],upload:jest.fn(),uploadPdf:jest.fn(),canEdit:()=>true,changed:jest.fn()};

@@ -27,6 +27,18 @@ const body = '<h2>Заголовок</h2>\n<p>Первый<br>абзац</p><p><
   '<ol start="3"><li>Три</li><li>Четыре</li></ol><p>Итог</p>';
 const text = 'Заголовок\n\nПервый\nабзац\n\nВторой\n\n• Один\n• Два\n\n3. Три\n4. Четыре\n\nИтог';
 
+test('only recognised alignment on merged cells survives WordPress formatting',()=>{
+  const body='<table class="btty-article-table"><tbody><tr>'+
+    '<th colspan="2" class="has-text-align-center" onclick="bad()">Заголовок</th>'+
+    '<td colspan="2" class="has-text-align-invalid" style="color:red">Цена</td>'+
+    '<td class="has-text-align-right">Текст</td></tr></tbody></table>';
+  const html=formatSocialPost(body,'html','wordpress').message;
+  expect(html).toContain('<th colspan="2" class="has-text-align-center" style="text-align:center">Заголовок</th>');
+  expect(html).toContain('<td colspan="2">Цена</td>');
+  expect(html).toContain('<td>Текст</td>');
+  expect(html).not.toMatch(/onclick|color:red|invalid/);
+});
+
 test('article blocks and frozen media stay in WordPress only',()=>{
   const id='00000000-0000-4000-8000-000000000001';
   const html='<p>До</p><p class="btty-article-gallery btty-bg-blue btty-border">'+

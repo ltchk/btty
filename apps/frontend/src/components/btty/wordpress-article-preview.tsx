@@ -73,9 +73,10 @@ function ArticlePreviewBlock({block,media}:{block:ArticleBlock;media:Media[]}) {
     case 'table': return <div className="b-article-table"><table>
       <colgroup>{tableColumnWidths(block).map((width,index)=><col key={index} style={{width:width+'%'}}/>)}</colgroup>
       <tbody>{block.rows.map((_,i)=>
-      <tr key={i}>{tableCells(block,i).map(({column,width,height,value})=>{
+      <tr key={i}>{tableCells(block,i).map(({column,width,height,value,align})=>{
         const Cell=block.headings&&i<(block.headerRows??1)?'th':'td';
-        return <Cell key={column} colSpan={width>1?width:undefined} rowSpan={height>1?height:undefined}>{value}</Cell>;
+        return <Cell key={column} colSpan={width>1?width:undefined} rowSpan={height>1?height:undefined}
+          style={align?{textAlign:align}:undefined}>{value}</Cell>;
       })}</tr>)}</tbody></table></div>;
     case 'spoiler': return <details><summary>{block.title||'Показать текст'}</summary>{block.text}</details>;
     case 'file': {

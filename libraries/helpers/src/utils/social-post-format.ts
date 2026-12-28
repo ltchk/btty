@@ -125,7 +125,9 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
               const span=Number(attribute(cell,name));
               return Number.isInteger(span)&&span>1&&span<=1000?' '+name+'="'+span+'"':'';
             }).join('');
-            return wrap(inline(cell),cell.tagName!,attrs);
+            const alignment=attrs&&attribute(cell,'class')?.match(/^has-text-align-(left|center|right)$/)?.[1];
+            const style=alignment?' class="has-text-align-'+alignment+'" style="text-align:'+alignment+'"':'';
+            return wrap(inline(cell),cell.tagName!,attrs+style);
           }),'\t'),'tr'));
       return wrap(wrap(wrap(combine(rows,'\n'),'tbody'),'table'),'figure',' class="wp-block-table"');
     }

@@ -1809,9 +1809,9 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
   border-color:transparent !important; outline:none;
 }
 .btty.b-pmp .b-article-block[data-kind=gallery] input[aria-label="Подпись"]:focus::placeholder { opacity:0; }
-/* The space after the last image belongs to the editor's click target. */
+/* Keep the space after the last photo or table inside the editor's click target. */
 .btty.b-pmp .b-social-block-editor:has(.ce-block:last-child .b-article-below) { margin-bottom:0; }
-.btty.b-pmp .b-article-block[data-kind=gallery] { position:relative; grid-template-columns:minmax(0,1fr); }
+.btty.b-pmp .b-article-block:has(> .b-article-below) { position:relative; grid-template-columns:minmax(0,1fr); }
 .btty.b-pmp .ce-block:last-child .b-article-block:has(> .b-article-below) { padding-bottom:36px; }
 .btty.b-pmp .b-article-block > button.b-article-below {
   position:absolute; inset:auto 0 0; height:8px; min-height:0; padding:0; background:transparent; cursor:text;

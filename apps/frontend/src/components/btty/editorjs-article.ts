@@ -158,6 +158,12 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       this.api.caret.setToBlock(next,'start');
       controls.changed();
     }
+    private appendParagraphTarget(label:string){
+      if(this.readOnly)return;
+      const below=this.button(label,()=>this.insertParagraph(true),'');
+      below.className='b-article-below';
+      this.element.append(below);
+    }
     private button(label:string,action:()=>void,text=label){
       const button=document.createElement('button');
       button.type='button';
@@ -343,6 +349,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
         grid.append(plus(false),plus(true),rowHandle,columnHandle,menu);
       }
       this.element.append(grid);
+      this.appendParagraphTarget('Написать под таблицей');
     }
     private fileBlock(data:Extract<ArticleBlock,{kind:'file'}>){
       const el=this.element;
@@ -547,11 +554,7 @@ export function articleTool(controls:ArticleControls, blocks:WeakMap<HTMLElement
       const caption=this.field('Подпись',data.caption,value=>data.caption=value);
       caption.placeholder=data.ids.length>1?'Описание галереи':'Подпись';
       el.append(frame,caption);
-      if(!this.readOnly){
-        const below=this.button('Написать под фото или видео',()=>this.insertParagraph(true),'');
-        below.className='b-article-below';
-        el.append(below);
-      }
+      this.appendParagraphTarget('Написать под фото или видео');
     }
     renderSettings(){
       const data=this.data;

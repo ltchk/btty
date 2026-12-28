@@ -57,6 +57,16 @@ test.each([priceTable,priceTable.replaceAll('<','\\<').replaceAll('\n','\\\n')])
   expect(output).toContain('<td colspan="4">Договорная</td>');
   expect(socialTableText(block)).toContain('до 20 см: от 500 руб.');
   expect(socialTableText(block)).toContain('Альпинистами в стесненных условиях · Договорная');
+  const below=t.holder.querySelector<HTMLButtonElement>('[aria-label="Написать под таблицей"]')!;
+  below.click();
+  const paragraph=t.editor.blocks.getBlockByIndex(1)!;
+  expect(t.editor.blocks.getCurrentBlockIndex()).toBe(1);
+  expect(t.roots()[0].textContent).toBe('');
+  expect(t.roots()[0].contains(window.getSelection()?.anchorNode??null)).toBe(true);
+  below.click();
+  expect(t.editor.blocks.getBlocksCount()).toBe(2);
+  expect(t.editor.blocks.getBlockByIndex(1)?.id).toBe(paragraph.id);
+  expect(t.holder.querySelector('table')).toBe(table);
  }finally{t.dispose();}
 },15000);
 

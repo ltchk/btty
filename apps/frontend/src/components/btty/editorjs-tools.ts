@@ -241,9 +241,23 @@ export function blockTool(tag:string,title:string,defaultText='',controls?:Block
    if(this.readOnly)return;
    caption.onkeydown=event=>{
     event.stopPropagation();
-    if(event.key!=='Enter'||event.isComposing)return;
-    event.preventDefault();
-    this.writeBelow();
+    if(event.isComposing||event.defaultPrevented)return;
+    if(event.key==='Enter'){
+     event.preventDefault();
+     this.writeBelow();
+    }else if(event.key==='Backspace'&&caption.selectionStart===0&&caption.selectionEnd===0&&
+      !event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&controls?.canEdit()!==false){
+     event.preventDefault();
+     this.element.focus({preventScroll:true});
+     const selection=window.getSelection();
+     if(!selection)return;
+     // A quote can end in empty paragraphs left by Enter.
+     const text=document.createTreeWalker(this.element,NodeFilter.SHOW_TEXT);
+     let last=text.lastChild();
+     while(last&&!last.textContent?.trim())last=text.previousNode();
+     if(last)selection.collapse(last,last.textContent!.length);
+     else placeCaret(this.element,selection,false);
+    }
    };
    // Keep the click target outside the editable quote and its saved HTML.
    const below=document.createElement('button');

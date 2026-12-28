@@ -91,6 +91,38 @@ test('clicking below a quote creates one ordinary paragraph outside the quote an
  }finally{t.dispose();}
 },15000);
 
+test.each(['','Автор'])('Backspace at the start of a quote caption (%s) returns to the end of the quote',async value=>{
+ const html='<blockquote><p>Первая строка</p><p>Вторая <strong>строка</strong></p><p></p><p><br></p></blockquote><p>Дальше</p>';
+ const t=await setup(html,true);
+ try{
+  const quote=t.roots()[0];
+  const field=t.holder.querySelector<HTMLInputElement>('.b-quote-caption')!;
+  field.value=value;
+  field.focus();
+  const backspace=()=>field.dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true,cancelable:true}));
+  if(value){
+   field.setSelectionRange(0,2);
+   expect(backspace()).toBe(true);
+   field.setSelectionRange(2,2);
+   expect(backspace()).toBe(true);
+   expect(document.activeElement).toBe(field);
+  }
+  field.setSelectionRange(0,0);
+  expect(backspace()).toBe(false);
+  expect(document.activeElement).toBe(quote);
+  const selection=window.getSelection()!;
+  expect(selection.isCollapsed).toBe(true);
+  expect(quote.querySelector('strong')!.contains(selection.anchorNode)).toBe(true);
+  expect(quote.children).toHaveLength(4);
+  const before=document.createRange();
+  before.selectNodeContents(quote);
+  before.setEnd(selection.anchorNode!,selection.anchorOffset);
+  expect(before.toString()).toBe('Первая строкаВторая строка');
+  expect(field.value).toBe(value);
+  expect(t.roots().map(root=>root.textContent)).toEqual(['Первая строкаВторая строка','Дальше']);
+ }finally{t.dispose();}
+},15000);
+
 test.each(['','Иван <Петров> & Ко'])('Enter in a quote caption (%s) moves to the next paragraph and saves the attribution separately',async value=>{
  const html='<blockquote><p>Первая строка</p><p>Вторая строка</p></blockquote>';
  const t=await setup(html,true);

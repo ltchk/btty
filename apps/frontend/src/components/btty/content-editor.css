@@ -1589,15 +1589,27 @@ body .b-social-drag-preview.b-social-media-thumb { opacity:1 !important; pointer
 .btty.b-pmp :is(ul,ol).b-editorjs-block { padding-left:22px; white-space:normal; }
 .btty.b-pmp ul.b-editorjs-block { list-style:disc; }
 .btty.b-pmp ol.b-editorjs-block { list-style:decimal; }
-.btty.b-pmp blockquote.b-editorjs-block { border-inline-start:3px solid var(--b-accent); padding-inline-start:12px; }
-.btty.b-pmp .b-social-block-editor input.b-quote-caption {
-  display:block; box-sizing:border-box; width:100%; min-height:0; margin:4px 0 0;
-  padding:0 0 0 15px; border:0; border-radius:0; outline:0; background:transparent;
+.btty.b-pmp .b-social-block-editor .ce-block__content:has(> .b-quote-caption) {
+  position:relative;
+  --quote-gap:0px;
+}
+.btty.b-pmp .b-social-block-editor .ce-block:last-child .ce-block__content:has(> .b-quote-caption) {
+  --quote-gap:28px;
+}
+.btty.b-pmp .b-social-block-editor .ce-block__content:has(> .b-quote-caption)::before {
+  content:""; position:absolute; inset-block:0 var(--quote-gap); inset-inline-start:0;
+  width:3px; background:var(--b-accent); pointer-events:none;
+}
+.btty.b-pmp blockquote.b-editorjs-block { padding-inline-start:15px; }
+/* Override the shared form-field styles, including hover and focus. */
+.btty.b-pmp .b-social-block-editor .ce-block .ce-block__content > input.b-quote-caption {
+  display:block; box-sizing:border-box; width:100%; min-height:0 !important; margin:0;
+  padding:4px 0 6px 15px !important; border:0 !important; border-radius:0 !important;
+  outline:none; box-shadow:none; background:transparent !important; transition:none;
   color:inherit; font:400 12.25px/18px var(--b-font);
 }
 .btty.b-pmp .b-social-block-editor input.b-quote-caption::placeholder { color:var(--b-muted); }
 .btty.b-pmp .b-social-block-editor input.b-quote-caption:focus::placeholder { opacity:0; }
-.btty.b-pmp .b-social-block-editor input.b-quote-caption:focus-visible { box-shadow:inset 0 -1px var(--b-accent); }
 .btty.b-pmp pre.b-editorjs-block { font-family:ui-monospace,monospace; padding:10px; background:var(--b-bg); border-radius:6px; }
 .btty.b-pmp :is(h1,h2,h3,h4,h5,h6).b-editorjs-block { font-size:18px; line-height:25.2px; }
 .btty.b-pmp .b-social-block-editor :is(.ce-toolbar__plus,.ce-toolbar__settings-btn,.ce-inline-tool,.ce-inline-toolbar__dropdown) { color:var(--b-ink); }
@@ -1820,7 +1832,7 @@ body.dark .btty.b-pmp .b-social-preview[data-threads="true"] { --th-stage:#21262
 /* Use the editor's bottom spacing as a click target for a new paragraph. */
 .btty.b-pmp .b-social-block-editor:has(.ce-block:last-child :is(.b-article-below,.b-quote-below)) { margin-bottom:0; }
 .btty.b-pmp .b-social-block-editor .b-quote-below {
-  display:none; width:100%; height:28px; min-height:0; border:0; padding:0; background:transparent; cursor:text;
+  display:none; width:100%; height:var(--quote-gap); min-height:0; border:0; padding:0; background:transparent; cursor:text;
 }
 .btty.b-pmp .b-social-block-editor .ce-block:last-child .b-quote-below { display:block; }
 .btty.b-pmp .b-article-block:has(> .b-article-below) { position:relative; grid-template-columns:minmax(0,1fr); }

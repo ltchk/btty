@@ -1,5 +1,6 @@
 import { BadGatewayException, HttpException, ServiceUnavailableException } from '@nestjs/common';
 import { z } from 'zod';
+import { readFileSync } from 'node:fs';
 import { parse } from '../cases/contracts';
 
 export const quickPrompts = {
@@ -40,15 +41,26 @@ function hashtagsFromReply(content:string, text:string) {
 export async function runQuickCommand(org:string, actor:string, input:unknown) {
   const {command,text,prompt} = parse(quickInput,input);
   const instruction = prompt || (command==='custom' ? '' : quickPrompts[command]);
-  const key = process.env.BTTY_POLZA_API_KEY;
-  if (!key || org!==process.env.BTTY_POLZA_ORG_ID) {
-    throw new ServiceUnavailableException({code:'BTTY_POLZA_DISABLED'});
+  const relay = process.env.BTTY_POLZA_RELAY === '1';
+  const disabled = () => new ServiceUnavailableException({code:'BTTY_POLZA_DISABLED'});
+  if (!org || org!==process.env.BTTY_POLZA_ORG_ID) throw disabled();
+  let key = process.env.BTTY_POLZA_API_KEY;
+  if (relay) {
+    try {
+      key = readFileSync('/run/secrets/polza-relay', 'utf8').trim();
+    } catch {
+      throw disabled();
+    }
+  }
+  if (!key) {
+    throw disabled();
   }
   const scope = JSON.stringify([org,actor]);
   if (pending.has(scope)) throw new HttpException({code:'BTTY_POLZA_BUSY'},429);
   pending.add(scope);
   try {
-    const response = await fetch('https://polza.ai/api/v1/chat/completions',{
+    const endpoint = relay ? 'http://polza:3100/quick-command' : 'https://polza.ai/api/v1/chat/completions';
+    const response = await fetch(endpoint,{
       method:'POST', redirect:'error', signal:AbortSignal.timeout(25000),
       headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},
       body:JSON.stringify({
@@ -66,6 +78,7 @@ export async function runQuickCommand(org:string, actor:string, input:unknown) {
       await response.body?.cancel();
       if (response.status===402) throw new HttpException({code:'BTTY_POLZA_LIMIT'},402);
       if (response.status===429) throw new HttpException({code:'BTTY_POLZA_BUSY'},429);
+      if (relay && response.status===503) throw disabled();
       throw unavailable();
     }
     const content = reply.parse(await response.json()).choices[0].message.content;

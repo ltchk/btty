@@ -1,8 +1,8 @@
 # Безопасность Бэтти
 
-## Текущая точка — этап6
+## SOCIAL Beta на 14007
 
-На14007 проверен настоящий production auth bootstrap, роли/CSRF/Origin/tenant/CAS/idempotency и native writer denials. Fake partial results/UNKNOWN сохраняют прежние gates. Рабочая сеть internal, вход только loopback; fixture issuer остаётся исключительно инструментом старого изолированного preview и не входит в рабочий запуск. Бюджет15s относится только к read-only workspace projections; права и writer limits не менялись. [Фактические proofs](STAGE_UNIVERSAL_6.md).
+Единственное постоянное приложение на 14007 доступно через loopback. Реальный транспорт закрыт. Реле быстрых команд доступно только внутри сети, ключ Polza.ai в Бэтти отсутствует. Подключение площадок, платные запросы и внешняя отправка требуют отдельного решения. [Действующие правила](../../AGENTS.md) · [Аудит](PROJECT_AUDIT.md).
 
 ## История до рабочего внедрения этапа6
 

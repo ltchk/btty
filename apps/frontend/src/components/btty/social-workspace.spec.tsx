@@ -1282,6 +1282,33 @@ test('a retained media callback only updates its own editor after a text change'
  expect(version().getByTestId('media-count').textContent).toBe('1');
 });
 
+test('the mobile panel toggle opens the selected panel and returns to the editor',()=>{
+  const original = window.matchMedia;
+  window.matchMedia = jest.fn(query=>({matches:query==='(max-width:820px)'} as MediaQueryList));
+  try {
+    render(<><div id="b-social-top-actions"/><SocialEditor/></>);
+    pick('Редакция');
+    body('Текст на телефоне');
+    const page = document.querySelector('.b-social-page')!;
+    const toggle = (action:string) => fireEvent.click(screen.getByRole('button',{name:action+' правую панель'}));
+    expect(page.getAttribute('data-mobile-pane')).toBe('editor');
+    toggle('Развернуть');
+    expect(page.getAttribute('data-mobile-pane')).toBe('preview');
+    expect(page.getAttribute('data-side-collapsed')).toBe('false');
+    fireEvent.click(screen.getByRole('button',{name:'Обсуждение',exact:true}));
+    toggle('Свернуть');
+    expect(page.getAttribute('data-mobile-pane')).toBe('editor');
+    toggle('Развернуть');
+    expect(page.getAttribute('data-side-mode')).toBe('discussion');
+    expect(page.getAttribute('data-mobile-pane')).toBe('preview');
+    toggle('Свернуть');
+    expect(text().value).toBe('Текст на телефоне');
+    expect(mockRequest).not.toHaveBeenCalled();
+  } finally {
+    window.matchMedia = original;
+  }
+});
+
 test('header mode/collapse actions preserve the editor document and recipients without writing',()=>{
   render(<><div id="b-social-top-actions"/><SocialEditor/></>);
   pick('Редакция');pick('Новости');

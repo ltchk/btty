@@ -560,7 +560,8 @@ body.dark .btty.b-pmp .b-dialog:has(.b-social-quick-settings,.b-social-quick-for
   font:400 14px/19.6px var(--b-font); overflow-wrap:anywhere;
 }
 .btty.b-pmp .b-social-location-map {
-  position:relative; overflow:hidden; width:100%; height:250px; background:#e9e7e1;
+  /* Focusing a zoom button must not scroll the oversized tiles. */
+  position:relative; overflow:clip; width:100%; height:250px; background:#e9e7e1;
 }
 .btty.b-pmp .b-social-location-map > img {
   position:absolute; width:256px; height:256px; max-width:none; border-radius:0;

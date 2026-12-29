@@ -1,0 +1,26 @@
+# Explicit opt-in for the local SOCIAL test. The app stays on the internal network.
+services:
+  app:
+    environment:
+      BTTY_POLZA_RELAY: '1'
+    volumes:
+      - ./.secrets/polza-14007/relay:/run/secrets/polza-relay:ro
+  polza:
+    image: btty/postiz-local:social-beta-1c5e602
+    pull_policy: never
+    platform: linux/amd64
+    entrypoint: [node, /app/infra/local/polza-relay.cjs]
+    volumes:
+      - ./infra/local/polza-relay.cjs:/app/infra/local/polza-relay.cjs:ro
+      - ./.secrets/polza-14007/relay:/run/secrets/polza-relay:ro
+      - ./.secrets/polza-14007/master:/run/secrets/polza-master:ro
+      - ./.secrets/polza-14007/data:/run/polza:ro
+    networks: [btty, polza_out]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    cpus: 0.25
+    restart: unless-stopped
+networks:
+  polza_out: {}

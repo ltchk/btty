@@ -1151,7 +1151,7 @@ export function SocialEditor({
       <h1 className="sr-only">{item ? 'Публикация' : 'Новая публикация'}</h1>
       {!opening && topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
-        onCollapse={()=>{setSideCollapsed(value=>!value);setMobilePane('editor');}} />, topActions)}
+        onCollapse={()=>{setSideCollapsed(!sideCollapsed);setMobilePane(sideCollapsed?'preview':'editor');}} />, topActions)}
       {opening && <div className="b-social-opening" role="status"><span className="sr-only">Загрузка редактора…</span></div>}
       {(tab!=='edit' || loadFailed) && <><LoadState {...loaded} /><LoadState {...accounts} /></>}
       {item?.type === 'ARTICLE' ? (

@@ -1,7 +1,7 @@
 # Local-only overlay; the application remains on its egress-blocked network.
 services:
   app:
-    image: btty/postiz-local:universal-stage-6-readfix
+    image: btty/postiz-local:social-beta-1c5e602
     environment:
       BTTY_WORDPRESS_DEMO_ACCOUNT_ID: 5d7ee1e7-542b-4579-8ed1-457f46aca6a9
     build:

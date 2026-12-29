@@ -1,8 +1,8 @@
 # Локальная разработка Бэтти на MacBook
 
-## Текущая точка — этап6
+## Текущая точка — SOCIAL Beta на 14007
 
-Текущий compose app image — btty/postiz-local:universal-stage-6-readfix, canonical source build — Dockerfile.universal-stage-6; frontend/orchestrator уже полностью собраны. Последнее изменение только read-only backend projections собрано отдельным Dockerfile.universal-stage-6-readfix без сети/install/pull. Рабочий запуск — scripts/btty-local up при обычном preflight; startup gate проверяет текущую расширенную schema/history.40/25/60 и Docker4/6 неизменны. [Точные фазы/ограничения](STAGE_UNIVERSAL_6.md).
+Для запуска на 14007 Compose выбирает локальный образ `btty/postiz-local:social-beta-1c5e602`. Он собран на базе `universal-stage-6-readfix` с локальными пакетами Editor.js 2.31.7 и heic-to 1.6.7. Исходный Dockerfile этапа 6 предшествует добавлению этих пакетов. Перед новой сборкой сверить зависимости, публичные настройки и ресурсы. [Порядок переноса](SESSION_HANDOFF.md#перенос-social-beta-на-14007).
 
 ## Предпросмотр SOCIAL на 14037
 

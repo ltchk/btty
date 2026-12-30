@@ -12,6 +12,20 @@ if [ ! -f .secrets/dev.env ]; then
   exit 1
 fi
 BTTY_BUILD_REVISION=$(git rev-parse --verify HEAD)
+case "$BTTY_ACTION" in
+  up|restart)
+    # Host launcher and documentation changes alone need no image rebuild.
+    if ! docker image inspect "btty/postiz-local:source-$BTTY_BUILD_REVISION" >/dev/null 2>&1; then
+      BTTY_BUILD_REVISION=$(git log -1 --format=%H HEAD -- . ':!*.md' ':!scripts/btty-local')
+    fi
+    revision=$(docker image inspect "btty/postiz-local:source-$BTTY_BUILD_REVISION" \
+      --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+    if [ "$revision" != "$BTTY_BUILD_REVISION" ]; then
+      echo 'The local image does not match the source revision.' >&2
+      exit 1
+    fi
+    ;;
+esac
 export BTTY_BUILD_REVISION
 
 btty_compose() {
@@ -27,7 +41,7 @@ btty_compose() {
 
 start_stack() {
   # Wait for the default Temporal namespace before starting the application.
-  btty_compose up -d --no-build --pull never --wait --wait-timeout 480 \
+  btty_compose up -d --no-build --pull never --wait --wait-timeout 720 \
     postgres redis temporal-db elasticsearch temporal
   btty_compose exec -T temporal temporal operator namespace describe \
     --namespace default --address temporal:7233 >/dev/null
@@ -39,9 +53,22 @@ start_stack() {
   btty_compose exec -T app node /app/infra/local/healthcheck.cjs
   btty_compose up -d --no-build --pull never --wait --wait-timeout 120 gateway
   btty_compose exec -T gateway node -e '
-    fetch("http://127.0.0.1:5000/api/auth/can-register", {signal: AbortSignal.timeout(10000)})
-      .then(response => { if (!response.ok) process.exit(1); })
-      .catch(() => process.exit(1))'
+    const deadline = Date.now() + 120000;
+    async function check() {
+      while (Date.now() < deadline) {
+        try {
+          const response = await fetch("http://127.0.0.1:5000/api/auth/can-register", {
+            signal: AbortSignal.timeout(Math.min(10000, deadline - Date.now()))
+          });
+          if (response.ok) return;
+        } catch (error) {
+          console.error("Gateway probe:", error.name);
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      throw new Error("Gateway API did not become ready");
+    }
+    check().catch(error => { console.error(error.message); process.exit(1); })'
 }
 
 case "$BTTY_ACTION" in

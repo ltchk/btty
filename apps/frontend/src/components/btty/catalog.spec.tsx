@@ -5,7 +5,6 @@ import {
   fireEvent,
   cleanup,
   act,
-  waitFor,
   within,
 } from '@testing-library/react';
 import { Catalog } from './catalog';
@@ -19,9 +18,8 @@ jest.mock('next/link', () => ({
     </a>
   ),
 }));
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn() }),
-}));
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
+jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 jest.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => ({ id: 'editor', name: 'Павел' }),
 }));
@@ -36,33 +34,22 @@ jest.mock('@gitroom/react/form/button', () => ({
 const mockData = jest.fn(),
   mockRequest = jest.fn();
 let mockRole = 'SUPERADMIN';
-const mockRun = async (fn: () => Promise<void>) => {
-  try {
-    await fn();
-  } catch {}
-};
 jest.mock('./api', () => ({
   ...jest.requireActual('./api'),
   useBttyData: (...args: any[]) => mockData(...args),
   useBtty: () => ({
     role: mockRole,
-    run: mockRun,
     request: mockRequest,
     busy: false,
   }),
 }));
-beforeAll(() => {
-  let n = 0;
-  Object.defineProperty(window.crypto, 'randomUUID', {
-    configurable: true,
-    value: () => '00000000-0000-4000-8000-' + String(++n).padStart(12, '0'),
-  });
-});
 afterEach(() => {
   cleanup();
   jest.useRealTimers();
   jest.restoreAllMocks();
   mockRequest.mockReset();
+  mockRouter.push.mockReset();
+  mockRouter.replace.mockReset();
   mockRole = 'SUPERADMIN';
   window.history.replaceState(null, '', '/btty/cases');
 });
@@ -141,7 +128,7 @@ test('overview renders one card per server material and keeps write controls hid
   expect(screen.getAllByRole('img', { name: 'Telegram' })).toHaveLength(1);
   expect(screen.getByText('+1')).toBeTruthy();
   expect(
-    screen.queryByRole('button', { name: 'Создать статью для WordPress' })
+    screen.queryByRole('button', { name: 'Создать пост' })
   ).toBeNull();
   expect(
     screen.getByRole('img', { name: 'Итог отправки неизвестен' })
@@ -226,54 +213,48 @@ test('reader cannot open creation from query or overview action', () => {
   });
   render(<Catalog />);
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Создать' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Создать пост' })).toBeNull();
+  expect(mockRouter.replace).not.toHaveBeenCalled();
 });
-test('create dialog keeps payload and receipt key when a request fails', async () => {
-  mockRequest.mockRejectedValue(new Error('offline'));
+test.each([
+  ['overview', <Overview />, 1],
+  ['empty overview', <Overview />, 0],
+  ['catalog', <Catalog />, 0],
+] as const)('%s opens the same new post from both parts of Create', (_, page, cases) => {
   mockData.mockReturnValue({
-    data: { rows: [], total: 0 },
-    error: '',
+    data: { counts: { cases }, channels: [], materials: [], rows: [], total: 0 },
     loading: false,
+    error: '',
     reload: jest.fn(),
   });
-  render(<Catalog />);
-  fireEvent.click(screen.getByRole('button', { name: 'Создать статью для WordPress' }));
-  const d = within(screen.getByRole('dialog'));
-  fireEvent.change(d.getByLabelText('Название объекта'), {
-    target: { value: 'Новая липа' },
+  render(page);
+  const control = within(screen.getByRole('group', { name: 'Создать материал' }));
+  fireEvent.click(control.getByRole('button', { name: 'Создать пост' }));
+  const menu = control.getByLabelText('Другие форматы материалов');
+  fireEvent.click(menu);
+  const formats = within(menu.parentElement!).getAllByRole('button');
+  expect(formats.map(button => button.textContent)).toEqual([
+    'Пост', 'История', 'Reels/Shorts/Clips',
+  ]);
+  formats.forEach((button, index) => {
+    if (index) fireEvent.click(menu);
+    fireEvent.click(button);
   });
-  fireEvent.click(d.getByRole('button', { name: 'Создать' }));
-  await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(1));
-  const first = mockRequest.mock.calls[0];
-  expect(first[0]).toBe('/cases');
-  expect(first[2]).toEqual({
-    title: 'Новая липа',
-    address: null,
-    workDate: null,
-  });
-  expect(first[3]).toBeTruthy();
-  fireEvent.click(d.getByRole('button', { name: 'Создать' }));
-  await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(2));
-  expect(mockRequest.mock.calls[1]).toEqual(first);
-  expect((d.getByLabelText('Название объекта') as HTMLInputElement).value).toBe(
-    'Новая липа'
-  );
+  expect(mockRouter.push.mock.calls).toEqual([
+    ['/btty/content/new?format=post'],
+    ['/btty/content/new?format=post'],
+    ['/btty/content/new?format=story'],
+    ['/btty/content/new?format=short_video'],
+  ]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(mockRequest).not.toHaveBeenCalled();
 });
-test('dirty create dialog remains open after cancelled close', () => {
-  jest.spyOn(window, 'confirm').mockReturnValue(false);
-  mockData.mockReturnValue({
-    data: { rows: [], total: 0 },
-    error: '',
-    loading: false,
-    reload: jest.fn(),
-  });
+
+test('the old catalog creation link opens a post without creating an object', () => {
+  window.history.replaceState(null, '', '/btty/cases?new=1');
+  mockData.mockReturnValue({ data: { rows: [], total: 0 }, loading: false, error: '' });
   render(<Catalog />);
-  fireEvent.click(screen.getByRole('button', { name: 'Создать статью для WordPress' }));
-  const d = within(screen.getByRole('dialog'));
-  fireEvent.change(d.getByLabelText('Название объекта'), {
-    target: { value: 'Не терять' },
-  });
-  fireEvent.click(d.getByRole('button', { name: 'Закрыть' }));
-  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(mockRouter.replace).toHaveBeenCalledWith('/btty/content/new?format=post');
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(mockRequest).not.toHaveBeenCalled();
 });

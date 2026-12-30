@@ -1,14 +1,12 @@
 'use client';
 import './home.css';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { useBtty, useBttyData } from './api';
+import { useBttyData } from './api';
 import { articleExcerpt } from './case-overview';
-import { CreateCase } from './create-case';
-import { Dialog } from './dialog';
 import { BttyIcon, BttyIconName } from './icons';
 import { CreatePublication } from './publications';
 import { dateText, Field, LoadState, platforms, WriteOnly } from './ui';
@@ -560,18 +558,17 @@ function Channels({
   );
 }
 
-export function CreateControl({
-  onCreate,
-}: {
-  onCreate: (format: 'wordpress' | SocialFormat) => void;
-}) {
+export function CreateControl() {
+  const router = useRouter();
+  const create = (format: SocialFormat) =>
+    router.push('/btty/content/new?format=' + format);
   return (
     <WriteOnly>
       <div className="b-home-create" role="group" aria-label="Создать материал">
         <button
           className="b-a-button primary b-home-create-main"
-          aria-label="Создать статью для WordPress"
-          onClick={() => onCreate('wordpress')}
+          aria-label={formats.post.title}
+          onClick={() => create('post')}
         >
           Создать
         </button>
@@ -581,7 +578,7 @@ export function CreateControl({
           className="b-home-create-menu"
         >
           {Object.entries(formats).map(([key, value]) => (
-            <button key={key} onClick={() => onCreate(key as SocialFormat)}>
+            <button key={key} onClick={() => create(key as SocialFormat)}>
               <BttyIcon name={value.icon} />
               {value.label}
             </button>
@@ -592,62 +589,16 @@ export function CreateControl({
   );
 }
 
-function CreateMaterialDialog({
-  format,
-  close,
-}: {
-  format: 'wordpress' | SocialFormat;
-  close: () => void;
-  hasCases: boolean;
-}) {
-  const router = useRouter(),
-    { busy } = useBtty();
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    if (format !== 'wordpress') {
-      close();
-      router.push('/btty/content/new?format=' + format);
-    }
-  }, [format, router, close]);
-  if (format !== 'wordpress') return null;
-  return (
-    <Dialog
-      title="Создать статью для WordPress"
-      busy={busy}
-      close={() => {
-        if (
-          !busy &&
-          (!dirty ||
-            window.confirm('Закрыть форму с несохранёнными изменениями?'))
-        )
-          close();
-      }}
-    >
-      <CreateCase
-        onDirty={setDirty}
-        done={(id) => {
-          close();
-          router.push('/btty/cases/' + id + '?tab=article');
-        }}
-      />
-    </Dialog>
-  );
-}
-
 export function Overview() {
   const state = useBttyData<HomeData>('/home');
   const data = state.error ? undefined : state.data;
-  const [creating, setCreating] = useState<'wordpress' | SocialFormat | null>(
-    null
-  );
-  const close = useCallback(() => setCreating(null), []);
   const hasCases = !!data?.counts.cases;
   const materials = data?.materials || [];
   return (
     <section className="b-home">
       <header className="b-home-head">
         <Greeting />
-        {hasCases && <CreateControl onCreate={setCreating} />}
+        {hasCases && <CreateControl />}
       </header>
       <LoadState {...state} />
       {data &&
@@ -695,12 +646,11 @@ export function Overview() {
                 <BttyIcon name="doc" />
                 <h2>Материалов пока нет</h2>
                 <p className="b-home-muted">
-                  Создайте статью или самостоятельную публикацию. Подключить
-                  каналы можно позже.
+                  Создайте публикацию. Подключить каналы можно позже.
                 </p>
               </div>
               <div className="b-home-card-actions">
-                <CreateControl onCreate={setCreating} />
+                <CreateControl />
               </div>
             </section>
             <Channels
@@ -710,15 +660,6 @@ export function Overview() {
             <Schedule counts={data.counts} />
           </div>
         ))}
-      {creating && (
-        <WriteOnly>
-          <CreateMaterialDialog
-            format={creating}
-            close={close}
-            hasCases={hasCases}
-          />
-        </WriteOnly>
-      )}
     </section>
   );
 }

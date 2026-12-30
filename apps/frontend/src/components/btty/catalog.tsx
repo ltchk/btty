@@ -1,13 +1,10 @@
 'use client';
 import './case-pages.css';
-import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBtty, useBttyData } from './api';
-import { Action, dateText, Empty, LoadState, WriteOnly } from './ui';
+import { Action, LoadState } from './ui';
 import { BttyIcon } from './icons';
-import { Dialog } from './dialog';
-import { CreateCase } from './create-case';
 import { CreateControl, MaterialCard } from './home';
 import type { Material } from './home';
 const filters = [
@@ -21,21 +18,21 @@ const filters = [
 ];
 export function Catalog() {
   const router = useRouter(),
-    { busy, role } = useBtty();
+    { role } = useBtty();
   const [q, setQ] = useState(''),
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all'),
     [sort, setSort] = useState('updated'),
-    [offset, setOffset] = useState(0),
-    [creating, setCreating] = useState(false),
-    [createDirty, setCreateDirty] = useState(false);
-  const onDirty = useCallback((v: boolean) => setCreateDirty(v), []);
+    [offset, setOffset] = useState(0);
   useEffect(() => {
     const u = new URL(window.location.href);
-    setCreating(u.searchParams.get('new') === '1');
+    if (u.searchParams.get('new') === '1' && ['ADMIN', 'SUPERADMIN'].includes(role)) {
+      router.replace('/btty/content/new?format=post');
+      return;
+    }
     const f = u.searchParams.get('filter');
     if (filters.some((x) => x[0] === f)) setFilter(f!);
-  }, []);
+  }, [role, router]);
   useEffect(() => {
     const t = setTimeout(() => {
       setSearch(q);
@@ -53,16 +50,6 @@ export function Catalog() {
     }),
     state = useBttyData<{ rows: Material[]; total: number }>('/catalog/materials?' + params),
     data = state.error ? undefined : state.data;
-  const close = () => {
-    if (
-      !busy &&
-      (!createDirty ||
-        window.confirm(
-          'Есть несохранённые изменения. Закрыть создание объекта?'
-        ))
-    )
-      setCreating(false);
-  };
   return (
     <section className="b-a-page">
       <header className="b-a-pagehead">
@@ -70,21 +57,8 @@ export function Catalog() {
           <h1>Контент</h1>
           <p>От исходных материалов до опубликованной истории.</p>
         </div>
-        <CreateControl
-          onCreate={(format) => {
-            if (format === 'wordpress') setCreating(true);
-            else router.push('/btty/content/new?format=' + format);
-          }}
-        />
+        <CreateControl />
       </header>
-      {creating && ['ADMIN', 'SUPERADMIN'].includes(role) && (
-        <Dialog title="Новый объект" close={close} busy={busy}>
-          <CreateCase
-            onDirty={onDirty}
-            done={(id) => router.push('/btty/cases/' + id)}
-          />
-        </Dialog>
-      )}
       <div className="b-a-filterbar">
         <label className="b-a-search">
           <BttyIcon name="search" />

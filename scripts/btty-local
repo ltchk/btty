@@ -11,7 +11,13 @@ if [ ! -f .secrets/dev.env ]; then
   echo 'Run ./scripts/btty-local init first' >&2
   exit 1
 fi
+BTTY_BUILD_REVISION=$(git rev-parse --verify HEAD)
+export BTTY_BUILD_REVISION
+
 btty_compose() {
+  if [ -f .secrets/polza-14007/project.env ]; then
+    set -- --env-file .secrets/polza-14007/project.env -f infra/local/polza.compose.yaml "$@"
+  fi
   docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml "$@"
 }
 case "$BTTY_ACTION" in
@@ -19,11 +25,19 @@ case "$BTTY_ACTION" in
   status) btty_compose ps ;;
   pull) btty_compose pull postgres redis temporal-db elasticsearch temporal ;;
   build)
+    if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+      echo 'Commit the source changes before building a revision-tagged image.' >&2
+      exit 1
+    fi
+    if [ "$(df -Pk . | awk 'END {print $4}')" -lt 62914560 ]; then
+      echo 'The full source build requires at least 60 GiB free.' >&2
+      exit 1
+    fi
     python3 infra/local/build-network.py
-    docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml -f .local/build-network.compose.json config --quiet
-    docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml -f .local/build-network.compose.json build app
+    btty_compose -f .local/build-network.compose.json config --quiet
+    btty_compose -f .local/build-network.compose.json build app
     ;;
-  up) btty_compose up -d --pull never --wait --wait-timeout 300 ;;
+  up) btty_compose up -d --no-build --pull never --wait --wait-timeout 300 ;;
   logs) btty_compose logs --tail 100 ;;
   stop|down|restart|exec) btty_compose "$BTTY_ACTION" "$@" ;;
   *) echo 'Usage: scripts/btty-local {init|config|pull|build|up|status|logs|stop|down|restart|exec ...}' >&2; exit 2 ;;

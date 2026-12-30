@@ -2,16 +2,14 @@
 # any half-built stuff in the build context as a pre-caution (also saves copying
 # 180k files in node_modules that isn't used!).
 **/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+**/.DS_Store
 node_modules/*
 node_modules
 docker-data/*
-dist
 .nx
-/apps/frontend/.next
-/apps/backend/dist
-/apps/workers/dist
-/apps/cron/dist
-/apps/commands/dist
 .devcontainer
 **/.git
 **/*.md
@@ -25,8 +23,15 @@ reports
 # BTTY local-only data: never send secrets or private reports to a builder
 .local
 .secrets
-.env
-.env.*
+**/.local
+**/.secrets
+**/.env
+**/.env.*
+.envrc
+apps/frontend/public/g.js
+apps/frontend/public/f.js
+apps/frontend/public/x.js
+apps/frontend/public/l.js
 !.env.example
 **/*.log
 **/__pycache__

@@ -982,6 +982,15 @@ export function SocialEditor({
     if(pdfs.length)settings.bttyArticleFiles=pdfs.length;
     else delete settings.bttyArticleFiles;
     const commonContent = {...common,settings,media:[...sharedMedia,...pdfs.map(assetVersionId=>({assetVersionId,cover:false}))]};
+    // An empty editor alone doesn't establish an explicit override. Preserve
+    // inheritance only when neither the saved nor the new content has media.
+    for (const {clientId,overrides} of bound) {
+      const previous = original?.publications.find((p:any)=>p.clientId===clientId);
+      if (previous && previous.overrides?.media===undefined && !previous.content.media?.length &&
+          !commonContent.media.length && !overrides.media?.length) {
+        delete overrides.media;
+      }
+    }
     const latest = await request('/content/' + owner);
     if (original && !sameDraft(original,latest))
       throw new Error(

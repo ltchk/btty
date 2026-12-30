@@ -24,6 +24,26 @@ btty_compose() {
   fi
   "$@"
 }
+
+start_stack() {
+  # Wait for the default Temporal namespace before starting the application.
+  btty_compose up -d --no-build --pull never --wait --wait-timeout 480 \
+    postgres redis temporal-db elasticsearch temporal
+  btty_compose exec -T temporal temporal operator namespace describe \
+    --namespace default --address temporal:7233 >/dev/null
+
+  set -- app
+  if [ -f .secrets/polza-14007/project.env ]; then set -- "$@" polza; fi
+  btty_compose up -d --no-build --pull never --wait --wait-timeout 720 "$@"
+  # Confirm all four endpoints now, independently of Docker's last probe.
+  btty_compose exec -T app node /app/infra/local/healthcheck.cjs
+  btty_compose up -d --no-build --pull never --wait --wait-timeout 120 gateway
+  btty_compose exec -T gateway node -e '
+    fetch("http://127.0.0.1:5000/api/auth/can-register", {signal: AbortSignal.timeout(10000)})
+      .then(response => { if (!response.ok) process.exit(1); })
+      .catch(() => process.exit(1))'
+}
+
 case "$BTTY_ACTION" in
   config) btty_compose config --quiet ;;
   status) btty_compose ps ;;
@@ -49,8 +69,13 @@ case "$BTTY_ACTION" in
     btty_compose -f .local/build-network.compose.json config --quiet
     btty_compose -f .local/build-network.compose.json build app
     ;;
-  up) btty_compose up -d --no-build --pull never --wait --wait-timeout 300 ;;
+  up) start_stack ;;
+  restart)
+    btty_compose stop gateway
+    btty_compose stop "$@"
+    start_stack
+    ;;
   logs) btty_compose logs --tail 100 ;;
-  stop|down|restart|exec) btty_compose "$BTTY_ACTION" "$@" ;;
+  stop|down|exec) btty_compose "$BTTY_ACTION" "$@" ;;
   *) echo 'Usage: scripts/btty-local {init|config|pull|build|build-reuse|up|status|logs|stop|down|restart|exec ...}' >&2; exit 2 ;;
 esac

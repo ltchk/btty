@@ -2,7 +2,7 @@
 
 ## Начало сессии
 
-Проект Codex «btty.ru», локальная папка Git `/Users/pavelletucka/Projects/btty`, ветка `btty/editorial-core`. Указывать её как рабочий каталог, даже если Codex открыл `/Users/pavelletucka/Documents/ChatGPT/btty.ru`. Текущая версия приложения на 14007 собрана из `1c5e602`.
+Проект Codex «btty.ru», локальная папка Git `/Users/pavelletucka/Projects/btty`, ветка `btty/editorial-core`. Указывать её как рабочий каталог, даже если Codex открыл `/Users/pavelletucka/Documents/ChatGPT/btty.ru`. На 14007 используется образ из Git. Проверять SHA через `docker inspect btty-dev-app-1 --format '{{.Config.Image}}'`. [Штатный запуск и перезапуск](LOCAL_DEVELOPMENT.md#штатный-запуск-и-перезапуск).
 
 В новой сессии прочитать [AGENTS.md](../../AGENTS.md), [PROJECT_STATUS.md](../../PROJECT_STATUS.md), [BACKLOG.md](../../BACKLOG.md), [Editor.js](EDITORJS_SOCIAL.md) и разделы ниже о текущей сборке. Проверить `git status --short --branch` и `git log -1`. Сообщить, на чём остановились. Дождаться отдельного поручения на любые изменения.
 

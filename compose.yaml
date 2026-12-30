@@ -153,7 +153,7 @@ services:
       interval: 30s
       timeout: 15s
       retries: 15
-      start_period: 120s
+      start_period: 360s
     mem_limit: 3072m
     cpus: 3.0
     stop_grace_period: 45s

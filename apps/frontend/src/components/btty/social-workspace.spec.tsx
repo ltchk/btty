@@ -61,6 +61,7 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
     <span data-testid="media-count">{pictures.length}</span>
     <output data-testid="annotation-warnings">{JSON.stringify(editor?.props.limitWarnings||[])}</output>
     <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([...pictures,{id:'native-media-'+pictures.length,path:'/sample.jpg'}])}>Добавить тестовое фото</button>
+    {pictures.length>0 && <button type="button" disabled={readOnly} onClick={()=>setImages([])}>Удалить тестовое фото</button>}
   </div>;
 }}));
 const version=(index=1)=>within(screen.getByRole('region',{name:'Версия поста '+index}));
@@ -670,6 +671,36 @@ test('draft with no accounts uses only BTTY content API, without fabricated Word
   expect(mockRequest.mock.calls.find(([path,method])=>path==='/content' && method==='POST')?.[2]).toEqual({type:'SOCIAL',format:'post',title:'Свободный черновик'});
 });
 
+
+test('editing a sibling preserves missing media, explicit empty media and removal of inherited media',async()=>{
+ const inherited=[{assetVersionId:'old-photo',cover:true}];
+ const publications=mockAccounts.map((account,index)=>({
+   ...account,kind:'STANDALONE',id:'p'+index,clientId:'c'+index,formatKey:'post',
+   overrides:index ? {media:[]} : {},
+   content:{body:'Текст '+index,format:'html',media:[]},
+ }));
+ mockLoaded={id:'loaded-social',type:'SOCIAL',title:'Материал',version:1,formatKey:'post',
+   common:{content:{body:'',format:'html',media:[],settings:{bttyPostVersions:[['c0'],['c1']]}}},publications};
+ mockRequest.mockResolvedValue(mockLoaded);
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(text(2).value).toBe('Текст 1'));
+ body('Новый текст',2);
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ const saved=mockRequest.mock.calls.find(([,method])=>method==='PATCH')![2];
+ expect(saved.destinations[0].overrides).not.toHaveProperty('media');
+ expect(saved.destinations[1].overrides.media).toEqual([]);
+ cleanup();
+ mockLoaded.common.content.media=inherited;
+ publications[0].content.media=inherited;
+ render(<SocialEditor contentId="loaded-social"/>);
+ await waitFor(()=>expect(version().getByTestId('media-count').textContent).toBe('1'));
+ fireEvent.click(version().getByRole('button',{name:'Удалить тестовое фото'}));
+ fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
+ const removed=mockRequest.mock.calls.filter(([,method])=>method==='PATCH').pop()![2];
+ expect(removed.destinations[0].overrides.media).toEqual([]);
+});
 
 test('multiple drafts without channels keep their order, media and format across saves and reopening',async()=>{
  let saved:any;

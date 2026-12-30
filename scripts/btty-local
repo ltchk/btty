@@ -18,16 +18,28 @@ btty_compose() {
   if [ -f .secrets/polza-14007/project.env ]; then
     set -- --env-file .secrets/polza-14007/project.env -f infra/local/polza.compose.yaml "$@"
   fi
-  docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml "$@"
+  set -- docker compose -p btty-dev --env-file .secrets/dev.env -f compose.yaml -f compose.local.yaml "$@"
+  if [ "$BTTY_ACTION" = build-reuse ]; then
+    exec python3 infra/local/run-monitored.py build-reuse --phase-name "reuse-$BTTY_BUILD_REVISION" --command "$@"
+  fi
+  "$@"
 }
 case "$BTTY_ACTION" in
   config) btty_compose config --quiet ;;
   status) btty_compose ps ;;
   pull) btty_compose pull postgres redis temporal-db elasticsearch temporal ;;
-  build)
+  build|build-reuse)
     if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
       echo 'Commit the source changes before building a revision-tagged image.' >&2
       exit 1
+    fi
+    if [ "$BTTY_ACTION" = build-reuse ]; then
+      base=$(docker image inspect btty/postiz-local:social-beta-1c5e602 --format '{{.Id}}')
+      if [ "$base" != sha256:9fa12f15314e15c5a04094babc9529b25dd84bffd334e370e3285e6406849785 ]; then
+        echo 'The verified SOCIAL Beta dependency image is required.' >&2
+        exit 1
+      fi
+      btty_compose -f infra/local/compose.reuse.yaml build app
     fi
     if [ "$(df -Pk . | awk 'END {print $4}')" -lt 62914560 ]; then
       echo 'The full source build requires at least 60 GiB free.' >&2
@@ -40,5 +52,5 @@ case "$BTTY_ACTION" in
   up) btty_compose up -d --no-build --pull never --wait --wait-timeout 300 ;;
   logs) btty_compose logs --tail 100 ;;
   stop|down|restart|exec) btty_compose "$BTTY_ACTION" "$@" ;;
-  *) echo 'Usage: scripts/btty-local {init|config|pull|build|up|status|logs|stop|down|restart|exec ...}' >&2; exit 2 ;;
+  *) echo 'Usage: scripts/btty-local {init|config|pull|build|build-reuse|up|status|logs|stop|down|restart|exec ...}' >&2; exit 2 ;;
 esac

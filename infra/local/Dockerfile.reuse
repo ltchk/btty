@@ -1,0 +1,32 @@
+# Build from the verified local Beta without installing or downloading packages.
+FROM btty/postiz-local:social-beta-1c5e602
+WORKDIR /app
+RUN sha256sum pnpm-lock.yaml pnpm-workspace.yaml .npmrc apps/*/package.json \
+      libraries/nestjs-libraries/src/database/prisma/schema.prisma > /tmp/btty-inputs.sha256 \
+    && node -p 'const p=require("./package.json"); JSON.stringify([p.dependencies,p.devDependencies,p.optionalDependencies,p.pnpm,p.engines,p.packageManager])' > /tmp/btty-dependencies \
+    && rm -rf apps libraries infra scripts btty-transfer-build.py btty-transfer-sources.json
+COPY . /app
+ARG BTTY_PUBLIC_ORIGIN
+ARG NEXT_PUBLIC_BTTY_PHOTON_URL
+ARG NEXT_PUBLIC_BTTY_TILE_URL
+ENV FRONTEND_URL=$BTTY_PUBLIC_ORIGIN MAIN_URL=$BTTY_PUBLIC_ORIGIN \
+    NEXT_PUBLIC_BACKEND_URL=$BTTY_PUBLIC_ORIGIN/api \
+    NODE_OPTIONS=--max-old-space-size=3072 NEXT_TELEMETRY_DISABLED=1 NX_DAEMON=false
+RUN sha256sum -c /tmp/btty-inputs.sha256 \
+    && node -p 'const p=require("./package.json"); JSON.stringify([p.dependencies,p.devDependencies,p.optionalDependencies,p.pnpm,p.engines,p.packageManager])' | cmp /tmp/btty-dependencies - \
+    && test "$(node -v)" = v22.23.4 && test "$(pnpm -v)" = 10.6.1 \
+    && test -n "$NEXT_PUBLIC_BTTY_PHOTON_URL" && test -n "$NEXT_PUBLIC_BTTY_TILE_URL" \
+    && test ! -e apps/frontend/.next && test ! -e apps/backend/dist && test ! -e apps/orchestrator/dist \
+    && node -e 'for (const name of ["@editorjs/editorjs","heic-to/csp","@prisma/client","next"]) require.resolve(name)' \
+    && pnpm run build:backend \
+    && pnpm run build:orchestrator \
+    && BTTY_LOCAL_BUILD_NO_SOURCEMAPS=1 pnpm run build:frontend \
+    && test -s apps/backend/dist/libraries/btty/src/content/quick-commands.js \
+    && test -s apps/orchestrator/dist/apps/orchestrator/src/main.js \
+    && test -s apps/frontend/.next/BUILD_ID \
+    && rm /tmp/btty-inputs.sha256 /tmp/btty-dependencies
+COPY infra/local/nginx.conf /etc/nginx/nginx.conf
+COPY infra/local/gateway-source.conf /etc/nginx/btty-gateway.conf
+ARG BTTY_BUILD_REVISION
+LABEL org.opencontainers.image.revision=$BTTY_BUILD_REVISION
+ENTRYPOINT ["/app/infra/local/entrypoint.sh"]

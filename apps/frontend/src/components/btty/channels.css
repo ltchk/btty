@@ -1,0 +1,353 @@
+.btty.b-pmp .b-channels {
+  width: min(100%, 900px);
+  padding: 18px 20px;
+  color: var(--b-ink);
+  font: 400 14px/1.4 var(--b-font);
+  --channel-hover: color-mix(in srgb, var(--b-surface) 73%, var(--b-border));
+}
+
+.btty.b-pmp .b-channels :is(h1, h2, p) {
+  margin: 0;
+}
+
+.btty.b-pmp .b-channels h1 {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+
+.b-channels-head, .b-channels-actions, .b-channel-window-header,
+.b-channel-row-head, .b-channel-expand, .b-channel-account summary,
+.b-channel-option, .b-channel-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.b-channels-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 26px;
+}
+
+.b-channels-head p {
+  padding-top: 8px;
+}
+
+.b-channels-actions {
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.b-channels .b-a-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.b-channel-accounts, .b-channel-catalog, .b-channel-options, .b-channel-help {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.b-channel-account, .b-channel-row, .b-channel-option {
+  background: var(--b-surface);
+  border-radius: 10px;
+  transition: background-color 100ms ease;
+}
+
+.b-channel-account:hover, .b-channel-row:hover, .b-channel-option:hover,
+.b-channel-option[aria-expanded="true"] {
+  background: var(--channel-hover);
+}
+
+.b-channel-account summary, .b-channel-expand, .b-channel-option, .b-channel-close {
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  list-style: none;
+}
+
+.b-channel-expand, .b-channel-close {
+  background: transparent;
+}
+
+.b-channel-account summary {
+  padding: 12px 16px;
+  min-height: 64px;
+}
+
+.b-channel-account summary::-webkit-details-marker {
+  display: none;
+}
+
+.b-channel-avatar, .b-channel-icon, .b-channel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.b-channel-avatar {
+  position: relative;
+  color: var(--b-title);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--b-control);
+}
+
+.b-channel-icon {
+  border-radius: 50%;
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff;
+  background: #0c2643;
+}
+
+.b-channel-icon img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+}
+
+.b-channel-icon[data-platform="youtube"] {
+  background: transparent;
+}
+
+.b-channel-icon[data-platform="youtube"] img {
+  border-radius: 0;
+}
+
+.b-channel-icon[data-platform="viber"] { background: #7354b8; }
+.b-channel-icon[data-platform="dzen"] { background: #191919; font-size: 26px; }
+.b-channel-icon[data-platform="rutube"] { background: #e62449; }
+.b-channel-icon[data-platform="bitrix"] { background: #0088c5; font-size: 16px; }
+.b-channel-icon[data-platform="webhook"] { background: #536778; }
+
+.b-channel-avatar .b-channel-icon {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  width: 19px;
+  height: 19px;
+  box-shadow: 0 0 0 2px var(--b-surface);
+  font-size: 11px;
+}
+
+.b-channel-avatar .b-channel-icon > :is(img, svg) {
+  width: 19px;
+  height: 19px;
+}
+
+.b-channel-avatar .b-channel-icon[data-platform="youtube"] {
+  width: 30px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--b-surface);
+}
+
+.b-channel-name, .b-channel-option > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.b-channel-name strong, .b-channel-option strong {
+  font-weight: 550;
+  color: var(--b-title);
+}
+
+.b-channel-name > span, .b-channel-description > span, .b-channel-option span span {
+  color: var(--b-nav);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.b-channel-status {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--b-control);
+  font-size: 12px;
+  color: var(--b-ink);
+}
+
+.b-channel-account summary > svg, .b-channel-expand > svg, .b-channel-option > svg {
+  color: var(--b-muted);
+  flex: none;
+  transition: transform 140ms ease;
+}
+
+.b-channel-account[open] summary > svg, .b-channel-expand[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.b-channel-description {
+  padding: 0 16px 16px 64px;
+  overflow-wrap: anywhere;
+}
+
+.b-channel-description > span {
+  display: block;
+  margin-top: 5px;
+}
+
+.btty.b-pmp .b-channel-window {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  width: min(620px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 90dvh;
+  color: var(--b-ink);
+  background: var(--b-bg);
+  border-radius: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 12px 54px #0003;
+}
+
+.b-channel-window::backdrop {
+  background: rgb(0 0 0 / 0.52);
+}
+
+.b-channel-window-body {
+  padding: 24px;
+}
+
+.b-channel-window-header {
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.btty.b-pmp .b-channel-window-header h2 {
+  font-size: 19px !important;
+  font-weight: 650;
+  color: var(--b-title);
+}
+
+.b-channel-close {
+  border-radius: 8px;
+  color: var(--b-nav);
+}
+
+.b-channel-close:hover {
+  background: var(--b-control);
+  color: var(--b-title);
+}
+
+.btty.b-pmp .b-channel-browser {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+
+.b-channel-browser > .b-channel-window-body {
+  padding: 0;
+}
+
+.b-channel-browser > .b-channel-window-body > .b-channel-window-header {
+  background: var(--b-bar);
+  border-bottom: 1px solid var(--b-border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 14px clamp(16px, 4vw, 52px);
+  margin: 0;
+}
+
+.btty.b-pmp .b-channel-browser > .b-channel-window-body > .b-channel-window-header h2 {
+  font-size: 22px !important;
+}
+
+.b-channel-catalog {
+  width: min(740px, calc(100% - 32px));
+  margin: 28px auto;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.b-channel-row-head {
+  gap: 8px;
+  padding: 0 10px 0 0;
+}
+
+.b-channel-expand {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 5px 9px 12px;
+  border-radius: 10px;
+  color: var(--b-heading);
+  font-weight: 500;
+}
+
+.b-channel-expand > span:nth-child(2) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.b-channel-option {
+  width: 100%;
+  padding: 16px 18px;
+}
+
+.b-channel-option[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+  color: var(--b-accent);
+}
+
+.b-channel-form {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.b-channel-form label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 220px;
+}
+
+.b-channel-form [role="alert"] {
+  flex-basis: 100%;
+}
+
+.b-channels .b-channel-note {
+  padding-top: 16px;
+}
+
+@media (max-width: 600px) {
+  .btty.b-pmp .b-channels { padding: 8px 0; }
+  .b-channels-head { gap: 16px; }
+  .b-channels-actions { gap: 8px; }
+  .b-channel-window-body { padding: 16px; }
+  .b-channel-catalog { margin: 16px auto; }
+  .b-channel-account summary { padding: 12px; gap: 10px; }
+  .b-channel-account summary > svg { display: none; }
+  .b-channel-description { padding: 0 12px 12px; }
+  .b-channel-expand { gap: 8px; padding-left: 9px; }
+  .b-channel-expand > svg { width: 16px; }
+  .b-channel-row-head { gap: 4px; padding-right: 7px; }
+  .btty.b-pmp .b-channel-row .b-a-button { padding-inline: 9px !important; }
+  .b-channel-option { padding: 14px; }
+}
+
+@media (max-width: 380px) {
+  .b-channel-row-head { flex-wrap: wrap; padding: 0 10px 10px; }
+  .b-channel-expand { flex-basis: 100%; padding-inline: 0; }
+  .b-channel-row-head > .b-a-button { margin-left: auto; }
+}

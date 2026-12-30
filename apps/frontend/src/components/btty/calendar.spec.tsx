@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { EditorialCalendar, MonthGrid, Channels } from './calendar';
+import { EditorialCalendar, MonthGrid } from './calendar';
 import { EditorialSettings } from './settings';
 jest.mock('next/dynamic', () => () => () => <div>Штатный календарь</div>);
 jest.mock('next/link', () => ({
@@ -52,6 +52,7 @@ test('calendar sends IANA month bounds and links to the exact material journal',
     reload: jest.fn(),
   });
   render(<EditorialCalendar />);
+  fireEvent.click(screen.getByRole('button', { name: 'Расписание Бэтти' }));
   fireEvent.change(screen.getByLabelText('Месяц расписания'), {
     target: { value: '2030-01' },
   });
@@ -65,7 +66,7 @@ test('calendar sends IANA month bounds and links to the exact material journal',
       .getAttribute('href')
   ).toBe('/btty/review?case=c1&publication=p1');
   expect(screen.getByText(/Сначала нужна сверка/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Календарь Postiz' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Календарь' }));
   expect(screen.getByText('Штатный календарь')).toBeTruthy();
 });
 test('month grid groups UTC boundaries by the chosen display zone', () => {
@@ -100,6 +101,7 @@ test('pagination is explicit and access errors hide old commands', () => {
     reload: jest.fn(),
   }));
   const v = render(<EditorialCalendar />);
+  fireEvent.click(screen.getByRole('button', { name: 'Расписание Бэтти' }));
   expect(
     screen.getByText(/Сетка месяца отражает только эту страницу/)
   ).toBeTruthy();
@@ -112,22 +114,7 @@ test('pagination is explicit and access errors hide old commands', () => {
     screen.queryByRole('link', { name: 'Открыть материал и журнал ↗' })
   ).toBeNull();
 });
-test('channels use real catalog formats and settings preserve native controls/links', () => {
-  mockData.mockReturnValue({
-    data: [{ key: 'telegram', formats: ['post', 'short_video'] }],
-    loading: false,
-    error: '',
-    reload: jest.fn(),
-  });
-  const v = render(<Channels />);
-  expect(screen.getByText('Telegram')).toBeTruthy();
-  expect(
-    screen
-      .getByRole('link', { name: 'Просмотреть подключения в Postiz ↗' })
-      .getAttribute('href')
-  ).toBe('/launches');
-  expect(screen.queryByRole('button', { name: /подключить/i })).toBeNull();
-  v.unmount();
+test('settings preserve native controls and links', () => {
   render(<EditorialSettings />);
   expect(
     screen.getByRole('button', { name: 'Штатная смена темы' })

@@ -1,9 +1,11 @@
 .btty.b-pmp .b-channels {
-  width: min(100%, 900px);
+  width: min(100%, 1100px);
   padding: 18px 20px;
   color: var(--b-ink);
   font: 400 14px/1.4 var(--b-font);
   --channel-hover: color-mix(in srgb, var(--b-surface) 73%, var(--b-border));
+  --channel-row-hover: color-mix(in srgb, var(--b-bg) 65%, var(--b-surface));
+  --channel-row-surface: var(--b-bg);
 }
 
 .btty.b-pmp .b-channels :is(h1, h2, p) {
@@ -16,8 +18,8 @@
   font-weight: 650;
 }
 
-.b-channels-head, .b-channels-actions, .b-channel-window-header,
-.b-channel-row-head, .b-channel-expand, .b-channel-account summary,
+.b-channels-actions, .b-channel-window-header,
+.b-channel-row-head, .b-channel-expand, .b-channel-account, .b-channel-identity,
 .b-channel-option, .b-channel-form {
   display: flex;
   align-items: center;
@@ -25,18 +27,21 @@
 }
 
 .b-channels-head {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  margin-bottom: 26px;
+  margin-bottom: 30px;
 }
 
 .b-channels-head p {
-  padding-top: 8px;
+  max-width: 650px;
+  padding-top: 14px;
 }
 
 .b-channels-actions {
   flex-wrap: wrap;
   gap: 9px;
+}
+
+.b-channels-head .b-channels-actions {
+  margin-top: 17px;
 }
 
 .b-channels .b-a-button {
@@ -56,18 +61,18 @@
   list-style: none;
 }
 
-.b-channel-account, .b-channel-row, .b-channel-option {
+.b-channel-row, .b-channel-option {
   background: var(--b-surface);
   border-radius: 10px;
   transition: background-color 100ms ease;
 }
 
-.b-channel-account:hover, .b-channel-row:hover, .b-channel-option:hover,
-.b-channel-option[aria-expanded="true"] {
+.b-channel-row:hover, .b-channel-option:hover,
+.b-channel-option:has([aria-expanded="true"]) {
   background: var(--channel-hover);
 }
 
-.b-channel-account summary, .b-channel-expand, .b-channel-option, .b-channel-close {
+.b-channel-grip, .b-channel-more, .b-channel-expand, .b-channel-close {
   border: 0;
   color: inherit;
   text-align: left;
@@ -80,13 +85,118 @@
   background: transparent;
 }
 
-.b-channel-account summary {
-  padding: 12px 16px;
-  min-height: 64px;
+.b-channel-accounts {
+  gap: 3.5px;
+  isolation: isolate;
 }
 
-.b-channel-account summary::-webkit-details-marker {
-  display: none;
+.b-channel-account {
+  position: relative;
+  min-height: 52.5px;
+  padding: 0 7px;
+  gap: 8px;
+  border-radius: 9px;
+  background: transparent;
+  transition: background-color 100ms ease, translate 130ms ease;
+}
+
+.b-channel-account:hover, .b-channel-account:has(:focus-visible, :popover-open) {
+  --channel-row-surface: var(--channel-row-hover);
+  background: var(--channel-row-surface);
+}
+
+.b-channel-account[data-dragging="true"] {
+  z-index: 2;
+  --channel-row-surface: var(--b-surface);
+  background: var(--channel-row-surface);
+  box-shadow: 0 5px 16px rgb(0 0 0 / 0.18);
+  transition: none;
+  user-select: none;
+}
+
+.b-channel-grip, .b-channel-more {
+  width: 28px;
+  height: 36.75px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  color: var(--b-muted);
+  background: transparent;
+  border-radius: 7px;
+}
+
+.b-channel-grip {
+  touch-action: none;
+  cursor: grab;
+}
+
+.b-channel-grip:active {
+  cursor: grabbing;
+}
+
+.b-channel-more {
+  width: 36.75px;
+}
+
+.b-channel-more:hover, .b-channel-more:focus-visible {
+  color: var(--b-title);
+  background: var(--b-control);
+}
+
+.b-channel-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 172px;
+  font: 400 14px/1.4 var(--b-font);
+  padding: 6px;
+  background: var(--b-surface);
+  border: 1px solid var(--b-border);
+  border-radius: 10px;
+  color: var(--b-ink);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+}
+
+.b-channel-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 39px;
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--b-nav);
+  font: 400 13px/1.4 var(--b-font);
+  cursor: pointer;
+}
+
+.b-channel-menu button:is(:hover, :focus-visible) {
+  background: var(--b-control);
+  color: var(--b-title);
+}
+
+.b-channel-settings {
+  display: grid;
+  gap: 16px;
+}
+
+.b-channel-settings label {
+  display: grid;
+  gap: 5px;
+}
+
+.b-channel-settings > button {
+  justify-self: start;
+}
+
+.b-channel-restore {
+  margin-top: 16px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
 }
 
 .b-channel-avatar, .b-channel-icon, .b-channel-close {
@@ -100,11 +210,13 @@
 
 .b-channel-avatar {
   position: relative;
+  width: 36.75px;
+  height: 36.75px;
   color: var(--b-title);
   border-radius: 50%;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  background: var(--b-control);
+  background: color-mix(in srgb, var(--b-muted) 50%, var(--b-control));
 }
 
 .b-channel-icon {
@@ -138,27 +250,32 @@
 
 .b-channel-avatar .b-channel-icon {
   position: absolute;
-  right: -5px;
-  bottom: -3px;
-  width: 19px;
-  height: 19px;
-  box-shadow: 0 0 0 2px var(--b-surface);
-  font-size: 11px;
+  box-sizing: border-box;
+  right: -2px;
+  bottom: -1px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--channel-row-surface);
+  font-size: 9px;
 }
 
 .b-channel-avatar .b-channel-icon > :is(img, svg) {
-  width: 19px;
-  height: 19px;
+  width: 14px;
+  height: 14px;
 }
 
 .b-channel-avatar .b-channel-icon[data-platform="youtube"] {
-  width: 30px;
-  height: 22px;
-  border-radius: 4px;
-  background: var(--b-surface);
+  background: #e62449;
 }
 
-.b-channel-name, .b-channel-option > span {
+.b-channel-avatar .b-channel-icon[data-platform="youtube"] img {
+  max-width: 10px;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.b-channel-name, .b-channel-option > span:not(.b-channel-icon) {
   flex: 1;
   min-width: 0;
   display: grid;
@@ -166,44 +283,65 @@
   overflow-wrap: anywhere;
 }
 
-.b-channel-name strong, .b-channel-option strong {
-  font-weight: 550;
+.b-channel-option strong {
+  font: 400 14px/1.4 var(--b-font);
   color: var(--b-title);
 }
 
-.b-channel-name > span, .b-channel-description > span, .b-channel-option span span {
+.b-channel-name {
+  gap: 2px;
+  justify-items: start;
+}
+
+.b-channel-name strong {
+  font: 400 12.25px/14.7px var(--b-font);
+  color: var(--b-ink);
+}
+
+.b-channel-option span span {
   color: var(--b-nav);
-  font-size: 13px;
-  line-height: 1.45;
+  font: 400 10.5px/1.4 var(--b-font);
 }
 
 .b-channel-status {
   flex: none;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--b-control);
-  font-size: 12px;
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--b-control) 75%, var(--b-muted));
+  font: 400 12px/16.5px var(--b-font);
   color: var(--b-ink);
 }
 
-.b-channel-account summary > svg, .b-channel-expand > svg, .b-channel-option > svg {
+.b-channel-expand > svg {
   color: var(--b-muted);
   flex: none;
   transition: transform 140ms ease;
 }
 
-.b-channel-account[open] summary > svg, .b-channel-expand[aria-expanded="true"] > svg {
+.b-channel-expand[aria-expanded="true"] > svg {
   transform: rotate(180deg);
 }
 
 .b-channel-description {
-  padding: 0 16px 16px 64px;
+  padding: 0 var(--channel-inset) 16px;
   overflow-wrap: anywhere;
+  font: 400 14px/1.4 var(--b-font);
 }
 
-.b-channel-description > span {
-  display: block;
-  margin-top: 5px;
+.b-channel-description dl {
+  margin: 0;
+  font: 400 12.25px/1.4 var(--b-font);
+}
+
+.b-channel-description dt {
+  margin-top: 10px;
+  font-weight: 600;
+  color: var(--b-title);
+}
+
+.b-channel-description dd {
+  margin: 0;
+  white-space: pre-line;
 }
 
 .btty.b-pmp .b-channel-window {
@@ -276,6 +414,7 @@
 }
 
 .b-channel-catalog {
+  --channel-inset: 10px;
   width: min(740px, calc(100% - 32px));
   margin: 28px auto;
   padding-bottom: env(safe-area-inset-bottom);
@@ -289,7 +428,7 @@
 .b-channel-expand {
   flex: 1;
   min-width: 0;
-  padding: 9px 5px 9px 12px;
+  padding: 9px 5px 9px var(--channel-inset);
   border-radius: 10px;
   color: var(--b-heading);
   font-weight: 500;
@@ -300,14 +439,42 @@
   overflow-wrap: anywhere;
 }
 
-.b-channel-option {
-  width: 100%;
-  padding: 16px 18px;
+.btty.b-pmp .b-channel-window:has(> .b-channel-window-body > .b-channel-options) {
+  width: min(672px, calc(100vw - 32px));
 }
 
-.b-channel-option[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
-  color: var(--b-accent);
+.b-channel-window-body:has(> .b-channel-options) {
+  padding: 28px;
+}
+
+.btty.b-pmp .b-channel-window-header:has(+ .b-channel-options) h2 {
+  font-size: 16px !important;
+}
+
+.b-channel-options {
+  gap: 10.5px;
+}
+
+.b-channel-option {
+  padding: 7px;
+  gap: 5.25px;
+}
+
+.b-channel-option > span:not(.b-channel-icon) {
+  gap: 0;
+}
+
+.b-channel-option .b-channel-icon {
+  width: 36.75px;
+  height: 36.75px;
+}
+
+.btty.b-pmp .b-channel-option .b-a-button {
+  flex: none;
+  min-width: 111px;
+  height: 36.75px;
+  margin-left: 7px;
+  font: 400 14px/1.4 var(--b-font);
 }
 
 .b-channel-form {
@@ -332,22 +499,29 @@
 
 @media (max-width: 600px) {
   .btty.b-pmp .b-channels { padding: 8px 0; }
-  .b-channels-head { gap: 16px; }
   .b-channels-actions { gap: 8px; }
-  .b-channel-window-body { padding: 16px; }
+  .b-channel-window-body, .b-channel-window-body:has(> .b-channel-options) { padding: 16px; }
   .b-channel-catalog { margin: 16px auto; }
-  .b-channel-account summary { padding: 12px; gap: 10px; }
-  .b-channel-account summary > svg { display: none; }
-  .b-channel-description { padding: 0 12px 12px; }
-  .b-channel-expand { gap: 8px; padding-left: 9px; }
+  .b-channel-account { padding: 0 4px; gap: 8px; }
+  .b-channel-grip { width: 24px; }
+  .b-channel-expand { gap: 8px; }
   .b-channel-expand > svg { width: 16px; }
   .b-channel-row-head { gap: 4px; padding-right: 7px; }
   .btty.b-pmp .b-channel-row .b-a-button { padding-inline: 9px !important; }
-  .b-channel-option { padding: 14px; }
+  .b-channel-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .btty.b-pmp .b-channel-option .b-a-button {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 380px) {
-  .b-channel-row-head { flex-wrap: wrap; padding: 0 10px 10px; }
-  .b-channel-expand { flex-basis: 100%; padding-inline: 0; }
+  .b-channel-row-head { flex-wrap: wrap; padding: 0 10px 10px 0; }
+  .b-channel-expand { flex-basis: 100%; }
   .b-channel-row-head > .b-a-button { margin-left: auto; }
 }

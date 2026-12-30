@@ -5,6 +5,8 @@ import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.comp
 import { FaFeather, FaViber } from '@meronex/icons/fa';
 import { useBtty, useBttyData } from './api';
 import { BttyIcon } from './icons';
+import { SocialToolIcon } from './social-tool-icons';
+import { ChannelOrder } from './channel-order';
 import { LoadState, WriteOnly } from './ui';
 import { channelCatalog, platformFor, type ChannelPlatform, type ConnectionMethod } from './channel-catalog';
 import './channels.css';
@@ -113,7 +115,14 @@ function PlatformRow({ platform, choose }: { platform: ChannelPlatform; choose: 
       </div>
       <div id={infoId} className="b-channel-description" hidden={!expanded}>
         <p>{platform.description}</p>
-        <span>{platform.methods.map(method => method.title).join(' · ')}</span>
+        <dl>
+          <dt>Что можно опубликовать</dt>
+          <dd>{platform.formats}</dd>
+          <dt>Аналитика</dt>
+          <dd>{platform.analytics}</dd>
+          <dt>Входящие</dt>
+          <dd>{platform.inbox}</dd>
+        </dl>
       </div>
     </li>
   );
@@ -127,26 +136,30 @@ function ConnectionOptions({ platform, close, create }: {
   const [selected, setSelected] = useState<ConnectionMethod>();
   const [name, setName] = useState('');
   const [error, setError] = useState(false);
+  const title = platform.key === 'universal' ? 'Подключение универсального аккаунта' : 'Подключение ' + platform.name;
   return (
-    <ChannelWindow title={'Подключение ' + platform.name} close={close}>
+    <ChannelWindow title={title} close={close}>
       <div className="b-channel-options">
         {platform.methods.map(method => (
-          <button
-            key={method.title}
-            type="button"
-            className="b-channel-option"
-            aria-expanded={selected === method}
-            onClick={() => {
-              setSelected(selected === method ? undefined : method);
-              setError(false);
-            }}
-          >
+          <div className="b-channel-option" key={method.title}>
+            <ChannelIcon platform={platform} />
             <span>
               <strong>{method.title}</strong>
               <span>{method.description}</span>
             </span>
-            <BttyIcon name="chevron" />
-          </button>
+            <button
+              type="button"
+              className="b-a-button primary"
+              aria-label={'Подключить · ' + method.title}
+              aria-expanded={selected === method}
+              onClick={() => {
+                setSelected(selected === method ? undefined : method);
+                setError(false);
+              }}
+            >
+              Подключить
+            </button>
+          </div>
         ))}
       </div>
       {selected?.preview ? (
@@ -170,41 +183,124 @@ function ConnectionOptions({ platform, close, create }: {
   );
 }
 
-function AccountRow({ account, mock }: { account: Account | MockAccount; mock: boolean }) {
-  const platform = platformFor(account.platformKey);
-  const isPreview = mock || ('wordpressSite' in account && !!account.wordpressSite);
-  const status = isPreview ? 'Макет' :
-    'status' in account && account.status === 'UNAVAILABLE' ? 'Требует внимания' :
-    'status' in account && account.status === 'UNKNOWN' ? 'Нужна проверка' : 'В проекте';
+type Channel = MockAccount & { account?: Account; login?: string };
+type Preferences = {
+  order: string[];
+  hidden: string[];
+  settings: Record<string, { name: string; login: string }>;
+};
+
+const initialPreferences: Preferences = { order: [], hidden: [], settings: {} };
+
+function readPreferences(key: string): Preferences {
+  const saved = JSON.parse(localStorage.getItem(key) || 'null');
+  if (!saved || !Array.isArray(saved.order) || !Array.isArray(saved.hidden) ||
+      !saved.settings || typeof saved.settings !== 'object') return initialPreferences;
+  return saved;
+}
+
+function AccountIdentity({ channel }: { channel: Channel }) {
+  const { account, name } = channel;
+  const status = !account || account.wordpressSite ? 'Макет' :
+    account.status === 'UNAVAILABLE' ? 'Требует внимания' :
+    account.status === 'UNKNOWN' ? 'Нужна проверка' : 'В проекте';
   return (
-    <details className="b-channel-account">
-      <summary>
-        <span className="b-channel-avatar" aria-hidden="true">
-          {account.name.trim().slice(0, 2).toLocaleUpperCase('ru')}
-          <ChannelIcon platform={platform} />
-        </span>
-        <span className="b-channel-name">
-          <strong>{account.name}</strong>
-          <span>{platform?.name || account.platformKey}</span>
-        </span>
+    <>
+      <span className="b-channel-avatar" aria-hidden="true">
+        {name.trim().slice(0, 2).toLocaleUpperCase('ru')}
+        <ChannelIcon platform={platformFor(channel.platformKey)} />
+      </span>
+      <span className="b-channel-name">
+        <strong>{name}</strong>
         <span className="b-channel-status">{status}</span>
-        <BttyIcon name="down" />
-      </summary>
-      <div className="b-channel-description">
-        {'formats' in account ? (
-          <>
-            {account.formats.length > 0 && (
-              <p>Форматы в редакторе{' '}
-                {account.formats.map(format => formatLabels[format] || format).join(' · ')}
-              </p>
-            )}
-            {account.reason && <p>{account.reason}</p>}
-          </>
-        ) : (
-          <p>Макет доступен в этом браузере. Для выбора в редакторе понадобится подключение аккаунта.</p>
-        )}
+      </span>
+    </>
+  );
+}
+
+function AccountMenu({ name, select }: {
+  name: string;
+  select: (action: 'settings' | 'delete') => void;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  function positionMenu() {
+    const popup = menu.current;
+    if (!popup?.matches(':popover-open') || !trigger.current) return;
+    const rect = trigger.current.getBoundingClientRect();
+    popup.style.left = Math.max(8, rect.right - popup.offsetWidth) + 'px';
+    popup.style.top = (rect.bottom + popup.offsetHeight < window.innerHeight
+      ? rect.bottom : Math.max(8, rect.top - popup.offsetHeight)) + 'px';
+    popup.querySelector('button')?.focus({ preventScroll: true });
+  }
+  function choose(action: 'settings' | 'delete') {
+    menu.current?.hidePopover();
+    select(action);
+  }
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className="b-channel-more"
+        aria-haspopup="menu"
+        aria-controls={id}
+        aria-label={'Действия канала ' + name}
+        popoverTarget={id}
+      >
+        <SocialToolIcon name="more" />
+      </button>
+      <div id={id} ref={menu} className="b-channel-menu" popover="auto" role="menu" aria-label={name}
+        onToggle={positionMenu}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          const buttons = event.currentTarget.querySelectorAll('button');
+          buttons[event.target === buttons[0] ? 1 : 0]?.focus();
+        }}>
+        <button type="button" role="menuitem" onClick={() => choose('settings')}>
+          <BttyIcon name="settings" /> Настройки
+        </button>
+        <button type="button" role="menuitem" onClick={() => choose('delete')}>
+          <SocialToolIcon name="trash" /> Удалить
+        </button>
       </div>
-    </details>
+    </>
+  );
+}
+
+function ChannelSettings({ channel, close, save, error }: {
+  channel: Channel;
+  close: () => void;
+  error: boolean;
+  save: (name: string, login: string) => void;
+}) {
+  const [name, setName] = useState(channel.name);
+  const [login, setLogin] = useState(channel.login || '');
+  const account = channel.account;
+  return (
+    <ChannelWindow title="Настройки канала" close={close}>
+      <form className="b-channel-settings" onSubmit={event => {
+        event.preventDefault();
+        if (name.trim()) save(name.trim(), login.trim());
+      }}>
+        <div className="b-channel-identity"><AccountIdentity channel={channel} /></div>
+        <label>Название
+          <input value={name} onChange={event => setName(event.target.value)} required maxLength={100} />
+        </label>
+        <label>Логин
+          <input value={login} onChange={event => setLogin(event.target.value)} maxLength={100} />
+        </label>
+        {account && account.formats.length > 0 && (
+          <p>Форматы в редакторе · {account.formats.map(format => formatLabels[format] || format).join(' · ')}</p>
+        )}
+        {account?.reason && <p>{account.reason}</p>}
+        <p>Название и логин сохраняются в этом браузере для текущего проекта.</p>
+        {error && <p role="alert">Браузер не смог сохранить изменения.</p>}
+        <button className="b-a-button primary" disabled={!name.trim()}>Сохранить</button>
+      </form>
+    </ChannelWindow>
   );
 }
 
@@ -225,18 +321,40 @@ export function Channels() {
     ? 'btty.channel-mocks.v1.' + JSON.stringify([user.orgId, user.id])
     : '';
   const [mocks, setMocks] = useState<MockAccount[]>([]);
+  const [preferences, setPreferences] = useState(initialPreferences);
+  const [action, setAction] = useState<{ type: 'settings' | 'delete'; channel: Channel }>();
+  const [storageError, setStorageError] = useState(false);
   const [panel, setPanel] = useState<'help' | 'connect'>();
   const [selected, setSelected] = useState<ChannelPlatform>();
   const accounts = state.error ? [] : state.data || [];
   const canWrite = role === 'ADMIN' || role === 'SUPERADMIN';
+  const settingsKey = storageKey && storageKey + '.settings';
+  const all: Channel[] = [
+    ...accounts.map(account => ({ ...account, id: account.integrationId, account })),
+    ...mocks,
+  ];
+  const rank = new Map(preferences.order.map((id, index) => [id, index]));
+  const channels = all
+    .filter(channel => !preferences.hidden.includes(channel.id))
+    .sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+    .map(channel => {
+      const saved = preferences.settings[channel.id];
+      return typeof saved?.name === 'string' && typeof saved.login === 'string'
+        ? { ...channel, name: saved.name, login: saved.login }
+        : channel;
+    });
 
   useEffect(() => {
     setMocks([]);
+    setPreferences(initialPreferences);
+    setAction(undefined);
+    setStorageError(false);
     setPanel(undefined);
     setSelected(undefined);
     if (!storageKey) return;
     try {
       setMocks(readMocks(storageKey));
+      setPreferences(readPreferences(storageKey + '.settings'));
     } catch {
       // The list of project accounts is still available without browser storage.
     }
@@ -244,7 +362,38 @@ export function Channels() {
 
   function close() {
     setSelected(undefined);
+    setAction(undefined);
     setPanel(undefined);
+    setStorageError(false);
+  }
+
+  function savePreferences(next: Preferences) {
+    if (!settingsKey || !canWrite) return;
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify(next));
+      setPreferences(next);
+      close();
+    } catch {
+      setStorageError(true);
+    }
+  }
+
+  function remove(channel: Channel) {
+    if (!canWrite || !storageKey) return;
+    if (channel.account) {
+      savePreferences({ ...preferences, hidden: [...preferences.hidden, channel.id] });
+      return;
+    }
+    try {
+      const next = readMocks(storageKey).filter(item => item.id !== channel.id);
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setMocks(next);
+      const settings = { ...preferences.settings };
+      delete settings[channel.id];
+      savePreferences({ ...preferences, settings, order: preferences.order.filter(id => id !== channel.id) });
+    } catch {
+      setStorageError(true);
+    }
   }
 
   function createMock(name: string) {
@@ -265,12 +414,12 @@ export function Channels() {
       <header className="b-channels-head">
         <div>
           <h1>Каналы</h1>
-          <p>Выберите площадку и способ подключения аккаунта.</p>
+          <p>Подключение аккаунтов социальных сетей позволит публиковать новые посты, отвечать на сообщения и комментарии, а также просматривать аналитику.</p>
         </div>
         <div className="b-channels-actions">
           <WriteOnly>
             <button type="button" className="b-a-button primary" onClick={() => setPanel('connect')}>
-              <BttyIcon name="plus" /> Подключить аккаунт
+              Подключить аккаунт
             </button>
           </WriteOnly>
           <button type="button" className="b-a-button" onClick={() => setPanel('help')}>
@@ -279,18 +428,61 @@ export function Channels() {
         </div>
       </header>
       <LoadState {...state} />
+      {storageError && !action && <p role="alert">Браузер не смог сохранить изменения.</p>}
       {!state.loading && !state.error && (
-        <div className="b-channel-accounts">
-          {accounts.map(account => <AccountRow key={account.integrationId} account={account} mock={false} />)}
-          {mocks.map(account => <AccountRow key={account.id} account={account} mock />)}
-          {!accounts.length && !mocks.length && <p>В проекте пока нет аккаунтов.</p>}
-        </div>
+        <>
+          <ChannelOrder
+            items={channels}
+            editable={canWrite}
+            reorder={order => savePreferences({ ...preferences, order })}
+          >
+            {channel => (
+              <>
+                <AccountIdentity channel={channel} />
+                {canWrite && (
+                  <AccountMenu name={channel.name} select={type => setAction({ type, channel })} />
+                )}
+              </>
+            )}
+          </ChannelOrder>
+          {!channels.length && <p>В списке пока нет аккаунтов.</p>}
+          {canWrite && preferences.hidden.length > 0 && (
+            <button type="button" className="b-a-textlink b-channel-restore"
+              onClick={() => savePreferences({ ...preferences, hidden: [] })}>
+              Показать скрытые каналы
+            </button>
+          )}
+        </>
+      )}
+      {canWrite && action?.type === 'settings' && (
+        <ChannelSettings channel={action.channel} close={close} error={storageError} save={(name, login) =>
+          savePreferences({
+            ...preferences,
+            settings: { ...preferences.settings, [action.channel.id]: { name, login } },
+          })
+        } />
+      )}
+      {canWrite && action?.type === 'delete' && (
+        <ChannelWindow title="Удалить канал?" close={close}>
+          <div className="b-channel-help">
+            <p>{action.channel.name}</p>
+            <p>{action.channel.account
+              ? 'Канал будет скрыт в этом браузере. Вернуть его можно кнопкой «Показать скрытые каналы».'
+              : 'Макет и его настройки будут удалены из этого браузера.'}</p>
+            {storageError && <p role="alert">Браузер не смог сохранить изменения.</p>}
+            <div className="b-channels-actions">
+              <button type="button" className="b-a-button" onClick={close}>Отмена</button>
+              <button type="button" className="b-a-button primary" onClick={() => remove(action.channel)}>Удалить</button>
+            </div>
+          </div>
+        </ChannelWindow>
       )}
       {panel === 'help' && (
         <ChannelWindow title="Как это работает" close={close}>
           <div className="b-channel-help">
             <p>Раскройте площадку, чтобы увидеть описание. Кнопка «Подключить» показывает доступные способы.</p>
             <p>В этой версии можно создать макет для списка каналов. Он хранится в браузере для текущего проекта.</p>
+            <p>Перетаскивайте каналы за шесть точек. Порядок сохраняется для этого проекта в браузере.</p>
             <p>Аккаунты проекта можно выбрать в редакторе. Реальные подключения и отправка публикаций пока отключены.</p>
           </div>
         </ChannelWindow>

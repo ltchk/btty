@@ -26,10 +26,10 @@ test('DOM positions match semantic text across marks, entities, empty blocks, li
  const source=holder.innerHTML,result=socialEditorLimitRange(holder,body,'telegram',4)!;
  expect(result.range.toString()).toBe('ВГД');expect(holder.innerHTML).toBe(source);
 });
-test('range boundaries retain emoji and use native Threads points versus Telegram UTF-16',()=>{
+test('range boundaries retain emoji and use Unicode code points on Threads and Telegram',()=>{
  const holder=editor(block('a😀b')),body='<p>a😀b</p>';
  expect(socialEditorLimitRange(holder,body,'threads',2)?.range.toString()).toBe('b');
- expect(socialEditorLimitRange(holder,body,'telegram',2)?.range.toString()).toBe('😀b');
+ expect(socialEditorLimitRange(holder,body,'telegram',2)?.range.toString()).toBe('b');
  expect(socialEditorLimitRange(holder,body,'telegram',4)).toBeUndefined();
 });
 test('Instagram generated block breaks and markers map to the same original nodes',()=>{

@@ -81,11 +81,11 @@ export function RichPreview({
       const e = node as Element,tag = e.tagName.toLowerCase();
       if (['script','style','iframe','object','embed','svg'].includes(tag)||textBudget&&socialTextIgnored.has(tag))
         return null;
-      if(textBudget&&socialTextBlock.test(tag))budget.boundary();
+      if(textBudget&&socialTextBlock.test(tag)&&!(textBudget.platform==='telegram'&&tag==='pre'))budget.boundary();
       const blockStart=budget.position;
       if(textBudget&&tag==='br')budget.boundary(true);
       const children = Array.from(e.childNodes).map((n, i) => render(n, i));
-      if(textBudget&&socialTextBlock.test(tag))budget.boundary(budget.position===blockStart);
+      if(textBudget&&socialTextBlock.test(tag)&&!(textBudget.platform==='telegram'&&tag==='pre'))budget.boundary(budget.position===blockStart);
       // Opt-in Telegram presentation only. Never forward user-supplied classes,
       // styles or handlers; the original markup stays in the material snapshot.
       if (telegramSpoilers && (tag === 'tg-spoiler' ||

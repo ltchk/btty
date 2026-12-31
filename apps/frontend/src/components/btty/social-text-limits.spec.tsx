@@ -15,9 +15,9 @@ test('native limits and settings functions are reused; unknown limits and eligib
  expect(socialTextLimit('other','post',0,()=>{throw new Error('unknown')})).toBeUndefined();
  expect(socialTextLimit('max','post',0)).toBe(4000);
 });
-test('Telegram captions differ from messages, and unknown Story account eligibility is not assumed',()=>{
+test('Telegram allows a separate text message after media, and unknown Story account eligibility is not assumed',()=>{
  expect(socialTextLimit('telegram','post',0,4096)).toBe(4096);
- expect(socialTextLimit('telegram','post',1,4096)).toBe(1024);
+ expect(socialTextLimit('telegram','post',1,4096)).toBe(4096);
  expect(socialTextLimit('telegram','story',1,4096)).toBeUndefined();
  expect(socialTextLimit('instagram','story',1,2200)).toBeUndefined();
  expect(socialTextLimit('tiktok-business','post',1,2000)).toBe(2200);
@@ -30,9 +30,9 @@ test('visible text counts entities and semantic newlines without counting format
 });
 test('Threads code points and other native UTF-16 counts never split an emoji in the coloured suffix',()=>{
  expect(socialTextInfo('a😀b','plain','threads',2).excess).toBe(1);
- expect(socialTextInfo('a😀b','plain','telegram',2).excess).toBe(2);
+ expect(socialTextInfo('a😀b','plain','telegram',2).excess).toBe(1);
  expect(splitSocialText('a😀b',2,'threads')).toEqual({before:'a😀',after:'b'});
- expect(splitSocialText('a😀b',2,'telegram')).toEqual({before:'a',after:'😀b'});
+ expect(splitSocialText('a😀b',2,'telegram')).toEqual({before:'a😀',after:'b'});
 });
 test('rich overflow crosses headings, paragraphs, links and inline marks while the original content stays intact',()=>{
  const body='<h2>АБ</h2><p><b>В</b><a href="https://example.com/">ГД</a><tg-spoiler>Е</tg-spoiler></p>';

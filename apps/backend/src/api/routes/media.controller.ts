@@ -128,12 +128,13 @@ export class MediaController {
     if (!file) {
       throw new BadRequestException('No file provided');
     }
-    return this._mediaService.saveFile(
+    const saved = await this._mediaService.saveFile(
       org.id,
       file.filename,
       file.path,
       file.originalname
     );
+    return {...saved, inspection:(file as Express.Multer.File & {inspection?:unknown}).inspection};
   }
 
   @Post('/save-media')

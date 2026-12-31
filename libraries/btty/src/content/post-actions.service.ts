@@ -155,7 +155,7 @@ export class BttyPostActions {
       if (Date.now()-attempt.publishedAt.getTime()>=48*3600000) throw conflict('BTTY_TELEGRAM_DELETE_EXPIRED');
       const sent=events.find(e=>e.action==='DISPATCH_SENT' && (e.details as any).commandId===command.id);
       const ids=(sent?.details as any)?.messageIds || [Number(attempt.externalId)];
-      if (!Array.isArray(ids) || ids.length!==Math.max(1,frozen.media.length) || ids[0]!==Number(attempt.externalId) ||
+      if (!Array.isArray(ids) || ids.length!==(frozen.telegram.plan?.reduce((total:number,step:{count:number})=>total+Math.max(1,step.count),0) ?? Math.max(1,frozen.media.length)) || ids[0]!==Number(attempt.externalId) ||
           ids.some(id=>!Number.isSafeInteger(id)||id<=0) || new Set(ids).size!==ids.length) {
         throw conflict('BTTY_TELEGRAM_ALBUM_IDS_MISSING');
       }

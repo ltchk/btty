@@ -14,7 +14,7 @@ import { GeneralPreviewComponent } from '@gitroom/frontend/components/launches/g
 import { IntegrationContext } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { useBtty, useBttyData } from './api';
+import { useBtty, useBttyData, errorText } from './api';
 import {
   Action,
   Field,
@@ -37,7 +37,8 @@ import { BttyNativeLocale } from './native-locale';
 import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialNotice, socialFormatLabel } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
-import { TelegramPreview } from './telegram-preview';
+import {telegramIssues,telegramLimits,telegramPlan,telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
+import { TelegramPreview, telegramFile } from './telegram-preview';
 import { DocumentTile } from './post-document';
 import { RichPreview } from './content';
 import {articleFields,articlePdfIds,remapArticle,reorderGalleryMedia,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
@@ -221,10 +222,22 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
   const textWarnings: SocialTextWarning[] = [];
   const documents=pictures.filter(file=>file.document);
-  const mediaWarnings = targets.flatMap(target => {
-    const issues = documents.length && (target.platformKey!=='telegram' || formatKey!=='post')
+  const mediaWarnings = targets.flatMap((target,index) => {
+    const bot = target.platformKey==='telegram' && accountFor(target)?.telegramBot;
+    const plan = bot && telegramPlan(pictures.map(file=>({...telegramFile(file),...sizes[file.path]})),infos[index].text);
+    const issue = plan && (telegramSettingsIssue(target.settings, {
+      firstComment:version.firstComment,location:version.location,...version.attachments,
+      wordpressArticle:version.article?.length,
+    }) || plan.issue);
+    const issues = bot && formatKey!=='post'
+      ? [{tone:'danger' as const,message:'Для отправки через бота выберите формат «Пост».'}]
+      : issue && issue!=='TEXT' ? [{tone:'danger' as const,message:telegramIssues[issue]}]
+      : documents.length && (target.platformKey!=='telegram' || formatKey!=='post')
       ? [{tone:'danger' as const,message:'Аккаунт «'+(accountFor(target)?.name||target.platformKey)+'» не поддерживает документы в этом формате.'}]
-      : documents.length && pictures.length>10 ? [{tone:'danger' as const,message:'Для Telegram выберите до 10 вложений.'}]
+      : target.platformKey==='telegram' && formatKey==='post' && pictures.length>telegramLimits.album ? [{tone:'danger' as const,message:telegramIssues.MEDIA_COUNT}]
+      : target.platformKey==='telegram' && formatKey==='post' && pictures.length && !issue &&
+          infos[index].count>telegramLimits.caption && infos[index].count<=telegramLimits.message
+        ? [{tone:'warning' as const,message:'Медиафайлы будут публиковаться отдельно от текста, т.к. текст более 1024 символов при размещении в Telegram.'}]
       : target.platformKey==='telegram' && formatKey==='story' ? telegramStoryIssues(pictures,sizes)
       : target.platformKey==='youtube' ? youtubeMediaIssues(pictures,formatKey) : [];
     return issues.map((issue,i)=>({...issue,integrationId:target.integrationId,clientId:target.clientId+'-'+i,noticeId:'b-social-media-warning-'+target.clientId+'-'+i}));
@@ -298,12 +311,13 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   const thumbnailRatios = Object.fromEntries(Object.entries(sizes).map(([path,size])=>[path,size.width/size.height]));
   const settingsTargets = targets.map(target=>{
     const account = accountFor(target);
-    return {...target,formatKey,name:account?.name,wordpressSite:account?.wordpressSite,
+    return {...target,formatKey,name:account?.name,telegramBot:account?.telegramBot,wordpressSite:account?.wordpressSite,
       publicationTitle:target.platformKey==='wordpress' ? publicationTitle(version) : undefined};
   });
   const nativeTargets = targets.filter(t=>!hasSocialPlatformSettings(t.platformKey) &&
     !['max','ok','odnoklassniki'].includes(t.platformKey) &&
     getProviderSettingsMeta(Providers.find(p=>p.identifier===t.platformKey)?.component)?.SettingsComponent);
+  const telegramOnly=settingsTargets.length>0 && settingsTargets.every(t=>t.telegramBot);
   const hasSettings = !story && (settingsTargets.some(showsSocialPlatformSettings) || nativeTargets.length>0);
   const showTitle = !story && targets.some(hasPublicationTitle);
   const settings = targets[0]?.settings || content.settings;
@@ -471,7 +485,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
             return doc && <DocumentTile file={doc}/>;
           }}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
-            <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled} article={isArticle}
+            <SocialPostTools telegramOnly={telegramOnly} upload={controls.upload} pictures={pictures} disabled={disabled} article={isArticle}
               quickCommands={quickCommands} text={counter.text} body={body} replaceBody={replaceBody}
               insertText={value=>textCommands.current?.insertText(value)}
               attachments={version.attachments} changeAttachments={changeAttachments} openUpload={()=>setUrlUpload(true)}
@@ -496,7 +510,9 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       urlUpload={urlUpload} closeUpload={()=>setUrlUpload(false)} uploadFile={file=>uploadFiles.current?.([file])}/>}
     {settingsOpen && hasSettings && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
       onAccountChange={(clientId,key,value)=>changeSettings(t=>t.clientId===clientId,{[key]:value})}
-      onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) && showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
+      onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) &&
+        !(value===true && accountFor(t)?.telegramBot && ['pin','send_in_circle'].includes(key)) &&
+        showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
       {nativeTargets.map(t=><div key={t.clientId}>
         <strong>{accountFor(t)?.name || t.platformKey}</strong>
         <ProviderFields platform={t.platformKey} readOnly={disabled} settings={t.settings} onChange={changes=>{
@@ -725,7 +741,11 @@ export function SocialEditor({
         const response=await fetch(backendUrl+'/btty/v1/content/'+owner+(article?'/article-pdf':'/post-document'),{
           method:'POST',credentials:'include',headers:{'x-btty-csrf':session.csrfToken},body,
         });
-        if(!response.ok)throw new Error(article?'Ошибка загрузки PDF':'Проверьте формат и размер документа. Поддерживаются PDF, Word и Excel до 50 МБ.');
+        if(!response.ok) {
+          const error=await response.json().catch(()=>({}));
+          throw new Error(error.code ? errorText(response.status,error.code) :
+            'Проверьте формат и размер документа. Поддерживаются PDF, Word и Excel до 50 МБ.');
+        }
         const asset=await response.json();
         if (article) assetMime.current[asset.id]='application/pdf';
         uploaded.push({id:asset.id,path:url(asset.id,owner),frozen:true,
@@ -765,13 +785,14 @@ export function SocialEditor({
   }
   useEffect(() => {
     if (!loaded.data || mediaState.loading || mediaState.error || hydrated.current) return;
-    const filesById=new Map<string,Pick<Media,'document'|'fileInfo'>>();
+    const filesById=new Map<string,Pick<Media,'document'|'fileInfo'|'mime'|'inspection'>>();
     for (const asset of mediaState.data || []) {
       for (const version of asset.versions) {
         assetMime.current[version.id]=version.mime;
+        filesById.set(version.id,{mime:version.mime,inspection:version.inspection});
         if (version.media?.originalName) {
           const file={name:version.media.originalName,byteSize:version.byteSize};
-          filesById.set(version.id,version.media.type==='document' ? {document:file} : {fileInfo:file});
+          filesById.set(version.id,{...filesById.get(version.id),...(version.media.type==='document' ? {document:file} : {fileInfo:file})});
         }
       }
     }
@@ -1099,6 +1120,7 @@ export function SocialEditor({
       article:remapArticle(drafts.find(d=>d.key===v.key)?.article||[],v.pictures,(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:''})),true),
       targets:v.targets.map(t=>({...t,id:fresh.publications.find((p:any)=>p.clientId===t.clientId)?.id})),
       pictures:(frozen.get(v.key)||[]).map((m,index)=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true,
+        mime:assetMime.current[m.assetVersionId] || v.pictures[index]?.mime,inspection:v.pictures[index]?.inspection,
         ...(v.pictures[index]?.document ? {document:v.pictures[index].document} : {}),
         ...(v.pictures[index]?.fileInfo ? {fileInfo:v.pictures[index].fileInfo} : {})})),
     })));
@@ -1518,7 +1540,9 @@ export function SocialEditor({
               {history?.commands?.map((c: any) => (
                 <div key={c.id}>
                   <strong>
-                    {c.status === 'UNKNOWN'
+                    {c.status === 'UNKNOWN' && c.partialCount
+                      ? 'Опубликовано частично · сообщений в Telegram — '+c.partialCount
+                      : c.status === 'UNKNOWN'
                       ? 'UNKNOWN · требуется проверка результата'
                       : c.mode === 'TELEGRAM' && c.status === 'SENT'
                       ? 'Опубликовано в Telegram · ' + (c.channelName || 'Канал')
@@ -1530,9 +1554,10 @@ export function SocialEditor({
                   </strong>
                   <p>
                     {dateText(c.scheduledAt)} · {c.timeZone} ·{' '}
-                    {c.errorCode || ''}
+                    {c.errorCode ? errorText(422,c.errorCode) : ''}
+                    {c.retryAt && ' · Повторная отправка возможна после '+dateText(c.retryAt)}
                   </p>
-                  {c.mode === 'TELEGRAM' && c.status === 'SENT' && c.attempts?.[0]?.remoteUrl && (
+                  {c.mode === 'TELEGRAM' && (c.status === 'SENT' || c.partialCount) && c.attempts?.[0]?.remoteUrl && (
                     <a className="b-a-textlink" href={c.attempts[0].remoteUrl} target="_blank" rel="noopener noreferrer">
                       Открыть публикацию в Telegram
                     </a>
@@ -1609,6 +1634,8 @@ export function SocialEditor({
                   <>
                     <p>{m.snapshot.telegram.username ? '@'+m.snapshot.telegram.username : m.snapshot.telegram.title}</p>
                     <RichPreview body={m.snapshot.telegram.text} format={m.snapshot.telegram.parseMode} telegramSpoilers />
+                    {m.snapshot.telegram.plan?.length>1 && <p>Порядок отправки · {m.snapshot.telegram.plan.map((step:any)=>
+                      step.count===0 ? 'Текст' : step.count===1 ? 'Одно вложение' : 'Альбом из '+step.count).join(' → ')}</p>}
                     {m.snapshot.telegram.silent && <p>Без звука</p>}
                   </>
                 ) : m.content?.body && (

@@ -9,6 +9,7 @@ const fields = {
   target: targetSchema.nullable(),
   media: z.array(z.object({ assetVersionId: identity, position: z.number().int().nonnegative(),
     cover: z.boolean(), sha256: z.string().regex(/^[a-f0-9]{64}$/), byteSize: z.number().int().nonnegative(), mime: identity,
+    sourceSha256:z.string().regex(/^[a-f0-9]{64}$/).optional(),
     filename: z.string().min(1).max(255).optional() }).strict()),
 };
 const v1 = z.object({ ...fields, caseId: identity }).strict();
@@ -16,6 +17,10 @@ const telegram = z.object({
   chatId: z.string().regex(/^-[1-9]\d{0,15}$/), botId: z.string().regex(/^[1-9]\d{0,15}$/),
   title: identity, username:z.string(), text: z.string(), parseMode:z.enum(['html','text']),
   silent:z.boolean(),
+  plan: z.array(z.object({
+    method:z.enum(['sendPhoto','sendVideo','sendDocument','sendMediaGroup','sendMessage']),
+    start:z.number().int().min(0).max(100), count:z.number().int().min(0).max(10), text:z.boolean(),
+  }).strict()).min(1).max(11).optional(),
 }).strict();
 const v2 = z.object({ ...fields, snapshotVersion: z.literal(2), contentItemId: identity,
   telegram:telegram.optional(),

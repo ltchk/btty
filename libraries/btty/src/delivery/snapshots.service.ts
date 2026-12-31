@@ -82,18 +82,30 @@ export class BttySnapshotsService {
     // Telegram requires a single media type per document album. Freeze the
     // names of its visual files too, including the names used on delivery.
     const asFiles=live && joins.some(x=>x.assetVersion.media.type==='document');
-    const attachments = joins.map(x=>{
+    const attachments: {assetVersionId:string;position:number;cover:boolean;sha256:string;byteSize:number;mime:string;filename?:string;sourceSha256?:string}[] = [];
+    const attachment=async (x:typeof joins[number])=>{
       const {media:file,mime,sha256,byteSize}=x.assetVersion;
+      const bytes=live ? await this.assets.telegramMedia(org,x.assetVersion,verifyBytes) : {sha256,byteSize,mime};
       let filename=file.type==='document' ? file.originalName : null;
       if (asFiles && file.type!=='document') {
-        const ext=mime==='image/png' ? 'png' : mime==='video/mp4' ? 'mp4' : 'jpg';
+        const ext=bytes.mime==='image/png' ? 'png' : bytes.mime==='video/mp4' ? 'mp4' : 'jpg';
         const name=file.originalName || '';
         filename=/^[^\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]+\.(?:jpe?g|png|mp4)$/i.test(name)
           && Buffer.byteLength(name)<=255 ? name : 'file-'+(x.position+1)+'.'+ext;
       }
       return {assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,
-        sha256,byteSize,mime,...(filename ? {filename} : {})};
-    });
+        ...bytes,...(filename ? {filename} : {})};
+    };
+    // Two image decoders at most, in input order. Finish both before leaving
+    // the transaction on error. Keep heavier document and video checks serial.
+    const batchSize=live && verifyBytes && joins.every(x=>x.assetVersion.mime.startsWith('image/')) ? 2 : 1;
+    for(let i=0;i<joins.length;i+=batchSize){
+      const results=await Promise.allSettled(joins.slice(i,i+batchSize).map(attachment));
+      for(const result of results){
+        if(result.status==='rejected') throw result.reason;
+        attachments.push(result.value);
+      }
+    }
     const telegram = live ? await this.telegram!.prepare(tx,org,p,r,attachments) : undefined;
     let masterRevision:any=null;
     if (!social) {

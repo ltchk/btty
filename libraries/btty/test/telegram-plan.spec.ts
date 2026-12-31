@@ -1,0 +1,97 @@
+import {telegramPlan, telegramLength, telegramMediaIssue, telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
+import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
+
+const photo = {mime:'image/jpeg'};
+const video = {mime:'video/mp4'};
+const pdf = {mime:'application/pdf'};
+
+test.each(Array.from({length:11},(_,i)=>i))('G%02i preserves all positions and uses valid group sizes', n=>{
+  const files = Array.from({length:n},(_,i)=>i%2 ? video : photo);
+  const photos=telegramPlan(Array(n).fill(photo),'Текст');
+  expect(photos.steps.map(s=>s.count)).toEqual([
+    ...Array(Math.floor(n/10)).fill(10),...(n%10 || !n ? [n%10] : []),
+  ]);
+  if (n%10===1) expect(photos.steps[photos.steps.length-1].method).toBe('sendPhoto');
+  const plan = telegramPlan(files,'Текст');
+  expect(plan.issue).toBeUndefined();
+  expect(plan.messages).toBe(n||1);
+  expect(plan.steps.filter(s=>s.text)).toHaveLength(1);
+  expect(plan.steps[0].text).toBe(true);
+  expect(plan.steps.flatMap(s=>files.slice(s.start,s.start+s.count))).toEqual(files);
+  for(const s of plan.steps) {
+    expect(s.count).toBeLessThanOrEqual(10);
+    expect(s.method).toBe(s.count>1 ? 'sendMediaGroup' : !s.count ? 'sendMessage'
+      : files[s.start].mime==='video/mp4' ? 'sendVideo' : 'sendPhoto');
+  }
+  expect(plan.albums).toBe(Math.floor(n/10)+Number(n%10>1));
+});
+
+test.each([...Array.from({length:11},(_,i)=>i+11),30,100])('G%02i blocks excess attachments before planning',n=>{
+  for(const files of [Array(n).fill(photo),Array.from({length:n},(_,i)=>i%2 ? photo : video),Array(n).fill(pdf)]){
+    for(const text of ['Подпись','Я'.repeat(3000)]){
+      expect(telegramPlan(files,text)).toMatchObject({issue:'MEDIA_COUNT',steps:[],messages:0,albums:0});
+    }
+  }
+});
+
+test('ten photos and 3000 characters create one album and one text message',()=>{
+  expect(telegramPlan(Array(10).fill(photo),'я'.repeat(3000)).steps).toEqual([
+    {method:'sendMediaGroup',start:0,count:10,text:false},
+    {method:'sendMessage',start:10,count:0,text:true},
+  ]);
+});
+
+test.each([1023,1024,1025,4095,4096,4097,5000])('L and M lengths %i use visible code points',length=>{
+  const body='<p><b>'+'Я'.repeat(length-1)+'</b>&amp;</p>';
+  const post=formatSocialPost(body,'html','telegram');
+  expect(telegramLength(post.text)).toBe(length);
+  for (const files of [[],[photo],[photo,video],[video],[pdf],[photo,pdf],Array(10).fill(photo)]) {
+    const plan=telegramPlan(files,post.text);
+    expect(plan.issue).toBe(length>4096 ? 'TEXT' : undefined);
+    expect(plan.steps.filter(s=>s.text)).toHaveLength(1);
+    expect(plan.steps.find(s=>s.text)?.method==='sendMessage').toBe(!files.length || length>1024);
+    expect(plan.messages).toBe(files.length+Number(!files.length || length>1024));
+  }
+  expect(telegramPlan([{mime:'audio/mpeg'}],post.text).issue).toBe(length>4096?'TEXT':'MEDIA');
+});
+
+test('T08, T10 and T13 preserve nonbreaking spaces, nested items, links and emoji',()=>{
+  const body='<ul><li>A&nbsp;B<ol start="3"><li><b>В</b></li><li>C</li></ol></li><li>Г</li></ul>';
+  const post=formatSocialPost(body,'html','telegram');
+  expect(post.text).toBe('• A\u00a0B\n  3. В\n  4. C\n• Г');
+  expect(post.message).toContain('3. <b>В</b>');
+  expect(telegramLength('👩🏽‍💻🇷🇺')).toBe(6);
+  expect(telegramPlan([],'A'.repeat(4090)+'👩🏽‍💻🇷🇺').issue).toBeUndefined();
+  expect(telegramPlan([photo],'A'.repeat(1018)+'👩🏽‍💻🇷🇺').steps).toHaveLength(1);
+});
+
+test('document albums keep the confirmed file behavior and stay limited to 10',()=>{
+  expect(telegramPlan([video,pdf,photo],'тест')).toMatchObject({documents:true,albums:1,messages:3});
+  expect(telegramPlan([pdf],'').steps[0].method).toBe('sendDocument');
+  expect(telegramPlan([...Array(10).fill(photo),pdf],'').issue).toBe('MEDIA_COUNT');
+  expect(telegramPlan([],' \n\u00a0').issue).toBe('TEXT');
+});
+
+test('E07, E20, E21 and file limits distinguish corruption, compatibility and size',()=>{
+  expect(telegramMediaIssue({mime:'image/webp'})).toBeUndefined();
+  expect(telegramMediaIssue({mime:'image/webp',animated:true})).toBe('ANIMATION');
+  expect(telegramMediaIssue({...photo,width:960,height:48})).toBeUndefined();
+  expect(telegramMediaIssue({...photo,width:960,height:47})).toBe('PHOTO_RATIO');
+  expect(telegramMediaIssue({...photo,width:5000,height:5000})).toBeUndefined();
+  expect(telegramMediaIssue({...photo,width:6200,height:3801})).toBe('PHOTO_DIMENSIONS');
+  expect(telegramMediaIssue({...video,codec:'hevc'})).toBe('VIDEO_CODEC');
+  expect(telegramMediaIssue({...video,duration:0})).toBe('VIDEO_DURATION');
+  for(const file of [photo,video,pdf]){
+    const limit=(file===photo ? 10 : 50)*1024**2;
+    expect(telegramMediaIssue({...file,byteSize:limit})).toBeUndefined();
+    expect(telegramMediaIssue({...file,byteSize:limit+1})).toBe(file===photo ? 'PHOTO_SIZE' : 'FILE_SIZE');
+  }
+});
+
+test('do not silently discard settings or additional actions',()=>{
+  expect(telegramSettingsIssue({disable_sound:true,pin:false})).toBeUndefined();
+  expect(telegramSettingsIssue({send_in_circle:true})).toBe('CIRCLE');
+  expect(telegramSettingsIssue({pin:true})).toBe('PIN');
+  for(const field of ['button','location','firstComment','poll','repost','link'])
+    expect(telegramSettingsIssue({}, {[field]:'saved'})).toBeDefined();
+});

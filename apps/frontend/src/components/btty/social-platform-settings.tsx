@@ -3,7 +3,7 @@ import React,{useEffect,useId,useRef} from 'react';
 import {BttyIcon} from './icons';
 import {WordpressSettings,wordpressDefaults,type WordpressSite,type WordpressSettingValue} from './wordpress-settings';
 
-type Target={platformKey:string;formatKey?:string;settings?:Record<string,any>;clientId?:string;name?:string;
+type Target={telegramBot?:boolean;platformKey:string;formatKey?:string;settings?:Record<string,any>;clientId?:string;name?:string;
   wordpressSite?:WordpressSite;publicationTitle?:string};
 type SettingChange=(key:string,platforms:string[],value:boolean|string)=>void;
 type Field={key:string;title:string;description:string;platforms:string[]};
@@ -37,14 +37,15 @@ export function socialPlatformDefaults(platform:string):Record<string,any>{
 }
 function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:SettingChange}){
  const input=useRef<HTMLInputElement>(null);
- const matching=targets.filter(t=>field.platforms.includes(t.platformKey));
+ const unsupported=(t:Target)=>t.telegramBot && ['pin','send_in_circle'].includes(field.key);
+ const matching=targets.filter(t=>field.platforms.includes(t.platformKey) && (!unsupported(t) || t.settings?.[field.key]===true));
  const values=matching.map(t=>t.settings?.[field.key]===true);
  const platforms=field.platforms.filter(platform=>matching.some(t=>t.platformKey===platform));
- const description=field.key==='made_with_ai'&&platforms.length===1
+ const description=matching.some(unsupported) ? 'Для бота пока недоступно. Снимите отметку для отправки.' : field.key==='made_with_ai'&&platforms.length===1
    ? 'Работает только для '+(platforms[0]==='youtube'?'YouTube':'Threads') : field.description;
- const checked=values.every(Boolean),mixed=values.some(Boolean)&&!checked;
+ const checked=values.length>0 && values.every(Boolean),mixed=values.some(Boolean)&&!checked;
  useEffect(()=>{if(input.current)input.current.indeterminate=mixed;},[mixed]);
- return <label className="b-social-setting-row"><input ref={input} type="checkbox" checked={checked} aria-checked={mixed?'mixed':checked} onChange={event=>onChange(field.key,field.key==='made_with_ai'?platforms:field.platforms,event.target.checked)}/><span className="b-social-setting-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d={mixed?'M3 8h10':'m3 8 3 3 7-7'}/></svg></span><span>{field.title}<small>{description}</small></span></label>;
+ return <label className="b-social-setting-row"><input ref={input} type="checkbox" disabled={!matching.length} checked={checked} aria-checked={mixed?'mixed':checked} onChange={event=>onChange(field.key,field.key==='made_with_ai'?platforms:field.platforms,event.target.checked)}/><span className="b-social-setting-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d={mixed?'M3 8h10':'m3 8 3 3 7-7'}/></svg></span><span>{field.title}<small>{description}</small></span></label>;
 }
 function YoutubePrivacy({targets,onChange}:{targets:Target[];onChange:SettingChange}){
  const group=useId();
@@ -62,7 +63,8 @@ export function SocialPlatformSettings({targets,disabled,onChange,onClose,onAcco
  onAccountChange?:(clientId:string,key:string,value:WordpressSettingValue)=>void;children?:React.ReactNode;
 }){
  const visible=targets.filter(showsSocialPlatformSettings);
- const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey)));
+ const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey) &&
+   (!target.telegramBot || !['pin','send_in_circle'].includes(field.key) || target.settings?.[field.key])));
  const blogs=visible.filter(t=>t.platformKey==='wordpress');
  if(!rows.length&&!blogs.length&&!children)return null;
  return <section className="b-social-platform-settings" aria-label="Настройки публикации">

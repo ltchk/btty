@@ -27,12 +27,14 @@ export class MulterStreamEngine implements StorageEngine {
             .replace(/\.[^./\\]*$/, '')
             .replace(/[\\/]/g, '_')
             .slice(0, 100) || 'upload';
-        cb(null, {
+        const info = {
           filename: uploaded.filename,
           path: uploaded.path,
           mimetype: uploaded.mimetype,
           originalname: `${safeBase}.${uploaded.ext}`,
-        });
+          inspection: uploaded.inspection,
+        };
+        cb(null,info);
       },
       (err) => cb(err)
     );

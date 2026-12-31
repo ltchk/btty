@@ -1,8 +1,9 @@
 import {readArticleFields,sharedArticleText,type ArticlePart} from './wordpress-article';
 
+import type {TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
 import type {PostDocument} from './post-document';
 
-export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument };
+export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument; mime?:string; inspection?:TelegramMedia };
 export type Content = {
   title?: string;
   body: string;
@@ -121,7 +122,7 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
 
 // COMMON holds the first unassigned editor and the layout. Further unassigned
 // editors have their own revisions, without a platform or a recipient.
-export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) => string, filesById?:ReadonlyMap<string,Pick<Media,'document'|'fileInfo'>>): SocialVersion[] {
+export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) => string, filesById?:ReadonlyMap<string,Pick<Media,'document'|'fileInfo'|'mime'|'inspection'>>): SocialVersion[] {
   const common = item.common?.content || {body: '', format: 'html'};
   const {bttyPostVersions, bttyEditorFields, bttyRubric, bttySchedule, bttyCardSchedules, bttyArticleFiles, ...settings} = common.settings || {};
   const files=Number.isInteger(bttyArticleFiles)&&bttyArticleFiles>0&&bttyArticleFiles<=common.media?.length

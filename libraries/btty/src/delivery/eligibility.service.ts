@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import * as path from 'path';
 import { BttyCapabilitiesService } from '../content/capabilities.service';
 import { revisionContent } from '../content/revision-writer';
+import { telegramLength, telegramLimits } from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost, supportsSocialPostLayout } from '@gitroom/helpers/utils/social-post-format';
 // Media-bearing native settings must refer to the same frozen files as the
 // approved revision; nesting cannot turn an external URL into an unbound file.
@@ -32,7 +33,7 @@ export class BttyPublishingEligibility {
   const social=p.kind==='STANDALONE' && supportsSocialPostLayout(platform);
   const body=social ? formatSocialPost(content.body,content.format,platform).text : content.body;
   if(!body.trim()&&!media.length&&!(platform==='wordpress'&&content.title.trim()))return {...meta,reason:'EMPTY_CONTENT'};
-  if(social && platform==='telegram' && media.length && body.length>1024)return {...meta,reason:'BTTY_PROVIDER_TEXT_LIMIT'};
+  if(social && platform==='telegram' && telegramLength(body)>telegramLimits.message)return {...meta,reason:'TELEGRAM_TEXT'};
   const images=media.filter(m=>m.mime.startsWith('image/')).length,videos=media.filter(m=>m.mime.startsWith('video/')).length;
   if(['video','short_video'].includes(format)&&(media.length!==1||videos!==1)||format==='carousel'&&(media.length<2||media.length>35)||format==='story'&&media.length!==1)return {...meta,reason:'FORMAT_MEDIA_MISMATCH'};
   if(platform.startsWith('instagram')&&(format==='post'&&(media.length!==1||images!==1)||format==='carousel'&&media.length>20))return {...meta,reason:'FORMAT_MEDIA_MISMATCH'};
@@ -42,6 +43,9 @@ export class BttyPublishingEligibility {
   if(hasUnboundSettingsMedia(settings,new Set(media.map(m=>m.id))))return {...meta,reason:'EMBEDDED_MEDIA_UNFROZEN'};
   if(platform.startsWith('instagram')&&settings.post_type!==(format==='story'?'story':'post'))return {...meta,reason:'FORMAT_SETTINGS_MISMATCH'};
   if(platform==='wordpress'&&p.kind==='MASTER')settings.title=content.title;
+  // A verified bot uses its own publisher, including the compound plan and the
+  // bot-specific media checks. Native Postiz validators describe another route.
+  if(platform==='telegram' && p.deliveryConfig?.mode==='TELEGRAM')return {...meta,reason:null};
   const error=await this.capabilities.validate(platform,{...content,body,settings},media.map(m=>({id:m.id,mime:m.mime,byteSize:m.byteSize,localPath:path.join(process.env.BTTY_ASSET_DIRECTORY||'/btty-assets',m.storageKey)})));
   return {...meta,reason:error||null};
  }

@@ -195,18 +195,23 @@ export class BttyWorkspaceService {
         status:string; title:string; body:string; format:string; formatKey:string; channelName:string|null;
         integrationId:string|null; platformKey:string|null; author:string; rubric:string|null;
         remoteUrl:string|null; errorCode:string|null;publicationId:string;version:number;removalId:string|null;
-        materialVersion:number;individualSchedule:boolean;
+        materialVersion:number;individualSchedule:boolean;partialCount:number|null;
       }[]>(Prisma.sql`
         WITH entries AS (
           SELECT c.id, c."publicationId", c.version, c."contentItemId", c."caseId", c."revisionId", c."scheduledAt" AS date,
             CASE WHEN c.status='SENT' AND a."externalId" IS NULL THEN 'UNKNOWN' ELSE c.status::text END AS status,
             c."platformKey", p."formatKey", p."integrationId", b.snapshot->'telegram'->>'title' AS "channelName",
-            a."remoteUrl", c."errorCode", c."requestedById" AS actor
+            a."remoteUrl", c."errorCode", c."requestedById" AS actor,
+            CASE WHEN c.status='UNKNOWN' AND a."externalId" IS NOT NULL THEN
+              (SELECT jsonb_array_length(ev.details->'messageIds') FROM btty_action_events ev
+                WHERE ev."organizationId"=c."organizationId" AND ev."publicationId"=c."publicationId"
+                AND ev.action='DISPATCH_UNKNOWN' AND ev.details->>'attemptId'=a.id LIMIT 1)
+            END AS "partialCount"
           FROM btty_dispatch_commands c
           JOIN btty_publications p ON p."organizationId"=c."organizationId" AND p.id=c."publicationId"
           JOIN btty_approvals b ON b."organizationId"=c."organizationId" AND b.id=c."approvalId"
           LEFT JOIN btty_dispatch_attempts a ON a."organizationId"=c."organizationId" AND a."commandId"=c.id
-            AND a."resultSource"='TELEGRAM_API' AND a.status='SENT'
+            AND a."resultSource"='TELEGRAM_API' AND a.status IN ('SENT','UNKNOWN')
           WHERE c."organizationId"=${org} AND c.mode='TELEGRAM' AND c.status<>'CANCELLED'
           UNION ALL
           SELECT p.id, p.id, p.version, p."contentItemId", p."caseId", r.id,
@@ -215,7 +220,7 @@ export class BttyWorkspaceService {
               AND pg_input_is_valid(plan.value->>'at','timestamp with time zone')
               THEN (plan.value->>'at')::timestamptz END,i."updatedAt"),
             p."editorialStatus"::text, p."platformKey", p."formatKey", channel.id, channel.name,
-            NULL, NULL, i."createdById"
+            NULL, NULL, i."createdById", NULL
           FROM btty_publications p
           JOIN btty_content_items i ON i."organizationId"=p."organizationId" AND i.id=p."contentItemId"
           JOIN btty_revisions r ON r."organizationId"=p."organizationId" AND r."publicationId"=p.id AND r.number=p.version

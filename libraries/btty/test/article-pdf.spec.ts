@@ -3,6 +3,7 @@ import {ForbiddenException,NotFoundException,UnprocessableEntityException} from 
 
 jest.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service',()=>({}),{virtual:true});
 jest.mock('../src/editorial/editorial.service',()=>({}));
+jest.mock('@gitroom/nestjs-libraries/upload/media-inspection',()=>({}),{virtual:true});
 jest.mock('@gitroom/nestjs-libraries/upload/custom.upload.validation',()=>({}),{virtual:true});
 jest.mock('file-type',()=>({fileTypeFromBuffer:jest.fn().mockResolvedValue({mime:'application/pdf'})}));
 

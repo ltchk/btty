@@ -6,6 +6,8 @@ const { fileTypeFromBuffer } = require('file-type');
 const sharp = require('sharp');
 const { z } = require('zod');
 const { parse: parseHtml } = require('parse5');
+const { telegramLimits, telegramDocuments, telegramMediaIssue } =
+  require('../../apps/backend/dist/libraries/helpers/src/utils/telegram-plan');
 
 const request = z.object({
   botToken: z.string().regex(/^[1-9]\d{0,15}:[a-zA-Z0-9_-]{20,128}$/),
@@ -15,12 +17,10 @@ const delivery = request.extend({
   organizationId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(),
   media: z.array(z.object({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    mime: z.enum(['image/jpeg', 'image/png', 'video/mp4', 'application/pdf', 'application/msword',
-      'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']),
+    mime: z.enum(['image/jpeg', 'image/png', 'video/mp4', ...telegramDocuments]),
     filename: z.string().max(255).regex(/^[^\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]+\.(?:pdf|docx?|xlsx?|jpe?g|png|mp4)$/i).optional(),
-    byteSize: z.number().int().positive().max(50 * 1024 ** 2),
-  }).strict()).min(1).max(10).refine(files=>{
+    byteSize: z.number().int().positive().max(telegramLimits.fileBytes),
+  }).strict()).min(1).max(telegramLimits.album).refine(files=>{
     const asFiles=files.some(file=>file.mime.startsWith('application/'));
     return files.every(file=>!!file.filename===asFiles);
   }).optional(),
@@ -33,7 +33,7 @@ const delivery = request.extend({
 const messageId = z.number().int().positive().safe();
 const deletion = request.extend({
   botId: z.string().regex(/^[1-9]\d{0,15}$/),
-  messageIds: z.array(messageId).min(1).max(10).refine(ids=>new Set(ids).size===ids.length),
+  messageIds: z.array(messageId).min(1).max(101).refine(ids=>new Set(ids).size===ids.length),
 }).strict();
 const metrics = z.object({
   username:z.string().regex(/^[a-zA-Z0-9_]{1,32}$/), messageId,
@@ -76,7 +76,7 @@ async function attachment(org, file, signal) {
   const path = '/btty-assets/' + org + '/' + file.sha256;
   const stat = await fs.promises.lstat(path);
   const document=file.mime.startsWith('application/');
-  if (!stat.isFile() || stat.size !== file.byteSize || (!video && !document && stat.size > 10 * 1024 ** 2)) throw failure('MEDIA');
+  if (!stat.isFile() || stat.size !== file.byteSize || telegramMediaIssue(file)) throw failure('MEDIA');
   // Stream the frozen file into multipart without buffering a whole album in memory.
   const blob = await fs.openAsBlob(path, { type: file.mime });
   const header = Buffer.from(await blob.slice(0, 8192).arrayBuffer());
@@ -84,10 +84,8 @@ async function attachment(org, file, signal) {
   // below authenticates the complete file, including large Office archives.
   if (!document && (await fileTypeFromBuffer(header))?.mime !== file.mime) throw failure('MEDIA');
   if (!video && !document) {
-    const { width, height } = await sharp(path, { limitInputPixels: 25000000 }).metadata();
-    if (!width || !height || width + height > 10000 || Math.max(width, height) > 20 * Math.min(width, height)) {
-      throw failure('MEDIA');
-    }
+    const { width, height } = await sharp(path, { limitInputPixels: telegramLimits.pixels }).metadata();
+    if (!width || !height || telegramMediaIssue({...file,width,height})) throw failure('MEDIA');
   }
   const digest = createHash('sha256');
   for await (const chunk of blob.stream()) {
@@ -132,7 +130,10 @@ async function telegram({ botToken, chat, payload, media, organizationId, botId,
     const data = await response.json();
     if (!response.ok || data.ok !== true) {
       if (method.startsWith('send') && response.status === 400) throw failure('REJECTED');
-      if (response.status === 429) throw failure('BUSY');
+      if (response.status === 429) {
+        const retryAfter = data.parameters?.retry_after;
+        throw {...failure('BUSY'), ...(Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 2147483647 ? {retryAfter} : {})};
+      }
       if (method === 'getMe' && [400, 401, 404].includes(response.status)) throw failure('TOKEN');
       if ([400, 403].includes(response.status)) throw failure('ACCESS');
       throw failure('UNAVAILABLE');
@@ -218,7 +219,9 @@ async function telegram({ botToken, chat, payload, media, organizationId, botId,
     const messages = outgoing.method === 'sendMediaGroup' ? result : [result];
     if (!Array.isArray(messages) || messages.length !== (media?.length || 1) ||
         messages.some(message => message?.chat?.id !== target.id || !Number.isSafeInteger(message.message_id) || message.message_id <= 0)) {
-      throw failure('UNKNOWN');
+      const known = Array.isArray(messages) ? messages.filter(m=>m?.chat?.id===target.id &&
+        Number.isSafeInteger(m.message_id) && m.message_id > 0).map(m=>m.message_id) : [];
+      throw {...failure('UNKNOWN'), messageIds:[...new Set(known)].slice(0,media?.length||1)};
     }
     return { messageId: messages[0].message_id, messageIds:messages.map(m=>m.message_id) };
   }

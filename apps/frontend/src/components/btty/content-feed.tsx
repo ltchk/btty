@@ -34,7 +34,7 @@ const statuses:Record<string,[Column,string]> = {
 };
 export type Post = {
   id:string;contentItemId:string;caseId:string|null;date:string;status:string;title:string;
-  materialVersion:number;individualSchedule:boolean;
+  materialVersion:number;individualSchedule:boolean;partialCount?:number|null;
   publicationId:string; revisionId:string; removalId:string|null; version:number; shareId:string|null; removalPending:boolean;
   body:string;format:string;formatKey:string;channelName:string|null;integrationId:string|null;
   platformKey:string|null;author:string;rubric:string|null;remoteUrl:string|null;errorCode:string|null;
@@ -79,7 +79,8 @@ function PeriodButtons({label,move}:{label:string;move:(delta:number)=>void}) {
 const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{post:Post;account?:Account;view:View;zone:string;reload:()=>Promise<void>;showDate:boolean}) {
   const {backendUrl} = useVariables();
   const [failedPicture,setFailedPicture] = useState(false);
-  const [column,status] = statuses[post.status];
+  const [column,label] = statuses[post.status];
+  const status=post.partialCount ? 'Опубликовано частично · '+post.partialCount+' сообщений' : label;
   const wall = localInput(post.date,zone);
   const channel = post.channelName || account?.name;
   const path = post.caseId ? '/btty/cases/'+post.caseId : '/btty/content/'+post.contentItemId;
@@ -109,6 +110,7 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
         compact={view==='week'||view==='month'}/>
     </header>
     <Link href={href} className="b-feed-post" draggable={view==='day' || view==='instagram'} aria-label={text || channel || 'Открыть публикацию'}>
+      {post.partialCount && <strong>{status}</strong>}
       {text && <span>{text}</span>}
       {media.length>0 && <div className="b-feed-attachments">
         {media.map(file=>file.document ? <DocumentTile key={file.id} file={file.document}/> : file.mime==='video/mp4'

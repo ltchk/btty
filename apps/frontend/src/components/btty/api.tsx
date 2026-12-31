@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {telegramIssues} from '@gitroom/helpers/utils/telegram-plan';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 export const errorText = (status: number, code = '') => {
   if (status === 401)
@@ -41,7 +42,16 @@ export const errorText = (status: number, code = '') => {
     return 'Сначала одобрите актуальную редакцию материала.';
   if (code === 'BTTY_TIMEZONE_OFFSET_MISMATCH')
     return 'Выбранное время не соответствует часовому поясу.';
+  const issue = code.replace(/^BTTY_TELEGRAM_/, '');
+  if (code.startsWith('BTTY_TELEGRAM_') && Object.prototype.hasOwnProperty.call(telegramIssues,issue))
+    return telegramIssues[issue as keyof typeof telegramIssues];
   const guidance: Record<string, string> = {
+    BTTY_INVALID_PDF: 'PDF повреждён или защищён паролем. Проверьте, что документ открывается, и загрузите его заново.',
+    BTTY_INVALID_VIDEO: 'Видео повреждено. Проверьте контейнер MP4, дорожки и длительность.',
+    BTTY_INVALID_IMAGE: 'Не удалось прочитать изображение. Проверьте файл и загрузите его заново.',
+    BTTY_MEDIA_VALIDATION_TIMEOUT: 'Проверка файла заняла слишком много времени. Выберите файл меньшего размера.',
+    BTTY_MEDIA_VALIDATION_BUSY: 'Другой файл ещё проверяется. Повторите загрузку позже.',
+    BTTY_MEDIA_TYPE_OR_SIZE: 'Проверьте размер и фактический формат файла.',
     BTTY_TELEGRAM_TOKEN: 'Проверьте токен бота в @BotFather.',
     BTTY_TELEGRAM_CHAT: 'Укажите ссылку на канал или группу в Telegram.',
     BTTY_TELEGRAM_INVITE: 'Для приватного канала или группы скопируйте ссылку на любое сообщение внутри чата.',
@@ -51,9 +61,6 @@ export const errorText = (status: number, code = '') => {
     BTTY_TELEGRAM_BUSY: 'Telegram ограничил частоту запросов. Повторите попытку позже.',
     BTTY_TELEGRAM_CONFLICT: 'Этот идентификатор уже занят другим аккаунтом проекта.',
     BTTY_TELEGRAM_UNSUPPORTED: 'Выберите формат «Пост» и уберите дополнительные действия, повторы и удаление по расписанию.',
-    BTTY_TELEGRAM_MEDIA: 'Для Telegram выберите до 10 файлов. Фото JPEG или PNG до 10 МБ, видео MP4 и документы до 50 МБ.',
-    BTTY_TELEGRAM_DOCUMENT_GROUP: 'Проверьте имена вложений и сохраните пост ещё раз.',
-    BTTY_TELEGRAM_TEXT: 'Для Telegram нужен текст до 4096 символов или вложения с подписью до 1024 символов.',
     BTTY_TELEGRAM_REJECTED: 'Telegram отклонил публикацию. Проверьте текст, форматирование и файлы.',
     BTTY_TELEGRAM_DELETE_UNKNOWN: 'Telegram не подтвердил удаление. Проверьте сообщение в канале.',
     BTTY_TELEGRAM_DELETE_EXPIRED: 'Telegram разрешает удалять сообщения через бота в течение 48 часов.',

@@ -64,13 +64,13 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
     {pictures.length>0 && <button type="button" disabled={readOnly} onClick={()=>setImages([])}>Удалить тестовое фото</button>}
   </div>;
 }}));
-const version=(index=1)=>within(screen.getByRole('region',{name:'Версия поста '+index}));
+const version=(index=1)=>within(screen.getByLabelText('Версия поста '+index,{selector:'section'}));
 const text=(index=1)=>version(index).getByLabelText('Текст публикации') as HTMLTextAreaElement;
-const pick=(name:string,index=1)=>fireEvent.click(version(index).getByRole('button',{name:'Аккаунт: '+name,exact:true}));
-const add=()=>fireEvent.click(screen.getByRole('button',{name:'Версия поста',exact:true}));
+const pick=(name:string,index=1)=>fireEvent.click(version(index).getByLabelText('Аккаунт: '+name,{selector:'button'}));
+const add=()=>fireEvent.click(screen.getByText('Версия поста',{selector:'button'}));
 const body=(value:string,index=1)=>fireEvent.change(text(index),{target:{value}});
 const visibleLimitMessages=()=>Array.from(document.querySelectorAll('.b-social-text-limit-messages > p')).map(e=>e.textContent);
-const accountDescription=(name:string)=>(version().getByRole('button',{name:'Аккаунт: '+name,exact:true}).getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent).filter(Boolean);
+const accountDescription=(name:string)=>(version().getByLabelText('Аккаунт: '+name,{selector:'button'}).getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent).filter(Boolean);
 beforeEach(()=>{
   globalThis.ResizeObserver=class {observe(){} unobserve(){} disconnect(){}} as any;
   Object.defineProperty(globalThis.crypto,'randomUUID',{configurable:true,value:()=>Math.random().toString(36)});
@@ -84,6 +84,22 @@ afterEach(()=>{
  for(const key of Object.keys(localStorage)) if(key.startsWith('btty.social.backup.v1.')) localStorage.removeItem(key);
  localStorage.removeItem('btty.social.quick-commands.'+JSON.stringify(mockCommands.scope));
  localStorage.removeItem('btty.social.library.'+JSON.stringify(mockCommands.scope));
+});
+
+test('Telegram warns about a separate text message only for a long caption',()=>{
+ render(<SocialEditor/>);
+ pick('Редакция');
+ const notice='Медиафайлы будут публиковаться отдельно от текста, т.к. текст более 1024 символов при размещении в Telegram.';
+ body('А'.repeat(1025));
+ expect(version().queryByText(notice)).toBeNull();
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
+ expect(version().getByText(notice)).toBeTruthy();
+ body('А'.repeat(1024));
+ expect(version().queryByText(notice)).toBeNull();
+ body('А'.repeat(4096));
+ expect(version().getByText(notice)).toBeTruthy();
+ body('А'.repeat(4097));
+ expect(version().queryByText(notice)).toBeNull();
 });
 
 test('editor opening waits for all text fields before showing the restored workspace',()=>{
@@ -107,7 +123,7 @@ test('editor opening in Story does not wait for a text field',()=>{
  const {container}=render(<SocialEditor initialFormat="story"/>);
  expect(container.querySelector('.b-social-page')?.getAttribute('aria-busy')).toBe('false');
  expect(screen.queryByLabelText('Текст публикации')).toBeNull();
- expect(screen.getByRole('button',{name:'В черновик'})).toBeTruthy();
+ expect(screen.getByText('В черновик',{selector:'button'})).toBeTruthy();
 });
 
 test('draft backup allows reload without a warning and restores the latest text',()=>{
@@ -139,10 +155,10 @@ test('draft backup restores all unsaved versions, channels, uploaded media and s
  const first=render(<SocialEditor/>);
  body('<p>Первый <strong>пост</strong></p>');
  pick('Редакция');
- fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
  add();body('Вторая версия',2);pick('Новости',2);
- fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
- fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
+ fireEvent.click(screen.getByText('Запланировать',{selector:'button:not([role])'}));
+ fireEvent.click(within(screen.getByLabelText('Планирование',{selector:'[role=dialog]'})).getByText('Сохранить',{selector:'button'}));
  const date=screen.getByRole('button',{name:/\d{2}\.\d{2}\.\d{4}/}).textContent!;
  first.unmount();
  render(<SocialEditor/>);
@@ -190,7 +206,7 @@ test('draft backup dismissal keeps the post, and manual saving clears the recove
  expect(text().value).toBe('До сохранения');
  cleanup();render(<SocialEditor/>);
  expect(screen.getByRole('button',{name:'Откат'})).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.queryByText('Не сохранено')).toBeNull());
  cleanup();render(<SocialEditor/>);
  expect(text().value).toBe('');
@@ -270,7 +286,7 @@ test('one editor serves several accounts and the right column follows selection 
 
 test('adding a version keeps the scroll position and moving a channel preserves both drafts',()=>{
  render(<SocialEditor/>);pick('Редакция');body('Первый текст');
- fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
  const scroll = jest.fn();
  const previous = HTMLElement.prototype.scrollIntoView;
  HTMLElement.prototype.scrollIntoView = scroll;
@@ -281,7 +297,7 @@ test('adding a version keeps the scroll position and moving a channel preserves 
  expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('false');
  expect(document.querySelectorAll('.b-social-preview-frame')).toHaveLength(1);
  pick('Редакция',2);body('Другая версия',2);
- fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version(2).getByText('Добавить тестовое фото',{selector:'button'}));
  expect(text().value).toBe('Первый текст');
  expect(version().getByTestId('media-count').textContent).toBe('1');
  expect(version(2).getByTestId('media-count').textContent).toBe('2');
@@ -295,7 +311,7 @@ test('adding a version keeps the scroll position and moving a channel preserves 
 
 test('format and settings are scoped to a version',()=>{
  render(<SocialEditor/>);pick('Редакция');body('Содержание');
- fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
  add();pick('Новости',2);
  fireEvent.click(version().getByRole('button',{name:'Story',exact:true}));
  expect(version().queryByLabelText('Текст публикации')).toBeNull();
@@ -303,28 +319,28 @@ test('format and settings are scoped to a version',()=>{
  expect(document.querySelector('.b-story-caption')).toBeNull();
  expect(version().getByTestId('media-count').textContent).toBe('1');
  expect(version(2).getByRole('button',{name:'Story — не поддерживается аккаунтом'})).toHaveProperty('disabled',false);
- expect(version(2).getByRole('button',{name:'Post'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version(2).getByLabelText('Post',{selector:'button'}).getAttribute('aria-pressed')).toBe('true');
  expect([...document.querySelectorAll('.b-social-preview-frame')].map(e=>e.getAttribute('data-format'))).toEqual(['story','post']);
- fireEvent.click(version().getByRole('button',{name:'Post'}));
+ fireEvent.click(version().getByLabelText('Post',{selector:'button'}));
  expect(text().value).toBe('Содержание');
 });
 
 test('duplicate inserts an independent copy of the chosen version below it without moving channels',()=>{
  render(<SocialEditor/>);pick('Редакция');body('Первый текст');
  expect(screen.queryByRole('button',{name:'Дублировать версию 1'})).toBeNull();
- fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
  add();pick('Новости',2);body('История',2);
  fireEvent.click(version(2).getByRole('button',{name:/Story/}));
  const story=version(2).getByRole('button',{name:'Загрузить'});
  fireEvent.click(version().getByRole('button',{name:'Дублировать версию 1'}));
  expect(text(2).value).toBe('Первый текст');
  expect(version(3).getByRole('button',{name:'Загрузить'})).toBe(story);
- expect(version(2).getByRole('button',{name:'Post'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version(2).getByLabelText('Post',{selector:'button'}).getAttribute('aria-pressed')).toBe('true');
  expect(version(2).getByTestId('media-count').textContent).toBe('1');
  expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('false');
  expect(version().getByRole('button',{name:'Аккаунт: Редакция'}).getAttribute('aria-pressed')).toBe('true');
  body('Копия',2);
- fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version(2).getByText('Добавить тестовое фото',{selector:'button'}));
  expect(text().value).toBe('Первый текст');
  expect(version().getByTestId('media-count').textContent).toBe('1');
  expect(version(3).queryByLabelText('Текст публикации')).toBeNull();
@@ -360,7 +376,7 @@ test('read-only role can inspect versions but cannot alter recipients/content/fo
 
 test('post actions show server errors and save status directly above the buttons and clear them on edit',()=>{
  const editor=render(<SocialEditor/>);
- const actions=screen.getByRole('button',{name:'В черновик'}).closest('footer')!;
+ const actions=screen.getByText('В черновик',{selector:'button'}).closest('footer')!;
  mockFeedback={error:'Не удалось сохранить черновик.'};
  editor.rerender(<SocialEditor/>);
  expect(actions.previousElementSibling?.querySelector('[role="alert"]')?.textContent).toBe(mockFeedback.error);
@@ -454,76 +470,76 @@ test('post planning keeps the editor open until the scheduled action is pressed'
      publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides}))};
  });
  render(<SocialEditor/>);body('Текст');pick('Редакция');
- fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
- const dialog=within(screen.getByRole('dialog',{name:'Планирование'}));
- const today=dialog.getByRole('button',{current:'date'});
- const tomorrow=dialog.getAllByRole('button').find(b=>!b.hasAttribute('disabled') &&
+ fireEvent.click(screen.getByText('Запланировать',{selector:'button:not([role])'}));
+ const dialog=within(screen.getByLabelText('Планирование',{selector:'[role=dialog]'}));
+ const today=dialog.getByRole('button',{current:'date',hidden:true});
+ const tomorrow=dialog.getAllByRole('button',{hidden:true}).find(b=>!b.hasAttribute('disabled') &&
    (b.getAttribute('aria-label')||'')>(today.getAttribute('aria-label')||'') && /^\d/.test(b.getAttribute('aria-label')||''));
  if(tomorrow){
    fireEvent.click(tomorrow);
    expect(today.getAttribute('aria-pressed')).toBe('false');
    expect(today.getAttribute('aria-current')).toBe('date');
  }
- fireEvent.click(dialog.getByRole('button',{name:'Следующий месяц'}));
- const day=dialog.getAllByRole('button').find(b=>/^\d{4}-\d{2}-\d{2}$/.test(b.getAttribute('aria-label')||'') && !b.hasAttribute('disabled'))!;
+ fireEvent.click(dialog.getByLabelText('Следующий месяц',{selector:'button'}));
+ const day=dialog.getAllByRole('button',{hidden:true}).find(b=>/^\d{4}-\d{2}-\d{2}$/.test(b.getAttribute('aria-label')||'') && !b.hasAttribute('disabled'))!;
  fireEvent.click(day);
- fireEvent.change(dialog.getByRole('textbox',{name:'Часы'}),{target:{value:'12'}});
- fireEvent.change(dialog.getByRole('textbox',{name:'Минуты'}),{target:{value:'30'}});
+ fireEvent.change(dialog.getByLabelText('Часы'),{target:{value:'12'}});
+ fireEvent.change(dialog.getByLabelText('Минуты'),{target:{value:'30'}});
  fireEvent.click(dialog.getByRole('checkbox',{name:'Удалить публикацию по расписанию'}));
  const deletion=within(dialog.getByRole('group',{name:'Дата удаления'}));
- fireEvent.click(deletion.getByRole('button',{name:day.getAttribute('aria-label')!}));
- expect(dialog.getByRole('button',{name:'Сохранить'}).hasAttribute('disabled')).toBe(true);
- fireEvent.click(deletion.getByRole('button',{name:'Часы вперёд'}));
- expect(dialog.getByRole('button',{name:'Сохранить'}).hasAttribute('disabled')).toBe(false);
+ fireEvent.click(deletion.getByLabelText(day.getAttribute('aria-label')!,{selector:'button'}));
+ expect(dialog.getByText('Сохранить',{selector:'button'}).hasAttribute('disabled')).toBe(true);
+ fireEvent.click(deletion.getByLabelText('Часы вперёд',{selector:'button'}));
+ expect(dialog.getByText('Сохранить',{selector:'button'}).hasAttribute('disabled')).toBe(false);
  fireEvent.click(dialog.getByRole('checkbox',{name:'Повторяющиеся публикации'}));
  expect(dialog.queryByRole('group',{name:'Дата удаления'})).toBeNull();
- fireEvent.change(dialog.getByRole('spinbutton',{name:'Интервал'}),{target:{value:'2'}});
- fireEvent.change(dialog.getByRole('combobox',{name:'Единица времени'}),{target:{value:'week'}});
+ fireEvent.change(dialog.getByLabelText('Интервал'),{target:{value:'2'}});
+ fireEvent.change(dialog.getByLabelText('Единица времени'),{target:{value:'week'}});
  fireEvent.click(dialog.getByRole('radio',{name:'После'}));
- fireEvent.change(dialog.getByRole('spinbutton',{name:'Повторов'}),{target:{value:'3'}});
- fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+ fireEvent.change(dialog.getByLabelText('Повторов'),{target:{value:'3'}});
+ fireEvent.click(dialog.getByText('Сохранить',{selector:'button'}));
  expect(screen.queryByRole('region',{name:'Согласование'})).toBeNull();
  expect(screen.queryByRole('dialog',{name:'Планирование'})).toBeNull();
  expect(saved).toBeUndefined();
  const label=day.getAttribute('aria-label')!.split('-').reverse().join('.')+' 12:30';
- fireEvent.click(screen.getByRole('button',{name:label}));
- const reopened=within(screen.getByRole('dialog',{name:'Планирование'}));
- expect((reopened.getByRole('spinbutton',{name:'Повторов'}) as HTMLInputElement).value).toBe('3');
+ fireEvent.click(screen.getByText(label,{selector:'button'}));
+ const reopened=within(screen.getByLabelText('Планирование',{selector:'[role=dialog]'}));
+ expect((reopened.getByLabelText('Повторов') as HTMLInputElement).value).toBe('3');
  fireEvent.click(reopened.getByRole('button',{name:'Закрыть'}));
- fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
- await screen.findByRole('region',{name:'Согласование'});
+ fireEvent.click(screen.getByText('Запланировать',{selector:'button:not([role])'}));
+ await screen.findByLabelText('Согласование',{selector:'section'});
  expect(saved.common.settings.bttySchedule.at).toContain(day.getAttribute('aria-label')+'T12:30');
  expect(saved.common.settings.bttySchedule.repeat).toEqual({unit:'week',interval:2,count:3});
  expect(saved.common.settings.bttySchedule.deleteAt).toBeUndefined();
  expect(mockRequest.mock.calls.some(([path])=>path.includes('/dispatch/confirm'))).toBe(false);
- fireEvent.click(screen.getByRole('button',{name:'Вернуться к публикации'}));
+ fireEvent.click(screen.getByText('Вернуться к публикации',{selector:'button'}));
  fireEvent.click(screen.getByRole('button',{name:'Убрать дату'}));
  expect(screen.queryByRole('button',{name:label})).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'Опубликовать'}));
- await screen.findByRole('region',{name:'Согласование'});
+ fireEvent.click(screen.getByText('Опубликовать',{selector:'button:not([role])'}));
+ await screen.findByLabelText('Согласование',{selector:'section'});
  expect(saved.common.settings.bttySchedule).toBeUndefined();
  expect(mockRequest.mock.calls.some(([path])=>path.includes('/dispatch/confirm'))).toBe(false);
 });
 
 test('post planning works without an account and keeps the unsaved text when clearing the date',()=>{
  render(<SocialEditor/>);body('Черновик без каналов');
- fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
- const dialog=within(screen.getByRole('dialog',{name:'Планирование'}));
- fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+ fireEvent.click(screen.getByText('Запланировать',{selector:'button:not([role])'}));
+ const dialog=within(screen.getByLabelText('Планирование',{selector:'[role=dialog]'}));
+ fireEvent.click(dialog.getByText('Сохранить',{selector:'button'}));
  expect(screen.getByRole('button',{name:'Убрать дату'})).toBeTruthy();
  expect(screen.queryByRole('button',{name:'Опубликовать'})).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Убрать дату'}));
- expect(screen.getByRole('button',{name:'Опубликовать'})).toBeTruthy();
+ expect(screen.getByText('Опубликовать',{selector:'button:not([role])'})).toBeTruthy();
  expect(text().value).toBe('Черновик без каналов');
  expect(mockRequest.mock.calls.some(([path])=>path.includes('/review/')||path.includes('/dispatch/'))).toBe(false);
 });
 
 test('post planning shows both scheduled actions and leaves the post open when accounts are missing',()=>{
  render(<SocialEditor/>);body('Без аккаунтов');
- fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
- fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
+ fireEvent.click(screen.getByText('Запланировать',{selector:'button:not([role])'}));
+ fireEvent.click(within(screen.getByLabelText('Планирование',{selector:'[role=dialog]'})).getByText('Сохранить',{selector:'button'}));
  const arrow=screen.getByLabelText('Действия публикации',{selector:'summary'});
- const schedule=screen.getByRole('button',{name:'Запланировать'});
+ const schedule=screen.getByText('Запланировать',{selector:'button:not([role])'});
  const message='Пожалуйста, выберите аккаунты для публикации.';
  fireEvent.click(schedule);
  expect(screen.getByText(message).closest('.b-social-delivery-notice')).toBeTruthy();
@@ -563,15 +579,15 @@ test.each(['Опубликовать','Запланировать','Из мен�
  await waitFor(()=>expect(text().value).toBe('Текст'));
  const scheduled=action!=='Опубликовать';
  if(scheduled){
-   fireEvent.click(screen.getByRole('button',{name:'Запланировать'}));
-   fireEvent.click(within(screen.getByRole('dialog',{name:'Планирование'})).getByRole('button',{name:'Сохранить'}));
+   fireEvent.click(screen.getByText('Запланировать',{selector:'button:not([role])'}));
+   fireEvent.click(within(screen.getByLabelText('Планирование',{selector:'[role=dialog]'})).getByText('Сохранить',{selector:'button'}));
    expect(mockRequest.mock.calls.some(([path])=>path.includes('/review/'))).toBe(false);
  }
  if(action==='Из меню'){
    fireEvent.click(screen.getByLabelText('Действия публикации',{selector:'summary'}));
    fireEvent.click(screen.getByRole('menuitem',{name:'Запланировать'}));
- }else fireEvent.click(screen.getByRole('button',{name:action}));
- const preview=await screen.findByRole('dialog',{name:'Подтвердить тестовую отправку'},{timeout:10000});
+ }else fireEvent.click(screen.getByText(action,{selector:'button:not([role])'}));
+ const preview=await screen.findByLabelText('Подтвердить тестовую отправку',{selector:'[role=dialog]'},{timeout:10000});
  expect(preview.textContent?.includes('Сейчас')).toBe(!scheduled);
  expect(mockRequest).toHaveBeenCalledWith('/review/preview','POST',expect.objectContaining({purpose:'DISPATCH',
    schedule:expect.objectContaining({when:scheduled ? 'SCHEDULE' : 'NOW'})}));
@@ -631,7 +647,7 @@ test('one title above the body follows WordPress and YouTube in the same version
    fireEvent.change(version().getByRole('textbox',{name:'Адрес для геокодера'}),{target:{value:'Знаменское'}});
    fireEvent.change(version().getByRole('combobox',{name:'Локация'}),{target:{value:'Одинцово'}});
    expect(field().value).toBe('Общий заголовок');
-   fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+   fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
    await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
    for(const destination of saved.destinations){
      expect(destination.overrides.body).toBe('Текст');
@@ -685,7 +701,7 @@ test('editing a sibling preserves missing media, explicit empty media and remova
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(text(2).value).toBe('Текст 1'));
  body('Новый текст',2);
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  const saved=mockRequest.mock.calls.find(([,method])=>method==='PATCH')![2];
  expect(saved.destinations[0].overrides).not.toHaveProperty('media');
@@ -695,8 +711,8 @@ test('editing a sibling preserves missing media, explicit empty media and remova
  publications[0].content.media=inherited;
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(version().getByTestId('media-count').textContent).toBe('1'));
- fireEvent.click(version().getByRole('button',{name:'Удалить тестовое фото'}));
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(version().getByText('Удалить тестовое фото',{selector:'button'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  const removed=mockRequest.mock.calls.filter(([,method])=>method==='PATCH').pop()![2];
  expect(removed.destinations[0].overrides.media).toEqual([]);
@@ -712,11 +728,11 @@ test('multiple drafts without channels keep their order, media and format across
      common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides})).reverse()};
  });
  render(<SocialEditor/>);body('Первый');add();body('История',2);
- fireEvent.click(version(2).getByRole('button',{name:'Story'}));
- fireEvent.click(version(2).getByRole('button',{name:'Добавить тестовое фото'}));
- add();fireEvent.click(version(3).getByRole('button',{name:'Post'}));body('Третий',3);
+ fireEvent.click(version(2).getByLabelText('Story',{selector:'button'}));
+ fireEvent.click(version(2).getByText('Добавить тестовое фото',{selector:'button'}));
+ add();fireEvent.click(version(3).getByLabelText('Post',{selector:'button'}));body('Третий',3);
  const save=async()=>{
-   fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+   fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
    await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy(),{timeout:10000});
  };
  await save();
@@ -730,13 +746,13 @@ test('multiple drafts without channels keep their order, media and format across
  await waitFor(()=>expect(text(3).value).toBe('Третий'));
  expect(text().value).toBe('Первый');
  expect(version(2).queryByLabelText('Текст публикации')).toBeNull();
- expect(version(2).getByRole('button',{name:'Story'}).getAttribute('aria-pressed')).toBe('true');
+ expect(version(2).getByLabelText('Story',{selector:'button'}).getAttribute('aria-pressed')).toBe('true');
  expect(version(2).getByTestId('media-count').textContent).toBe('1');
  expect(version(3).getByTestId('media-count').textContent).toBe('1');
  expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(0);
- fireEvent.click(version(2).getByRole('button',{name:'Post'}));
+ fireEvent.click(version(2).getByLabelText('Post',{selector:'button'}));
  expect(text(2).value).toBe('История');
- fireEvent.click(version(2).getByRole('button',{name:'Story'}));
+ fireEvent.click(version(2).getByLabelText('Story',{selector:'button'}));
  body('Продолжение',3);await save();
  expect(saved.destinations.map((d:any)=>d.clientId)).toEqual(ids);
  pick('Редакция');await save();
@@ -747,7 +763,7 @@ test('multiple drafts without channels keep their order, media and format across
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(text(3).value).toBe('Продолжение'));
  expect(text().value).toBe('Первый');
- fireEvent.click(version(2).getByRole('button',{name:'Post'}));
+ fireEvent.click(version(2).getByLabelText('Post',{selector:'button'}));
  expect(text(2).value).toBe('История');
  expect(document.querySelectorAll('.b-social-preview-item')).toHaveLength(1);
 });
@@ -763,25 +779,25 @@ test('Story saves its media without the original post text and restores the post
  });
  render(<SocialEditor/>);pick('Редакция');body('Текст #сад https://example.org/');
  expect(version().getByRole('region',{name:'Превью ссылки'})).toBeTruthy();
- fireEvent.click(version().getByRole('button',{name:'Написать первый комментарий'}));
+ fireEvent.click(version().getByLabelText('Написать первый комментарий',{selector:'button'}));
  fireEvent.change(version().getByRole('textbox',{name:'Первый комментарий'}),{target:{value:'Комментарий'}});
- fireEvent.click(version().getByRole('button',{name:'Добавить геопозицию'}));
- const location=within(screen.getByRole('dialog',{name:'Геопозиция'}));
+ fireEvent.click(version().getByLabelText('Добавить геопозицию',{selector:'button'}));
+ const location=within(screen.getByLabelText('Геопозиция',{selector:'[role=dialog]'}));
  fireEvent.change(location.getByRole('textbox',{name:'Найти место'}),{target:{value:'Москва'}});
- fireEvent.click(location.getByRole('button',{name:'Сохранить'}));
- fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
- fireEvent.click(version().getByRole('button',{name:'Story'}));
+ fireEvent.click(location.getByText('Сохранить',{selector:'button'}));
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
+ fireEvent.click(version().getByLabelText('Story',{selector:'button'}));
  expect(version().queryByRole('textbox')).toBeNull();
  expect(version().queryByRole('region',{name:'Превью ссылки'})).toBeNull();
  expect(version().queryByLabelText('Хэштегов: 1')).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  expect(saved.destinations.map((d:any)=>[d.integrationId,d.overrides.body])).toEqual([[null,'Текст #сад https://example.org/'],['tg-one','']]);
  cleanup();mockLoaded=await mockRequest('/content/new-social');
  render(<SocialEditor contentId="loaded-social"/>);
  await waitFor(()=>expect(version().getByRole('button',{name:'Загрузить'})).toBeTruthy());
  expect(screen.queryByRole('region',{name:'Версия поста 2'})).toBeNull();
- fireEvent.click(version().getByRole('button',{name:'Post'}));
+ fireEvent.click(version().getByLabelText('Post',{selector:'button'}));
  expect(text().value).toBe('Текст #сад https://example.org/');
  expect(version().getByRole('region',{name:'Превью ссылки'})).toBeTruthy();
  expect(version().getByLabelText('Хэштегов: 1')).toBeTruthy();
@@ -811,8 +827,8 @@ test('location search saves a selected point per version and restores the map wi
  globalThis.fetch=lookup;
  try {
    render(<SocialEditor/>);
-   fireEvent.click(version().getByRole('button',{name:'Добавить геопозицию'}));
-   const dialog=within(screen.getByRole('dialog',{name:'Геопозиция'}));
+   fireEvent.click(version().getByLabelText('Добавить геопозицию',{selector:'button'}));
+   const dialog=within(screen.getByLabelText('Геопозиция',{selector:'[role=dialog]'}));
    const input=dialog.getByRole('combobox',{name:'Найти место'});
    fireEvent.change(input,{target:{value:'Садовая 15'}});
    const option=await dialog.findByRole('option',{name:/Садовая, 15 Москва/});
@@ -820,11 +836,11 @@ test('location search saves a selected point per version and restores the map wi
    expect(dialog.getByRole('option',{name:/Садовая Остановка, Москва/})).toBeTruthy();
    expect(new URL(lookup.mock.calls[0][0]).searchParams.get('q')).toBe('Садовая 15');
    fireEvent.click(option);
-   fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+   fireEvent.click(dialog.getByText('Сохранить',{selector:'button'}));
    expect(version().getByRole('img',{name:'Метка · Садовая, 15'})).toBeTruthy();
    add();
    fireEvent.click(version(2).getByRole('button',{name:'Удалить поле «Геопозиция»'}));
-   fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+   fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
    await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
    const saved=mockRequest.mock.calls.find(call=>call[1]==='PATCH')?.[2];
    expect(saved.common.settings.bttyEditorFields[0].locationPoint).toEqual({lat:55.75,lon:37.61,zoom:16,address:'Москва'});
@@ -883,7 +899,7 @@ test('first comment is separate from the post and appears only on VK, Instagram 
    render(<SocialEditor/>);
    fireEvent.click(version().getByRole('checkbox',{name:'Все'}));
    body('Публикация');
-   fireEvent.click(version().getByRole('button',{name:'Написать первый комментарий'}));
+   fireEvent.click(version().getByLabelText('Написать первый комментарий',{selector:'button'}));
    const comment='Первая строка\n#сад <b>текст</b>';
    fireEvent.change(version().getByRole('textbox',{name:'Первый комментарий'}),{target:{value:comment}});
    const cards=Array.from(document.querySelectorAll('.b-social-preview-item'));
@@ -938,7 +954,7 @@ test('saved quick buttons appear automatically in new posts and respect the proj
    fireEvent.click(version().getByRole('button',{name:'Настройки быстрых команд'}));
    const dialog=within(screen.getByRole('dialog'));
    fireEvent.change(dialog.getByLabelText('Переместить «Сделать короче»'),{target:{value:'hashtags'}});
-   fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+   fireEvent.click(dialog.getByText('Сохранить',{selector:'button'}));
    cleanup();
    render(<SocialEditor/>);
    expect(buttons()).toEqual([]);
@@ -1023,7 +1039,8 @@ test('closing a pending hashtag result ignores its late answer',async()=>{
 });
 
 test('quick settings persist custom prompts, visibility and actions after moving a command',async()=>{
- const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name,exact:true}));
+ const click=(name:string)=>fireEvent.click(screen.queryByLabelText(name,{selector:'button'}) ||
+   screen.getByText(name,{selector:'button'}));
  const input=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
  render(<SocialEditor/>);
  click('AI · Быстрые команды');
@@ -1036,7 +1053,7 @@ test('quick settings persist custom prompts, visibility and actions after moving
  fireEvent.click(screen.getByLabelText('Показывать только если в посте нет текста'));
  fireEvent.click(screen.getByLabelText('Добавить в конец'));
  click('Сохранить');
- const row=screen.getByRole('button',{name:'Новый пост'}).parentElement!;
+ const row=screen.getByText('Новый пост',{selector:'button'}).parentElement!;
  const transfer={setData:jest.fn(),effectAllowed:''};
  fireEvent.dragStart(row,{dataTransfer:transfer});
  fireEvent.drop(screen.getByLabelText('Название группы 1').closest('.b-social-quick-group')!,{dataTransfer:transfer});
@@ -1075,7 +1092,7 @@ test('format labels belong to the selected type and the platform, independent of
  expect(labels('post').every(label=>!label)).toBe(true);
  expect(socialFormatLabel({platformKey:'youtube',status:'UNAVAILABLE'},'short_video')).toBeUndefined();
  render(<SocialEditor/>);add();
- fireEvent.click(version(2).getByRole('button',{name:'Story'}));
+ fireEvent.click(version(2).getByLabelText('Story',{selector:'button'}));
  expect(version(2).getByRole('button',{name:'Аккаунт: Редакция'}).querySelector('.b-social-format-label')?.textContent).toBe('Story');
  expect(version().queryByText('Story',{selector:'.b-social-format-label'})).toBeNull();
  expect(version(2).queryByLabelText('Дополнительные инструменты')).toBeNull();
@@ -1098,7 +1115,7 @@ test('the extra tools keep independent draft attachments and do not change the b
  };
  open(/^Опрос/);
  fireEvent.change(version().getByLabelText('Вопрос'),{target:{value:'Какой цвет?'}});
- fireEvent.click(version().getByRole('button',{name:'Добавить вариант ответа'}));
+ fireEvent.click(version().getByText('Добавить вариант ответа',{selector:'button'}));
  expect(version().getByLabelText('Вариант 3')).toBeTruthy();
  open(/^Прикрепить ссылку/);
  fireEvent.change(version().getByLabelText('Адрес ссылки'),{target:{value:'https://example.org/'}});
@@ -1108,7 +1125,7 @@ test('the extra tools keep independent draft attachments and do not change the b
  fireEvent.change(version().getByLabelText('Ссылка на публикацию'),{target:{value:'https://example.org/post'}});
  open(/^Загрузить файл по ссылке/);
  expect(version().getByLabelText('Ссылка на файл')).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  expect(saved.common.body).toBe('Пост');
  expect(saved.common.settings.bttyEditorFields[0].poll.options).toHaveLength(3);
@@ -1136,21 +1153,21 @@ test('poll options, quiz answers and settings survive reordering, deletion and r
  render(<SocialEditor/>);pick('Редакция');pick('Новости');body('Что выбрать?');
  fireEvent.click(version().getByTitle('Дополнительные инструменты'));
  fireEvent.click(version().getByRole('menuitem',{name:'Опрос'}));
- const poll=()=>within(version().getByRole('region',{name:'Опрос'}));
- const check=(name:RegExp)=>fireEvent.click(poll().getByRole('checkbox',{name}));
+ const poll=()=>within(version().getByLabelText('Опрос',{selector:'section'}));
+ const check=(name:RegExp)=>fireEvent.click(poll().getByLabelText(name,{selector:'input[type=checkbox]'}));
  for (const [name,value] of [['Вопрос','Какой цвет?'],['Вариант 1','Красный'],['Вариант 2','Синий']]) {
    fireEvent.change(poll().getByLabelText(name),{target:{value}});
  }
  check(/Анонимное голосование/);check(/несколько ответов/);check(/Викторина/);check(/Результаты будут видны/);
  check(/Правильный ответ 2/);
- fireEvent.keyDown(poll().getByRole('button',{name:'Переместить вариант 2'}),{key:'ArrowUp'});
+ fireEvent.keyDown(poll().getByLabelText('Переместить вариант 2',{selector:'button'}),{key:'ArrowUp'});
  expect(poll().getByLabelText('Вариант 1')).toHaveProperty('value','Синий');
  expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',true);
  expect(screen.getAllByRole('region',{name:'Предпросмотр опроса'})).toHaveLength(2);
  expect([...document.querySelectorAll('.b-telegram-poll li')].map(e=>e.textContent)).toEqual(['Синий','Красный','Синий','Красный']);
- fireEvent.click(poll().getByRole('button',{name:'Удалить вариант 2'}));
+ fireEvent.click(poll().getByLabelText('Удалить вариант 2',{selector:'button'}));
  expect(poll().queryByLabelText('Вариант 2')).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  expect(saved.common.settings.bttyEditorFields[0].poll).toEqual({question:'Какой цвет?',options:['Синий'],
    anonymous:true,multiple:true,quiz:true,correct:[0],hideResults:true});
@@ -1159,9 +1176,9 @@ test('poll options, quiz answers and settings survive reordering, deletion and r
  await waitFor(()=>expect(poll().getByLabelText('Вариант 1')).toHaveProperty('value','Синий'));
  expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',true);
  expect(poll().getByRole('checkbox',{name:/Результаты будут видны/})).toHaveProperty('checked',true);
- fireEvent.click(poll().getByRole('button',{name:'Удалить вариант 1'}));
+ fireEvent.click(poll().getByLabelText('Удалить вариант 1',{selector:'button'}));
  expect(poll().queryByLabelText('Вариант 1')).toBeNull();
- fireEvent.click(poll().getByRole('button',{name:'Добавить вариант ответа'}));
+ fireEvent.click(poll().getByText('Добавить вариант ответа',{selector:'button'}));
  expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',false);
 });
 
@@ -1177,7 +1194,7 @@ test('poll, button and repost previews follow the selected account and disappear
  expect(preview.getByText('https://example.org/post')).toBeTruthy();
  expect(preview.getByText('Нет голосов')).toBeTruthy();
  expect(preview.getByRole('article',{name:'Опрос Telegram'}).textContent).toContain('Выбор');
- fireEvent.click(version().getByRole('button',{name:'Story'}));
+ fireEvent.click(version().getByLabelText('Story',{selector:'button'}));
  expect(screen.queryByRole('region',{name:'Предпросмотр опроса'})).toBeNull();
  expect(screen.queryByText('Читать')).toBeNull();
 });
@@ -1234,7 +1251,7 @@ test('save and reopen keep group order, even when both editors have identical te
      common:{content:saved?.common},publications:(saved?.destinations||[]).map((d:any)=>({...d,kind:'STANDALONE',id:d.clientId,content:d.overrides})).reverse()};
  });
  render(<SocialEditor/>);body('Текст');pick('Новости');pick('Редакция');add();pick('Новости',2);
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(saved?.destinations).toHaveLength(2));
  const rows=saved.destinations;
  expect(rows.map((d:any)=>d.overrides.body)).toEqual(['Текст','Текст']);
@@ -1268,7 +1285,7 @@ test('moving the only saved channel keeps its identity and the unassigned text o
  await waitFor(()=>expect(text().value).toBe('Исходный'));
  fireEvent.click(version().getByRole('checkbox',{name:/Закрепить/}));
  add();body('Сокращённый',2);pick('Редакция',2);
- fireEvent.click(screen.getByRole('button',{name:'В черновик'}));
+ fireEvent.click(screen.getByText('В черновик',{selector:'button'}));
  await waitFor(()=>expect(screen.getByText('Сохранено')).toBeTruthy());
  expect(saved.destinations).toHaveLength(1);
  expect(saved.destinations[0].clientId).toBe('saved-channel');
@@ -1307,7 +1324,7 @@ test('native sortable mount echoes do not dirty a saved item; media reorder and 
 test('a retained media callback only updates its own editor after a text change',()=>{
  render(<SocialEditor/>);pick('Редакция');add();pick('Новости',2);
  body('Правка до выбора фото');
- fireEvent.click(version().getByRole('button',{name:'Добавить тестовое фото'}));
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
  expect(version(2).getByTestId('media-count').textContent).toBe('0');
  expect(text().value).toBe('Правка до выбора фото');
  expect(version().getByTestId('media-count').textContent).toBe('1');

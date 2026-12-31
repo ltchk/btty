@@ -77,7 +77,7 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
   function inline(node: SocialPostNode, withinCode = false): Piece {
     const tag = node.tagName || '';
     if (node.nodeName === '#text') {
-      const text = (node.value || '').replace(/\u00a0/g, ' ');
+      const text = telegram ? node.value || '' : (node.value || '').replace(/\u00a0/g, ' ');
       return { text, html: escapeHtml(text), runs: node.source && text ? [{ node: node.source, start: 0, end: text.length }] : [] };
     }
     if (tag === 'br') return { text: '\n', html: wordpress ? '<br>' : '\n', runs: [] };
@@ -99,16 +99,31 @@ export function layoutSocialPost(nodes: readonly SocialPostNode[], platform: str
     return mark ? wrap(part, mark) : part;
   }
 
-  function list(node: SocialPostNode): Piece {
+  function list(node: SocialPostNode, depth = 0): Piece {
     const ordered = node.tagName === 'ol';
     const rawStart = attribute(node, 'start') || '';
     const start = /^-?\d+$/.test(rawStart) && Number.isSafeInteger(Number(rawStart)) ? Number(rawStart) : 1;
     const items: Piece[] = [];
     for (const child of node.childNodes || []) {
       if (child.tagName !== 'li') continue;
-      const item = combine((child.childNodes || []).map(n => inline(n)));
+      const nodes = child.childNodes || [];
+      const parts: Piece[] = [];
+      let line: Piece[] = [];
+      function flush() {
+        const value = combine(line);
+        if (value.text.trim()) parts.push(value);
+        line = [];
+      }
+      for (const n of nodes) {
+        if (telegram && (n.tagName === 'ol' || n.tagName === 'ul')) {
+          flush();
+          parts.push(list(n, depth + 1));
+        } else line.push(inline(n));
+      }
+      flush();
+      const item = combine(parts, '\n');
       if (!item.text.trim()) continue;
-      const prefix = ordered ? (start + items.length) + '. ' : '• ';
+      const prefix = '  '.repeat(depth) + (ordered ? (start + items.length) + '. ' : '• ');
       const row = combine([{ text: prefix, html: wordpress ? '' : prefix, runs: [] }, item]);
       items.push(wordpress ? wrap(row, 'li') : row);
     }

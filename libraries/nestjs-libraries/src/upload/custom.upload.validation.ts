@@ -19,7 +19,7 @@ export const UPLOAD_ALLOWED_MIME = new Set<string>([
 
 export function getMaxSize(mimeType: string): number {
   if (mimeType.startsWith('image/')) {
-    return 10 * 1024 * 1024; // 10 MB
+    return 30 * 1024 * 1024; // Shared library, Telegram checks its own photo limit.
   } else if (mimeType.startsWith('video/')) {
     return 1024 * 1024 * 1024; // 1 GB
   } else {
@@ -62,7 +62,7 @@ export async function uploadStreamToStorage(
   const detected = sniffed.fileType;
   if (!detected || !UPLOAD_ALLOWED_MIME.has(detected.mime)) {
     await sniffed.cancel();
-    throw new BadRequestException('Unsupported file type.');
+    throw new BadRequestException({code:'BTTY_MEDIA_TYPE_OR_SIZE'});
   }
 
   const maxSize = getMaxSize(detected.mime);

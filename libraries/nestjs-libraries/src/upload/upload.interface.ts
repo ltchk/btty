@@ -1,3 +1,4 @@
+import type { TelegramMedia } from '@gitroom/helpers/utils/telegram-plan';
 import { Readable } from 'stream';
 
 export interface UploadedStream {
@@ -5,6 +6,7 @@ export interface UploadedStream {
   originalname: string;
   path: string;
   mimetype: string;
+  inspection?: TelegramMedia;
 }
 
 export interface IUploadProvider {

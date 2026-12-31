@@ -16,6 +16,8 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { maxImageBytes, prepareHeicUploads } from './prepare-heic';
+import { errorText } from '../btty/api';
+import type { TelegramMedia } from '@gitroom/helpers/utils/telegram-plan';
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
   override async prepareUpload(fileIDs: string[]) {
@@ -30,7 +32,7 @@ export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
       const name = (f.name ?? '').toLowerCase();
       const isGif = type === 'image/gif' || name.endsWith('.gif');
 
-      return !isGif && !f.meta.convertedFromHeic;
+      return !isGif && !f.meta.convertedFromHeic && type!=='image/webp' && !name.endsWith('.webp');
     });
 
     // 2) Let @uppy/compressor do its work (convert/resize/etc)
@@ -192,7 +194,8 @@ export function useUppyUploader(props: {
       backendUrl
     );
 
-    uppy2.use(plugin, options);
+    // Match the server's two concurrent media inspections for multi-file posts.
+    uppy2.use(plugin, storageProvider==='local' && props.includeFileInfo ? {...options,limit:2} : options);
     // installed whenever the record can come back "processing", so the backend
     // decides; it passes files through untouched when the row is already ready
     if (storageProvider === 'cloudflare') {
@@ -243,13 +246,12 @@ export function useUppyUploader(props: {
       }
 
       if (result.failed?.length) {
-        toast.show(
-          t(
-            'some_files_failed_to_upload',
-            'Some files failed to upload, please try again'
-          ),
-          'warning'
-        );
+        const failed = result.failed[0];
+        const code = failed.response?.body?.code;
+        const message = props.includeFileInfo && typeof code==='string'
+          ? errorText(failed.response.status,code)
+          : t('some_files_failed_to_upload','Some files failed to upload, please try again');
+        toast.show(message,'warning');
       }
 
       props.onEnd();
@@ -264,7 +266,9 @@ export function useUppyUploader(props: {
       onUploadSuccess(sortedSuccessful.map((file) => {
         const media = storageProvider === 'local' ? file.response.body : file.response.body.saved;
         if (!props.includeFileInfo || !file.size) return media;
-        return {...media,fileInfo:{name:media.originalName || file.name,byteSize:file.size}};
+        const inspection: TelegramMedia | undefined = (media as {inspection?:TelegramMedia}).inspection;
+        return {...media,mime:inspection?.mime || file.type,inspection,
+          fileInfo:{name:media.originalName || file.name,byteSize:inspection?.byteSize || file.size}};
       }));
     });
     uppy2.on('upload-success', (file, response) => {

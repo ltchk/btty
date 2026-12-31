@@ -31,7 +31,7 @@ const removal:Record<Removal,string> = {
 const labels:Record<string,string> = {
   SUBMIT:'На согласовании', APPROVE:'Согласовано', REVOKE:'Черновик',
   DISPATCH_REQUESTED:'Ожидает публикации', DISPATCH_SENT:'Опубликовано', DISPATCH_UNKNOWN:'Результат неизвестен',
-  DISPATCH_FAILED_SAFE:'Ошибка отправки', DISPATCH_BLOCKED:'Отправка остановлена', CANCEL:'Планирование отменено',
+  TELEGRAM_PART_SENT:'Опубликована часть', DISPATCH_FAILED_SAFE:'Ошибка отправки', DISPATCH_BLOCKED:'Отправка остановлена', CANCEL:'Планирование отменено',
   PUBLISH_NOW:'Опубликовать сейчас', CARD_RUBRIC:'Обновлена рубрика', TELEGRAM_DELETED:'Удалено в Telegram',
   CARD_MOVED:'Изменена дата публикации', RESCHEDULE:'Изменена дата публикации',
   CARD_SHARE:'Изменён доступ по ссылке', CARD_REMOVED:'Удалено в Бэтти', CARD_RESTORED:'Восстановлено в Бэтти',
@@ -45,8 +45,10 @@ function History({post,zone}:{post:Post;zone:string}) {
     (!e.details.cardId || e.details.cardId===post.id)) || [];
   const rows=[
     ...revisions.map((r:any)=>({id:r.id,at:r.createdAt,label:r.number===1?'Создан черновик':'Редакция '+r.number,color:'draft'})),
-    ...events.map((e:any)=>({id:e.id,at:e.createdAt,label:labels[e.action],color:e.action==='DISPATCH_SENT'?'published':'scheduled',
-      detail:e.action==='RESCHEDULE' ? dateText(e.details.command.scheduledAt,zone) :
+    ...events.map((e:any)=>({id:e.id,at:e.createdAt,label:e.action==='DISPATCH_UNKNOWN' && e.details.messageIds?.length ? 'Опубликовано частично' : labels[e.action],color:e.action==='DISPATCH_SENT'?'published':'scheduled',
+      detail:e.details.messageIds?.length && ['DISPATCH_UNKNOWN','TELEGRAM_PART_SENT'].includes(e.action)
+        ? 'Сообщений — '+e.details.messageIds.length+' · № '+e.details.messageIds.join(', ')
+        : e.action==='RESCHEDULE' ? dateText(e.details.command.scheduledAt,zone) :
         ['DISPATCH_REQUESTED','CARD_MOVED'].includes(e.action) ? dateText(e.details.scheduledAt,zone) : e.details.rubric?.name})),
   ].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   return <div className="b-post-history">
@@ -75,7 +77,7 @@ function Stats({post}:{post:Post}) {
 function Preview({post}:{post:Post}) {
   const {backendUrl}=useVariables();
   const [device,setDevice]=useState<'mobile'|'desktop'>('mobile');
-  const media=post.media.map(m=>({id:m.id,document:m.document,fileInfo:m.fileInfo,path:backendUrl+'/btty/v1/content/'+post.contentItemId+
+  const media=post.media.map(m=>({id:m.id,document:m.document,fileInfo:m.fileInfo,mime:m.mime,path:backendUrl+'/btty/v1/content/'+post.contentItemId+
     '/asset-versions/'+m.id+'/download?filename='+m.id+(m.mime==='video/mp4'?'.mp4':'.image')}));
   return <div className="b-post-preview" data-preview-mode={device}>
     {post.platformKey==='telegram' ? <>

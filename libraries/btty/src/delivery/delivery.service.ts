@@ -9,6 +9,7 @@ import { assertContentEditable, lockContent, isTransactionConflict } from './wri
 import { BttyReviewService } from './review.service';
 import { BttySnapshotsService, conflict, Tx } from './snapshots.service';
 import { BttyDeliveryClock } from './clock';
+import { TelegramStep } from '@gitroom/helpers/utils/telegram-plan';
 import { BttyFakeProvider } from './fake-provider';
 import { assertContentMember } from '../content/access';
 import { formatSocialPost, supportsSocialPostLayout } from '@gitroom/helpers/utils/social-post-format';
@@ -87,6 +88,10 @@ export class BttyDeliveryService {
       return {contentItemId:id,approvals,commands:commands.map(({approval,...c})=>({
         ...c,channelName:c.mode==='TELEGRAM' ? (approval.snapshot as any)?.telegram?.title : undefined,
         effect:pending.find(e=>e.commandId===c.id),
+        ...(c.mode==='TELEGRAM' && c.status==='UNKNOWN' && c.attempts[0]?.externalId ? {
+          partialCount: (events.find(e=>e.action==='DISPATCH_UNKNOWN' && (e.details as any).commandId===c.id)?.details as any)?.messageIds?.length || 1,
+        } : {}),
+        retryAt:(events.find(e=>(e.details as any).commandId===c.id && (e.details as any).retryAt)?.details as any)?.retryAt,
       })),events,outcomes:outcomes.map(x=>({status:x.status,count:x._count._all}))};
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   }
@@ -147,43 +152,105 @@ export class BttyDeliveryService {
     });
   }
   private errorCode(error:any) {const response=typeof error?.getResponse==='function'?error.getResponse():null;return typeof response?.code==='string'?response.code:'BTTY_FINAL_GATE_FAILED';}
+  // Each confirmed provider call is committed independently. A later crash
+  // must leave the published prefix visible even if the outcome is unknown.
+  private async telegramProgress(tx:Tx, c:any, attemptId:string) {
+    const rows = await tx.bttyActionEvent.findMany({
+      where:{organizationId:c.organizationId,contentItemId:c.contentItemId,publicationId:c.publicationId,
+        action:'TELEGRAM_PART_SENT',details:{path:['attemptId'],equals:attemptId}},
+      select:{details:true},
+    });
+    const parts = rows.map(row=>row.details as {index:number;messageIds:number[];remoteUrl:string;leaseUntil?:string})
+      .sort((a,b)=>a.index-b.index);
+    const messageIds = parts.flatMap(part=>part.messageIds);
+    // The database forbids EXECUTING -> EXECUTING. A confirmed part
+    // extends the lease through the same append-only record as its IDs.
+    const renewal=Date.parse(parts[parts.length-1]?.leaseUntil || '');
+    const leaseUntil=Math.max(c.leaseUntil?.getTime() || 0,Number.isFinite(renewal) ? renewal : 0);
+    return {parts, messageIds, remoteUrl:parts[0]?.remoteUrl,leaseUntil};
+  }
+
   private async finish(tx:Tx,c:any,attemptId:string,result:any) {
+    if(c.mode==='TELEGRAM') {
+      const prefix = await this.telegramProgress(tx,c,attemptId);
+      const messageIds = [...prefix.messageIds,...(result.messageIds || [])];
+      if(messageIds.length) {
+        const recorded = [...new Set(messageIds)];
+        const complete = result.outcome==='SENT' && messageIds.length===recorded.length;
+        result = {...result, messageIds:recorded, externalId:String(recorded[0]),
+          remoteUrl:prefix.remoteUrl || result.remoteUrl,
+          ...(complete ? {} : {outcome:'UNKNOWN',retryStatus:'RECONCILE_REQUIRED',
+            errorCode:result.errorCode || 'BTTY_UNKNOWN_EXTERNAL_RESULT'})};
+      }
+    }
     await tx.bttyDispatchAttempt.update({where:{id:attemptId,organizationId:c.organizationId,contentItemId:c.contentItemId,commandId:c.id,claimToken:c.claimToken,status:'STARTED'},data:{status:result.outcome,completedAt:this.clock.now(),publishedAt:result.outcome==='SENT'?this.clock.now():null,
       externalId:result.externalId||null,remoteUrl:result.remoteUrl||null,errorCode:result.errorCode||null,errorMessage:result.outcome==='UNKNOWN'?'Outcome unknown; reconcile before retry.':result.errorCode?'Delivery blocked or rejected; see errorCode.':null,retryStatus:result.retryStatus||'NONE'}});
     await tx.bttyDispatchCommand.update({where:{id:c.id},data:{status:result.outcome,errorCode:result.errorCode||null,leaseUntil:null,version:{increment:1}}});
     await this.snapshots.event(tx,c.organizationId,'system:worker','DISPATCH_'+result.outcome,
-      {commandId:c.id,attemptId,errorCode:result.errorCode||null,...(c.mode==='TELEGRAM' && result.messageIds ? {messageIds:result.messageIds} : {})},
+      {commandId:c.id,attemptId,errorCode:result.errorCode||null,...(c.mode==='TELEGRAM' && result.messageIds ? {messageIds:result.messageIds} : {}),
+        ...(result.retryAfter ? {retryAfter:result.retryAfter, retryAt:new Date(this.clock.now().getTime()+result.retryAfter*1000).toISOString()} : {})},
       {id:c.publicationId,caseId:c.caseId,contentItemId:c.contentItemId});
   }
   async execute(claim:{id:string,token:string,attemptId:string}) {
     let began=false;
     const found=await this.db.bttyDispatchCommand.findUnique({where:{id:claim.id}});if(!found)return;
     try{
-      await this.db.$transaction(async tx=>{
-        await lockContent(tx,found.organizationId,found.contentItemId);
-        const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:claim.id}});
-        if(c.status!=='EXECUTING' || c.claimToken!==claim.token)return;
-        if(!c.leaseUntil || c.leaseUntil<=this.clock.now())throw conflict('BTTY_LEASE_EXPIRED');
-        // Hold the content, account and authority locks through the bounded provider call.
-        await this.snapshots.human(tx,c.organizationId,c.requestedById,true);
-        const p=await this.snapshots.publication(tx,c.organizationId,c.publicationId),s=await this.snapshots.gate(tx,c.organizationId,p,c.approvalId,c.snapshotHash,true);
-        if(!['FAKE','TELEGRAM'].includes(c.mode) || s.snapshot.target?.mode!==c.mode || c.recipientKey!==s.snapshot.target.recipientKey || c.platformKey!==s.snapshot.platform)throw conflict('BTTY_DELIVERY_MODE_MISMATCH');
-        const a=await tx.bttyDispatchAttempt.findUniqueOrThrow({where:{id:claim.attemptId}});
-        if(a.commandId!==c.id || a.claimToken!==claim.token || a.status!=='STARTED')throw conflict('BTTY_ATTEMPT_CONFLICT');
-        if(c.leaseUntil<=this.clock.now())throw conflict('BTTY_LEASE_EXPIRED');
-        if (c.mode==='TELEGRAM') {
-          if (!s.telegram || !this.snapshots.telegram || c.platformKey!=='telegram' || a.resultSource!=='TELEGRAM_API') throw conflict('BTTY_DELIVERY_MODE_MISMATCH');
-          began=true;
-          const result=await this.snapshots.telegram.send(s.telegram.botToken,s.telegram.payload,c.organizationId,s.telegram.media);
+      for (let index=0; ; index++) {
+        const more = await this.db.$transaction(async tx=>{
+          await lockContent(tx,found.organizationId,found.contentItemId);
+          const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:claim.id}});
+          if(c.status!=='EXECUTING' || c.claimToken!==claim.token)return;
+          const prefix = c.mode==='TELEGRAM' ? await this.telegramProgress(tx,c,claim.attemptId) : undefined;
+          if(prefix && prefix.parts.length!==index) return;
+          const leaseUntil=prefix?.leaseUntil ?? c.leaseUntil?.getTime();
+          if(!leaseUntil || leaseUntil<=this.clock.now().getTime())throw conflict('BTTY_LEASE_EXPIRED');
+          // Hold the content, account and authority locks through the bounded provider call.
+          await this.snapshots.human(tx,c.organizationId,c.requestedById,true);
+          const p=await this.snapshots.publication(tx,c.organizationId,c.publicationId);
+          // Re-check the whole material before the first call. The relay checks
+          // each current file against the same approved hash on every call.
+          const s=await this.snapshots.gate(tx,c.organizationId,p,c.approvalId,c.snapshotHash,index===0);
+          if(!['FAKE','TELEGRAM'].includes(c.mode) || s.snapshot.target?.mode!==c.mode || c.recipientKey!==s.snapshot.target.recipientKey || c.platformKey!==s.snapshot.platform)throw conflict('BTTY_DELIVERY_MODE_MISMATCH');
+          const a=await tx.bttyDispatchAttempt.findUniqueOrThrow({where:{id:claim.attemptId}});
+          if(a.commandId!==c.id || a.claimToken!==claim.token || a.status!=='STARTED')throw conflict('BTTY_ATTEMPT_CONFLICT');
+          if(leaseUntil<=this.clock.now().getTime())throw conflict('BTTY_LEASE_EXPIRED');
+          if (c.mode==='TELEGRAM') {
+            if (!s.telegram || !this.snapshots.telegram || c.platformKey!=='telegram' || a.resultSource!=='TELEGRAM_API') throw conflict('BTTY_DELIVERY_MODE_MISMATCH');
+            const plan: TelegramStep[] = s.telegram.payload.plan;
+            const step = plan[index];
+            if(!step || prefix!.parts.some((part,i)=>part.index!==i || part.messageIds.length!==Math.max(1,plan[i].count)))
+              throw conflict('BTTY_ATTEMPT_CONFLICT');
+            const cooldown = await tx.$queryRaw<{until:string}[]>`
+              SELECT max(e.details->>'retryAt') AS until FROM btty_action_events e
+              JOIN btty_dispatch_commands d ON d.id=e.details->>'commandId' AND d."organizationId"=e."organizationId"
+              WHERE e."organizationId"=${c.organizationId} AND d."recipientKey"=${c.recipientKey}
+              AND e.action IN ('DISPATCH_FAILED_SAFE','DISPATCH_UNKNOWN') AND e.details ? 'retryAt'`;
+            const until = Date.parse(cooldown[0]?.until);
+            if(until>this.clock.now().getTime()) {
+              await this.finish(tx,c,a.id,{outcome:'FAILED_SAFE',errorCode:'BTTY_TELEGRAM_BUSY',
+                retryStatus:'SAFE_TO_RETRY',retryAfter:Math.ceil((until-this.clock.now().getTime())/1000)});
+              return;
+            }
+            began=true;
+            const result=await this.snapshots.telegram.send(s.telegram.botToken,s.telegram.payload,c.organizationId,s.telegram.media,step);
+            if(result.outcome!=='SENT' || index===plan.length-1 || result.messageIds.some(id=>prefix!.messageIds.includes(id))) {
+              await this.finish(tx,c,a.id,result);
+              return;
+            }
+            await this.snapshots.event(tx,c.organizationId,'system:worker','TELEGRAM_PART_SENT',{
+              attemptId:a.id,commandId:c.id,index,method:step.method,messageIds:result.messageIds,remoteUrl:result.remoteUrl,
+              leaseUntil:new Date(this.clock.now().getTime()+180000).toISOString(),
+            },p);
+            return true;
+          }
+          const post=p.kind==='STANDALONE' && supportsSocialPostLayout(c.platformKey)
+            ? formatSocialPost(s.revision.body,s.revision.format,c.platformKey)
+            : undefined;
+          began=true;const result=await this.fake.send(c,a,s.snapshot.target,post);
           await this.finish(tx,c,a.id,result);
-          return;
-        }
-        const post=p.kind==='STANDALONE' && supportsSocialPostLayout(c.platformKey)
-          ? formatSocialPost(s.revision.body,s.revision.format,c.platformKey)
-          : undefined;
-        began=true;const result=await this.fake.send(c,a,s.snapshot.target,post);
-        await this.finish(tx,c,a.id,result);
-      },{timeout:found.mode==='TELEGRAM' ? 160000 : 30000});
+        },{timeout:found.mode==='TELEGRAM' ? 160000 : 30000});
+        if(!more) return;
+      }
     }catch(error){
       await this.db.$transaction(async tx=>{
         await lockContent(tx,found.organizationId,found.contentItemId);const c=await tx.bttyDispatchCommand.findUniqueOrThrow({where:{id:claim.id}});
@@ -201,6 +268,7 @@ export class BttyDeliveryService {
       if(c.status!=='EXECUTING' || !c.leaseUntil || c.leaseUntil>this.clock.now())return;
       const a=await tx.bttyDispatchAttempt.findFirst({where:{commandId:c.id,claimToken:c.claimToken!,status:'STARTED'}});
       if(!a)throw conflict('BTTY_ATTEMPT_CONFLICT');
+      if(c.mode==='TELEGRAM' && (await this.telegramProgress(tx,c,a.id)).leaseUntil>this.clock.now().getTime())return;
       await this.finish(tx,c,a.id,{outcome:'UNKNOWN',errorCode:'WORKER_LEASE_EXPIRED',retryStatus:'RECONCILE_REQUIRED'});
     });
   }

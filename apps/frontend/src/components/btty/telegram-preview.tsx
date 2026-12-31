@@ -8,6 +8,7 @@ import { RichPreview } from './content';
 import { SocialLinkCard } from './social-link-preview';
 import { BttyIcon } from './icons';
 import { linkifiedPreviewBody as linkified } from './social-preview-body';
+import {telegramPlan, telegramIssues, type TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import {SocialPollPreview} from './social-poll';
 import type {SocialPoll} from './social-versions';
@@ -15,7 +16,14 @@ import {LocationMap, type PreviewLocation} from './social-location';
 import {SocialToolIcon} from './social-tool-icons';
 import {documentSize,type PostDocument} from './post-document';
 
-type PreviewMedia = {id?:string;path:string;document?:PostDocument;fileInfo?:PostDocument};
+type PreviewMedia = {id?:string;path:string;document?:PostDocument;fileInfo?:PostDocument;mime?:string;inspection?:TelegramMedia};
+export function telegramFile(file:PreviewMedia): TelegramMedia {
+  const name = file.document?.name || file.fileInfo?.name || file.path.split(/[?#]/)[0];
+  const mime = file.mime || (file.document ? 'application/pdf'
+    : /\.mp4$/i.test(name) ? 'video/mp4' : /\.webp$/i.test(name) ? 'image/webp'
+    : /\.gif$/i.test(name) ? 'image/gif' : /\.png$/i.test(name) ? 'image/png' : 'image/jpeg');
+  return {mime,byteSize:(file.document || file.fileInfo)?.byteSize,...file.inspection};
+}
 
 function albumRows(ratios:number[]) {
   const count=ratios.length;
@@ -85,16 +93,15 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
   const [created,setCreated]=useState<Date>();
   useEffect(()=>setCreated(new Date()),[]);
   const [ratio,setRatio]=useState(1);
-  const asFiles=media.some(file=>file.document);
-  const visual=asFiles ? [] : media;
-  const photo=visual.length===1&&!hasExtension(visual[0].path,'mp4')?visual[0]:undefined;
+  const post=useMemo(()=>formatSocialPost(body,format,'telegram'),[body,format]);
+  const plan=telegramPlan(media.map(telegramFile),post.text);
+  const asFiles=plan.documents;
   const photoWidth=Math.min(device==='mobile'?341.875:376.25,(device==='mobile'?332.5:376.25)*ratio);
   const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):created;
   const html=useMemo(()=>{
     if(!created)return body;
-    const post=formatSocialPost(body,format,'telegram');
     return linkified(post.message,post.format);
-  },[body,format,created]);
+  },[body,post,created]);
   const meta = <footer className="b-telegram-post-meta">
     {views!==null && <span className="b-telegram-views" title={views===undefined?'Условный счётчик в предпросмотре':'Просмотры'}>
       <span className="b-telegram-eye b-telegram-eye-desktop"><BttyIcon name="telegramView"/></span>
@@ -111,14 +118,27 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
   return <section className="b-telegram-stage" aria-label="Предпросмотр Telegram">
     <div className="b-telegram-label">Telegram</div>
     <div className="b-telegram-message-row">
-      {((!poll && !location) || body || media.length>0 || settings?.bttyAttachedLink) && <article className="b-telegram-post" data-photo={!!photo || undefined} data-media={!!visual.length || undefined} data-files={asFiles || undefined} style={photo?{width:photoWidth+(device==='mobile'?2:0)}:visual.length>1?{width:device==='mobile'?343.875:376.25}:undefined} aria-label="Публикация Telegram">
-        {tail}
-        <header className="b-telegram-channel">{name}</header>
-        {photo?<div className="b-telegram-single-photo"><PreviewPhoto src={photo.path} ratio={ratio} onRatio={setRatio}/></div>:!!visual.length&&<TelegramAlbum media={visual}/>}
-        {asFiles ? <DocumentList media={media} caption={caption}/> : caption}
-        {!media.length&&<SocialLinkCard body={body} settings={settings}/>}
-        {meta}
-      </article>}
+      {plan.issue && (media.length || body) && <div role="alert" className="b-telegram-label">{telegramIssues[plan.issue]}</div>}
+      {!plan.issue && plan.steps.length>1 && <div className="b-telegram-label" aria-label="План отправки">
+        Альбомов — {plan.albums} · Сообщений — {plan.messages}
+      </div>}
+      {((!poll && !location) || body || media.length>0 || settings?.bttyAttachedLink) && plan.steps.map(step=>{
+        const files=media.slice(step.start,step.start+step.count);
+        const visual=asFiles ? [] : files;
+        const photo=step.method==='sendPhoto' ? visual[0] : undefined;
+        const text=step.text ? caption : null;
+        return <article key={step.start} className="b-telegram-post" data-photo={!!photo || undefined} data-media={!!visual.length || undefined}
+          data-files={asFiles && !!files.length || undefined} data-method={step.method}
+          style={photo?{width:photoWidth+(device==='mobile'?2:0)}:visual.length>1?{width:device==='mobile'?343.875:376.25}:undefined}
+          aria-label="Публикация Telegram">
+          {tail}
+          <header className="b-telegram-channel">{name}</header>
+          {photo?<div className="b-telegram-single-photo"><PreviewPhoto src={photo.path} ratio={ratio} onRatio={setRatio}/></div>:!!visual.length&&<TelegramAlbum media={visual}/>}
+          {asFiles && files.length ? <DocumentList media={files} caption={text}/> : text}
+          {step.method==='sendMessage'&&<SocialLinkCard body={body} settings={settings}/>}
+          {meta}
+        </article>;
+      })}
       {children}
       {location && <article className="b-telegram-post b-telegram-location" aria-label={'Геопозиция · '+location.name}>
         {tail}

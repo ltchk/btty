@@ -11,6 +11,9 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
+import sharp from 'sharp';
+import { inspectMedia } from '@gitroom/nestjs-libraries/upload/media-inspection';
+import { telegramMediaIssue, telegramLimits, TelegramMedia } from '@gitroom/helpers/utils/telegram-plan';
 import { getMaxSize, UPLOAD_ALLOWED_MIME } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 const { fileTypeFromBuffer } = require('file-type');
 
@@ -39,7 +42,7 @@ async function postDocumentType(bytes:Buffer,name:string) {
   const mime=documents[extension];
   if (extension==='pdf') {
     if (!/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString('latin1',0,12)) ||
-        !/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1'))) throw invalid();
+        !/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1'))) throw new UnprocessableEntityException({code:'BTTY_INVALID_PDF'});
   } else if (extension==='doc' || extension==='xls') {
     // Older Word and Excel files share the compound-file header. Check the
     // stream name as well as the signature before accepting the extension.
@@ -57,6 +60,13 @@ async function postDocumentType(bytes:Buffer,name:string) {
 @Injectable()
 export class BttyAssetsService {
   constructor(private readonly db: PrismaService, private readonly editorial: BttyEditorialService) {}
+  // Inspection is bound to the immutable file. Every live gate still reads
+  // and verifies all bytes via verifyScope, even on a cache hit.
+  private readonly inspections = new Map<string, TelegramMedia>();
+  private rememberInspection(key: string, info: TelegramMedia) {
+    if (this.inspections.size >= 256) this.inspections.delete(this.inspections.keys().next().value);
+    this.inspections.set(key,info);
+  }
   private root() { return process.env.BTTY_ASSET_DIRECTORY || '/btty-assets'; }
   private async digest(file: string) {
     const h = createHash('sha256'); for await (const chunk of createReadStream(file)) h.update(chunk);
@@ -97,12 +107,45 @@ export class BttyAssetsService {
         h.update(chunk); done(null, chunk);
       } }), createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
       await verify?.(size);
+      const inspection = mime.startsWith('image/') || mime==='video/mp4' || mime==='application/pdf'
+        ? await inspectMedia(temp,mime) : undefined;
       const sha256 = h.digest('hex'), storageKey = org + '/' + sha256, target = path.join(this.root(), storageKey);
       const file = await fs.open(temp, 'r'); try { await file.sync(); } finally { await file.close(); }
       await fs.chmod(temp, 0o400);
       try { await fs.link(temp, target); } catch (e: any) { if (e.code !== 'EEXIST') throw e; if (await this.digest(target) !== sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' }); }
+      if (inspection) this.rememberInspection(storageKey,inspection);
       return { sha256, storageKey, byteSize: size, mime };
     } finally { await fs.unlink(temp).catch(() => undefined); }
+  }
+  // The original asset always remains available to other platforms. Bind
+  // Telegram's converted bytes to the same immutable version and its hash.
+  async telegramMedia(org:string, version:any, verify:boolean) {
+    const {sha256,byteSize,mime,storageKey} = version;
+    const source = {sha256,byteSize,mime};
+    const reject = (code:string)=>new UnprocessableEntityException({code:'BTTY_TELEGRAM_'+code});
+    const issue = telegramMediaIssue(source);
+    if(issue) throw reject(issue);
+    if(!verify && mime!=='image/webp') return source;
+    const file = path.join(this.root(),storageKey);
+    if(storageKey!==org+'/'+sha256) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
+    if (mime.startsWith('application/') && mime!=='application/pdf') {
+      if ((await fs.stat(file)).size!==byteSize) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
+      const bytes=await fs.readFile(file);
+      if (bytes.length!==byteSize || await postDocumentType(bytes,version.media.originalName)!==mime) throw reject('MEDIA');
+      return source;
+    }
+    const cached = verify ? this.inspections.get(storageKey) : undefined;
+    const info = cached || await inspectMedia(file,mime);
+    if (info.mime!==mime || info.byteSize!==byteSize) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
+    if (verify && !cached) this.rememberInspection(storageKey,info);
+    const problem=telegramMediaIssue(info);
+    if (problem) throw reject(problem);
+    if (mime!=='image/webp') return source;
+    const image=sharp(file,{limitInputPixels:telegramLimits.pixels,failOn:'warning'}).rotate().timeout({seconds:8});
+    const output=await image.png().toBuffer();
+    if(output.length>telegramLimits.photoBytes) throw reject('PHOTO_SIZE');
+    const converted=await this.storeBytes(org,Readable.from(output),'image/png',telegramLimits.photoBytes);
+    return {sha256:converted.sha256,byteSize:converted.byteSize,mime:converted.mime,sourceSha256:sha256};
   }
   async registerArticlePdf(org:string,actor:string,contentItemId:string,bytes:Buffer) {
     await validateArticlePdf(bytes);
@@ -193,7 +236,10 @@ export class BttyAssetsService {
   async listContent(org:string,actor:string,id:string) {
     await assertContentMember(this.db,org,actor);
     if(!await this.db.bttyContentItem.count({where:{organizationId:org,id}}))throw new NotFoundException();
-    return this.db.bttyAsset.findMany({where:{organizationId:org,contentItemId:id},include:{versions:{orderBy:{number:'desc'},include:{media:{select:{type:true,originalName:true,alt:true}}}}},take:100});
+    const assets=await this.db.bttyAsset.findMany({where:{organizationId:org,contentItemId:id},include:{versions:{orderBy:{number:'desc'},include:{media:{select:{type:true,originalName:true,alt:true}}}}},take:100});
+    return assets.map(asset=>({...asset,versions:asset.versions.map(version=>({
+      ...version,inspection:this.inspections.get(version.storageKey),
+    }))}));
   }
   async downloadContent(org:string,actor:string,itemId:string,id:string) {
     await assertContentMember(this.db,org,actor);

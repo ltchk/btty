@@ -1,3 +1,4 @@
+import { inspectMedia } from './media-inspection';
 import { IUploadProvider, UploadedStream } from './upload.interface';
 import { createWriteStream, mkdirSync, unlink, writeFileSync } from 'fs';
 import { resolve, sep } from 'path';
@@ -118,8 +119,10 @@ export class LocalStorage implements IUploadProvider {
       }
 
       const { filename, filePath, path } = this.newFilePath(ext);
+      let inspection: UploadedStream['inspection'];
       try {
         await pipeline(stream, createWriteStream(filePath));
+        if (mimetype.startsWith('image/') || mimetype==='video/mp4') inspection=await inspectMedia(filePath,mimetype);
       } catch (err) {
         // Don't leave a truncated file behind (size cap hit, remote closed, ...)
         await this.removeFile(filePath).catch(() => {});
@@ -131,6 +134,7 @@ export class LocalStorage implements IUploadProvider {
         path,
         mimetype,
         originalname: filename,
+        inspection,
       };
     } catch (err) {
       console.error('Error streaming file to Local Storage:', err);

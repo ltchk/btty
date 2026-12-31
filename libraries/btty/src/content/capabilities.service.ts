@@ -30,7 +30,7 @@ export class BttyCapabilitiesService {
   // The current native auth record does not persist account_type. A code
   // branch for Stories alone cannot verify eligibility of a specific account.
   const unverifiedFormats:AccountCapabilities['formats']=provider.identifier.startsWith('instagram')?['story']:[];
-  return {...base,status:'VERIFIED',formats:formats[provider.identifier].filter(f=>!unverifiedFormats.includes(f)),unverifiedFormats,reason:unverifiedFormats.length?'Тип аккаунта для историй не подтверждён сохранёнными данными подключения.':''};
+  return {...base,status:'VERIFIED',formats:account.providerIdentifier==='telegram' && account.internalId?.startsWith('btty:telegram:') ? ['post'] : formats[provider.identifier].filter(f=>!unverifiedFormats.includes(f)),unverifiedFormats,reason:unverifiedFormats.length?'Тип аккаунта для историй не подтверждён сохранёнными данными подключения.':''};
  }
  async list(tx:Prisma.TransactionClient,org:string){
   const rows=await tx.integration.findMany({where:{organizationId:org,deletedAt:null},select:channelProjection,orderBy:{id:'asc'}});

@@ -1,20 +1,15 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { readFileSync } from 'node:fs';
+import { telegramPlan, telegramSettingsIssue, TelegramStep } from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
 import { revisionContent } from '../content/revision-writer';
 
 const reject = (code: string) => new UnprocessableEntityException({ code: 'BTTY_TELEGRAM_' + code });
 type Attachment = { sha256: string; mime: string; byteSize: number; filename?:string };
-const maxBytes: Record<string, number> = {
-  'image/jpeg': 10 * 1024 ** 2, 'image/png': 10 * 1024 ** 2, 'video/mp4': 50 * 1024 ** 2,
-  'application/pdf':50 * 1024 ** 2, 'application/msword':50 * 1024 ** 2, 'application/vnd.ms-excel':50 * 1024 ** 2,
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':50 * 1024 ** 2,
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':50 * 1024 ** 2,
-};
 const unknown = {
-  outcome: 'UNKNOWN', errorCode: 'BTTY_UNKNOWN_EXTERNAL_RESULT', retryStatus: 'RECONCILE_REQUIRED',
+  outcome: 'UNKNOWN' as const, errorCode: 'BTTY_UNKNOWN_EXTERNAL_RESULT', retryStatus: 'RECONCILE_REQUIRED',
 };
 
 @Injectable()
@@ -62,23 +57,21 @@ export class BttyTelegramPublisher {
     const shared = revisionContent(head).settings;
     const index = shared.bttyPostVersions?.findIndex((group: string[]) => group.includes(publication.variantKey));
     const extras = shared.bttyEditorFields?.[index];
-    if (extras && Object.values(extras).some(Boolean) ||
-        Object.entries(content.settings).some(([key, value]) => key !== 'disable_sound' && value !== false)) {
-      throw reject('UNSUPPORTED');
-    }
-    if (media.length !== content.media.length || media.length > 10 || media.some(file =>
-      !Object.prototype.hasOwnProperty.call(maxBytes, file.mime) || file.byteSize < 1 || file.byteSize > maxBytes[file.mime])) {
-      throw reject('MEDIA');
-    }
-    const asFiles=media.some(file=>file.mime.startsWith('application/'));
+    const unsupported = telegramSettingsIssue(content.settings, extras);
+    if (unsupported) throw reject(unsupported);
+    if (media.length !== content.media.length) throw reject('MEDIA');
+    const post = formatSocialPost(content.body, content.format, 'telegram');
+    const plan = telegramPlan(media, post.text);
+    if (plan.issue) throw reject(plan.issue);
+    const asFiles = plan.documents;
     if (media.some(file=>!!file.filename!==asFiles)) {
       throw reject('DOCUMENT_GROUP');
     }
-    const post = formatSocialPost(content.body, content.format, 'telegram');
-    if ((!media.length && !post.text.trim()) || post.text.length > (media.length ? 1024 : 4096)) throw reject('TEXT');
+    // Step positions reference the immutable, ordered attachments in the same snapshot.
     return {
       botToken, media,
       payload: {
+        plan: plan.steps,
         chatId, botId, title: account.name, username: account.profile || '',
         text: post.text.trim() ? post.message : '', parseMode: post.format, silent: content.settings.disable_sound === true,
       },
@@ -117,21 +110,35 @@ export class BttyTelegramPublisher {
     return {deleted:false,code:'BTTY_TELEGRAM_DELETE_UNKNOWN'};
   }
 
-  async send(botToken: string, payload: any, organizationId: string, media: Attachment[]) {
+  async send(botToken: string, payload: any, organizationId: string, media: Attachment[], step?: TelegramStep) {
+    if (step) {
+      media = media.slice(step.start, step.start + step.count);
+      if (media.length !== step.count) throw reject('MEDIA');
+      const {plan, ...common} = payload;
+      payload = {...common, text:step.text ? payload.text : ''};
+    }
     try {
       const result = await this.relay('send',{botToken,chat:payload.chatId,payload,
         ...(media.length ? { organizationId, media: media.map(({sha256, mime, byteSize,filename}) => ({sha256, mime, byteSize,filename})) } : {}),
       },media.length ? 130000 : 19000);
       if (['BTTY_TELEGRAM_TOKEN','BTTY_TELEGRAM_ACCESS','BTTY_TELEGRAM_RIGHTS','BTTY_TELEGRAM_BUSY',
         'BTTY_TELEGRAM_REJECTED','BTTY_TELEGRAM_UNAVAILABLE','BTTY_TELEGRAM_CHAT','BTTY_TELEGRAM_MEDIA'].includes(result.code)) {
-        return { outcome: 'FAILED_SAFE', errorCode: result.code, retryStatus: 'SAFE_TO_RETRY' };
+        return { outcome: 'FAILED_SAFE' as const, errorCode: result.code, retryStatus: 'SAFE_TO_RETRY',
+          ...(Number.isSafeInteger(result.retryAfter) && result.retryAfter > 0 ? {retryAfter:result.retryAfter} : {}) };
+      }
+      if (result.code === 'BTTY_TELEGRAM_UNKNOWN' && Array.isArray(result.messageIds) &&
+          result.messageIds.length > 0 && result.messageIds.length <= Math.max(1,media.length) &&
+          result.messageIds.every((id:number)=>Number.isSafeInteger(id) && id > 0)) {
+        const id=result.messageIds[0];
+        const path = payload.username || (payload.chatId.startsWith('-100') ? 'c/' + payload.chatId.slice(4) : '');
+        return {...unknown, messageIds:result.messageIds,remoteUrl:path ? 'https://t.me/'+path+'/'+id : null};
       }
       if (!Number.isSafeInteger(result.messageId) || result.messageId <= 0) return unknown;
       const messageIds = result.messageIds || [result.messageId];
       if (!Array.isArray(messageIds) || messageIds.length!==(media.length||1) || messageIds[0]!==result.messageId ||
           messageIds.some(id=>!Number.isSafeInteger(id)||id<=0) || new Set(messageIds).size!==messageIds.length) return unknown;
       const path = payload.username || (payload.chatId.startsWith('-100') ? 'c/' + payload.chatId.slice(4) : '');
-      return { outcome: 'SENT', messageIds, externalId: String(result.messageId),
+      return { outcome: 'SENT' as const, messageIds, externalId: String(result.messageId),
         remoteUrl: path ? 'https://t.me/' + path + '/' + result.messageId : null };
     } catch {
       return unknown;

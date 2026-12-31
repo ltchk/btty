@@ -344,7 +344,7 @@ export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComm
       {settingsOpen!==undefined && tool('Настройки публикации',<BttyIcon name="settings"/>,toggleSettings,settingsOpen)}
       <AttachmentMenu attachments={attachments} change={changeAttachments} disabled={disabled} openUpload={article?undefined:openUpload}/>
     </div>
-    {formatOpen && <PhotoFormat photos={pictures.filter(p=>!/\.mp4(?:[?#]|$)/i.test(p.path))}
+    {formatOpen && <PhotoFormat photos={pictures.filter(p=>!p.document && !/\.mp4(?:[?#]|$)/i.test(p.path))}
       disabled={disabled} apply={(media,file)=>{if(tools.current)crop(media,file);}} close={()=>setFormatOpen(false)}/>}
   </>;
 }

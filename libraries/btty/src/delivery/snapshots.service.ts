@@ -1,5 +1,5 @@
 import { hasUnfrozenMedia } from './frozen-media';
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { BttyAssetsService } from '../editorial/assets.service';
@@ -8,11 +8,13 @@ import { targetSchema } from './contracts';
 import { lockCase,lockContent } from './write-lock';
 import { BttyPublishingEligibility } from './eligibility.service';
 import { snapshotEnvelope, snapshotVersion } from '../content/snapshot-envelope';
+import { BttyTelegramPublisher } from './telegram.publisher';
 export type Tx=Prisma.TransactionClient;
 export const conflict=(code:string)=>new ConflictException({code});
 @Injectable()
 export class BttySnapshotsService {
-  constructor(readonly db:PrismaService,private readonly assets:BttyAssetsService,readonly eligibility:BttyPublishingEligibility) {}
+  constructor(readonly db:PrismaService,private readonly assets:BttyAssetsService,readonly eligibility:BttyPublishingEligibility,
+    @Optional() readonly telegram?: BttyTelegramPublisher) {}
   async human(tx:Tx,org:string,actor:string,lock=false) {
     await tx.$queryRaw`SELECT "userId" FROM "UserOrganization" WHERE "userId"=${actor} AND "organizationId"=${org} FOR SHARE`;
     const member=await tx.userOrganization.findUnique({where:{userId_organizationId:{userId:actor,organizationId:org}},include:{organization:{select:{deletedAt:true}}}});
@@ -49,11 +51,19 @@ export class BttySnapshotsService {
       : {id:p.contentItemId||p.caseId,type:'ARTICLE' as const};
     if (!owner || social && p.caseId!==null) throw conflict('BTTY_CONTENT_OWNER_MISMATCH');
     const r=await tx.bttyRevision.findUniqueOrThrow({where:{organizationId_publicationId_number:{organizationId:org,publicationId:p.id,number:p.version}}});
+    const visibility=await tx.bttyActionEvent.findFirst({
+      where:{organizationId:org,publicationId:p.id,action:{in:['CARD_REMOVED','CARD_RESTORED']},
+        AND:[{details:{path:['cardId'],equals:p.id}},{details:{path:['revisionId'],equals:r.id}}]},
+      orderBy:[{createdAt:'desc'},{id:'desc'}],select:{action:true},
+    });
+    if (visibility?.action==='CARD_REMOVED') {
+      throw conflict('BTTY_PUBLICATION_ARCHIVED');
+    }
     const content=p.kind==='MASTER' ? {title:r.title,body:r.body,format:r.format,...r.content as any}
       : {title:r.title,body:r.body,format:r.format,summary:'',hashtags:[],links:[],settings:{},media:[],...r.content as any};
     if (fingerprint(content)!==r.contentHash) throw conflict('BTTY_REVISION_HASH_MISMATCH');
     const media=(content as any).media || [];
-    const joins=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,...(social?{contentItemId:p.contentItemId}:{caseId:p.caseId}),revisionId:r.id},orderBy:{position:'asc'},include:{assetVersion:true}});
+    const joins=await tx.bttyRevisionAsset.findMany({where:{organizationId:org,...(social?{contentItemId:p.contentItemId}:{caseId:p.caseId}),revisionId:r.id},orderBy:{position:'asc'},include:{assetVersion:{include:{media:{select:{originalName:true,type:true}}}}}});
     if (fingerprint(media)!==fingerprint(joins.map(x=>({assetVersionId:x.assetVersionId,cover:x.cover})))) throw conflict('BTTY_MEDIA_REFERENCE_MISMATCH');
     if (verifyBytes) {
       const images=joins.filter(x=>x.assetVersion.mime.startsWith('image/')).map(x=>x.assetVersionId);
@@ -67,6 +77,24 @@ export class BttySnapshotsService {
       else await this.assets.verify(org,p.caseId,media.map((m:any)=>m.assetVersionId));
     }
     const target=targetSchema.safeParse(p.deliveryConfig);
+    const live = target.success && target.data.mode === 'TELEGRAM';
+    if (live && !this.telegram) throw conflict('BTTY_TELEGRAM_UNAVAILABLE');
+    // Telegram requires a single media type per document album. Freeze the
+    // names of its visual files too, including the names used on delivery.
+    const asFiles=live && joins.some(x=>x.assetVersion.media.type==='document');
+    const attachments = joins.map(x=>{
+      const {media:file,mime,sha256,byteSize}=x.assetVersion;
+      let filename=file.type==='document' ? file.originalName : null;
+      if (asFiles && file.type!=='document') {
+        const ext=mime==='image/png' ? 'png' : mime==='video/mp4' ? 'mp4' : 'jpg';
+        const name=file.originalName || '';
+        filename=/^[^\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]+\.(?:jpe?g|png|mp4)$/i.test(name)
+          && Buffer.byteLength(name)<=255 ? name : 'file-'+(x.position+1)+'.'+ext;
+      }
+      return {assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,
+        sha256,byteSize,mime,...(filename ? {filename} : {})};
+    });
+    const telegram = live ? await this.telegram!.prepare(tx,org,p,r,attachments) : undefined;
     let masterRevision:any=null;
     if (!social) {
       const master=await tx.bttyPublication.findUniqueOrThrow({where:{organizationId_caseId_variantKey:{organizationId:org,caseId:p.caseId,variantKey:'master'}}});
@@ -76,8 +104,9 @@ export class BttySnapshotsService {
     const snapshot=snapshotEnvelope({...(p.integrationId?{integrationId:p.integrationId}:{}),organizationId:org,caseId:p.caseId,publicationId:p.id,revisionId:r.id,contentHash:r.contentHash,
       platform:p.kind==='MASTER'?'wordpress':p.platformKey,format:p.kind==='MASTER'?'article':p.formatKey,
       plannedAt:p.plannedAt?.toISOString()||null,target:target.success?target.data:null,
-      media:joins.map(x=>({assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,sha256:x.assetVersion.sha256,byteSize:x.assetVersion.byteSize,mime:x.assetVersion.mime}))},owner,envelopeVersion||(social||p.integrationId?2:1));
-    return {snapshot,hash:fingerprint(snapshot),fresh,masterRevisionId:masterRevision?.id||null,revision:r};
+      ...(telegram ? {telegram:telegram.payload} : {}),
+      media:attachments},owner,envelopeVersion||(social||p.integrationId?2:1));
+    return {snapshot,hash:fingerprint(snapshot),fresh,masterRevisionId:masterRevision?.id||null,revision:r,telegram};
   }
   async gate(tx:Tx,org:string,p:any,approvalId:string,expectedHash:string,verifyBytes:boolean) {
     const eligibility=await this.eligibility.check(tx,org,p);

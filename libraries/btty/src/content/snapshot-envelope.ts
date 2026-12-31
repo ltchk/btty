@@ -8,12 +8,22 @@ const fields = {
   platform: identity, format: identity, plannedAt: z.string().datetime().nullable(),
   target: targetSchema.nullable(),
   media: z.array(z.object({ assetVersionId: identity, position: z.number().int().nonnegative(),
-    cover: z.boolean(), sha256: z.string().regex(/^[a-f0-9]{64}$/), byteSize: z.number().int().nonnegative(), mime: identity }).strict()),
+    cover: z.boolean(), sha256: z.string().regex(/^[a-f0-9]{64}$/), byteSize: z.number().int().nonnegative(), mime: identity,
+    filename: z.string().min(1).max(255).optional() }).strict()),
 };
 const v1 = z.object({ ...fields, caseId: identity }).strict();
+const telegram = z.object({
+  chatId: z.string().regex(/^-[1-9]\d{0,15}$/), botId: z.string().regex(/^[1-9]\d{0,15}$/),
+  title: identity, username:z.string(), text: z.string(), parseMode:z.enum(['html','text']),
+  silent:z.boolean(),
+}).strict();
 const v2 = z.object({ ...fields, snapshotVersion: z.literal(2), contentItemId: identity,
+  telegram:telegram.optional(),
   integrationId: identity.optional(), contentItemType: z.enum(['ARTICLE', 'SOCIAL']) }).strict().refine(value =>
-    value.contentItemType === 'SOCIAL' ? value.caseId === null : value.caseId !== null);
+    (value.contentItemType === 'SOCIAL' ? value.caseId === null : value.caseId !== null) &&
+    (value.target?.mode === 'TELEGRAM'
+      ? value.platform === 'telegram' && !!value.telegram && (!!value.telegram.text.trim() || value.media.length > 0)
+      : !value.telegram));
 
 // V1 is deliberately untagged. Never normalize/rewrite a stored approval:
 // parsing validates it, while callers retain the original serialized object.

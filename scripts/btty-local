@@ -12,23 +12,46 @@ if [ ! -f .secrets/dev.env ]; then
   exit 1
 fi
 BTTY_BUILD_REVISION=$(git rev-parse --verify HEAD)
+BTTY_LOCAL_IMAGE=
 case "$BTTY_ACTION" in
   up|restart)
-    # Host launcher and documentation changes alone need no image rebuild.
-    if ! docker image inspect "btty/postiz-local:source-$BTTY_BUILD_REVISION" >/dev/null 2>&1; then
-      BTTY_BUILD_REVISION=$(git log -1 --format=%H HEAD -- . ':!*.md' ':!scripts/btty-local')
+    if [ -f .local/active-telegram-build ] && [ -f .secrets/telegram-relay ]; then
+      read -r base stamp < .local/active-telegram-build
+      if [ "$base" = "$BTTY_BUILD_REVISION" ]; then
+        case "$stamp" in
+          ''|*[!0-9a-f]*) echo 'Invalid local build ID.' >&2; exit 1 ;;
+        esac
+        BTTY_LOCAL_IMAGE="btty/postiz-local:telegram-$stamp"
+        actual=$(docker image inspect "$BTTY_LOCAL_IMAGE" --format '{{index .Config.Labels "btty.local.working-tree"}}')
+        if [ "$actual" != "$stamp" ]; then
+          echo 'The local Telegram image does not match the selected build.' >&2
+          exit 1
+        fi
+      fi
     fi
-    revision=$(docker image inspect "btty/postiz-local:source-$BTTY_BUILD_REVISION" \
-      --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
-    if [ "$revision" != "$BTTY_BUILD_REVISION" ]; then
-      echo 'The local image does not match the source revision.' >&2
-      exit 1
+    if [ -z "$BTTY_LOCAL_IMAGE" ]; then
+      # Host launcher and documentation changes alone need no image rebuild.
+      if ! docker image inspect "btty/postiz-local:source-$BTTY_BUILD_REVISION" >/dev/null 2>&1; then
+        BTTY_BUILD_REVISION=$(git log -1 --format=%H HEAD -- . ':!*.md' ':!scripts/btty-local')
+      fi
+      revision=$(docker image inspect "btty/postiz-local:source-$BTTY_BUILD_REVISION" \
+        --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+      if [ "$revision" != "$BTTY_BUILD_REVISION" ]; then
+        echo 'The local image does not match the source revision.' >&2
+        exit 1
+      fi
     fi
     ;;
 esac
 export BTTY_BUILD_REVISION
 
 btty_compose() {
+  if [ -n "$BTTY_LOCAL_IMAGE" ]; then
+    set -- -f ".local/build-telegram-$stamp/activate.yaml" "$@"
+  fi
+  if [ -f .secrets/telegram-relay ]; then
+    set -- -f infra/local/telegram.compose.yaml "$@"
+  fi
   if [ -f .secrets/polza-14007/project.env ]; then
     set -- --env-file .secrets/polza-14007/project.env -f infra/local/polza.compose.yaml "$@"
   fi
@@ -47,6 +70,7 @@ start_stack() {
     --namespace default --address temporal:7233 >/dev/null
 
   set -- app
+  if [ -f .secrets/telegram-relay ]; then set -- "$@" telegram; fi
   if [ -f .secrets/polza-14007/project.env ]; then set -- "$@" polza; fi
   btty_compose up -d --no-build --pull never --wait --wait-timeout 720 "$@"
   # Confirm all four endpoints now, independently of Docker's last probe.

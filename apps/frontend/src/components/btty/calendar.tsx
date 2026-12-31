@@ -215,7 +215,9 @@ export function EditorialCalendar() {
                       c.publication.case?.title ||
                       c.revision.title}
                   </h3>
-                  <Status group="delivery" value={c.status} />
+                  {c.mode === 'TELEGRAM' && c.status === 'SENT'
+                    ? <strong>Опубликовано в Telegram · {c.publication.integration?.name}</strong>
+                    : <Status group="delivery" value={c.status} />}
                 </div>
                 <p>
                   {platforms[c.platformKey] || c.platformKey} ·{' '}
@@ -234,7 +236,7 @@ export function EditorialCalendar() {
                 <p className="b-muted">
                   {c.mode === 'FAKE'
                     ? 'Тестовый провайдер · не реальная публикация'
-                    : 'Ручная отметка пользователя'}
+                    : c.mode === 'TELEGRAM' ? 'Через бота Telegram' : 'Ручная отметка пользователя'}
                 </p>
                 {c.status === 'UNKNOWN' && (
                   <p className="b-alert">

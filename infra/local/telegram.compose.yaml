@@ -1,0 +1,21 @@
+services:
+  app:
+    volumes:
+      - ./.secrets/telegram-relay:/run/secrets/telegram-relay:ro
+  telegram:
+    image: btty/postiz-local:source-${BTTY_BUILD_REVISION:-local}
+    pull_policy: never
+    platform: linux/amd64
+    entrypoint: [node, /app/infra/local/telegram-relay.cjs]
+    volumes:
+      - ./.secrets/telegram-relay:/run/secrets/telegram-relay:ro
+      - btty-assets:/btty-assets:ro
+    networks: [btty, telegram_out]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.25
+    restart: unless-stopped
+networks:
+  telegram_out: {}

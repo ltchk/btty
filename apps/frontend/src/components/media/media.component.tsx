@@ -734,6 +734,7 @@ export const MediaBox: FC<{
 };
 export const MultiMediaComponent: FC<{
   compact?: boolean;
+  renderAttachment?: (file:{id:string;path:string})=>React.ReactNode;
   thumbnailRatios?: Record<string,number>;
   beforeTools?: React.ReactNode;
   pendingMedia?: React.ReactNode;
@@ -904,11 +905,13 @@ export const MultiMediaComponent: FC<{
               delayOnTouchOnly={true}
               touchStartThreshold={4}
             >
-              {currentMedia.map((media, index) => (
+              {currentMedia.map((media, index) => {
+                const attachment=props.renderAttachment?.(media);
+                return (
                   <div key={media.id} data-media-id={media.id} style={props.thumbnailRatios?{aspectRatio:props.thumbnailRatios[media.path]||1}:undefined} className={clsx(props.thumbnailRatios&&'b-social-media-thumb',"cursor-pointer rounded-[5px] w-[40px] h-[40px] mobile:w-[60px] mobile:h-[60px] mobile:rounded-[8px] border-2 mobile:border-0 border-tableBorder relative flex transition-all")}>
                     {!props.thumbnailRatios&&<DragHandleIcon className="z-[20] dragging absolute pe-[1px] pb-[3px] -start-[4px] -top-[4px] cursor-move" />}
 
-                    <div className="w-full h-full relative group">
+                    {attachment || <div className="w-full h-full relative group">
                       <div
                         onClick={async () => {
                           modals.openModal({
@@ -954,14 +957,15 @@ export const MultiMediaComponent: FC<{
                           src={mediaDirectory.set(media?.path)}
                         />
                       )}
-                    </div>
+                    </div>}
 
                     <CloseCircleIcon
                       onClick={clearMedia(index)}
                       className="b-social-media-control absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
                     />
                   </div>
-              ))}
+                );
+              })}
             </ReactSortable>
           )}
           {props.pendingMedia}

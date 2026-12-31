@@ -16,9 +16,11 @@ export class BttyDeliveryController {
   @Post('/review/confirm') confirm(@Req() r:any,@Body() b:unknown){return this.review.confirm(r.org.id,r.user.id,b);}
   @Get('/publications/:id/review-history') history(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.review.history(r.org.id,uuid(id),p.limit,p.offset);}
   @Post('/dispatch/confirm') dispatch(@Req() r:any,@Body() b:unknown){return this.delivery.confirm(r.org.id,r.user.id,b);}
+  @Post('/dispatch/telegram/confirm') telegram(@Req() r:any,@Body() b:unknown){return this.delivery.confirm(r.org.id,r.user.id,b,true);}
   @Get('/publications/:id/dispatches') commands(@Req() r:any,@Param('id') id:string,@Query() q:unknown){const p=parse(pageSchema,q);return this.delivery.list(r.org.id,uuid(id),p.limit,p.offset);}
   @Get('/dispatch/:id') get(@Req() r:any,@Param('id') id:string){return this.delivery.command(r.org.id,uuid(id));}
   @Post('/dispatch/:id/cancel') cancel(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.delivery.action(r.org.id,r.user.id,uuid(id),b,'CANCEL');}
+  @Post('/dispatch/:id/publish-now') publishNow(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.delivery.action(r.org.id,r.user.id,uuid(id),b,'PUBLISH_NOW');}
   @Post('/dispatch/:id/reschedule') reschedule(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.delivery.action(r.org.id,r.user.id,uuid(id),b,'RESCHEDULE');}
   @Post('/dispatch/:id/retry') retry(@Req() r:any,@Param('id') id:string,@Body() b:unknown){return this.delivery.action(r.org.id,r.user.id,uuid(id),b,'RETRY');}
 }

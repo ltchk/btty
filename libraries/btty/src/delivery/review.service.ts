@@ -32,8 +32,9 @@ export class BttyReviewService {
       }
       let s=await this.snapshots.snapshot(tx,org,p,false);
       const delivery=data.purpose==='DISPATCH'?await tx.bttyDispatchCommand.findMany({where:{organizationId:org,publicationId:p.id,status:{in:['READY','EXECUTING','SENT','UNKNOWN','MANUAL_RECORDED']}},select:{id:true,status:true,version:true},orderBy:{id:'asc'}}):[];
-      if(data.purpose==='DISPATCH')reason=!s.fresh?'STALE':s.snapshot.target?.mode!=='FAKE'?'MANUAL_OR_UNCONFIGURED':p.editorialStatus!=='APPROVED' || !p.activeApprovalId?'UNAPPROVED':delivery.length?'DELIVERY_ALREADY_COMMITTED':null;
+      if(data.purpose==='DISPATCH')reason=!s.fresh?'STALE':!['FAKE','TELEGRAM'].includes(s.snapshot.target?.mode)?'MANUAL_OR_UNCONFIGURED':p.editorialStatus!=='APPROVED' || !p.activeApprovalId?'UNAPPROVED':delivery.length?'DELIVERY_ALREADY_COMMITTED':null;
       else if(['APPROVE','MANUAL_RECORD'].includes(data.purpose)&&!s.snapshot.target){if(data.selection.kind==='SELECTED')throw conflict('BTTY_RECIPIENT_REQUIRED');reason='RECIPIENT_REQUIRED';}
+      if (s.snapshot.target?.mode==='TELEGRAM' && delivery.length) throw conflict('BTTY_DELIVERY_DUPLICATE');
       else if(data.selection.kind!=='SELECTED' && !s.fresh)reason='STALE';
       if(verifyBytes && !reason && s.fresh)s=await this.snapshots.snapshot(tx,org,p,true);
       const row={publicationId:p.id,contentItemId:p.contentItemId,caseId:p.caseId,version:p.version,reviewVersion:p.reviewVersion,deliveryVersion:p.deliveryVersion,
@@ -96,6 +97,8 @@ export class BttyReviewService {
       if(p.kind==='STANDALONE' && p.platformKey===null)throw conflict('BTTY_ACCOUNT_REQUIRED');
       if(p.version!==data.expectedVersion||p.deliveryVersion!==data.expectedDeliveryVersion)throw conflict('BTTY_VERSION_CONFLICT');
       const integrationId=data.integrationId??p.integrationId;
+      if (data.target.mode==='TELEGRAM' && (p.kind!=='STANDALONE' || p.platformKey!=='telegram' ||
+          p.integrationId!==integrationId || data.target.recipientKey!=='telegram:'+integrationId)) throw conflict('BTTY_ACCOUNT_MISMATCH');
       if(integrationId){const c=await tx.integration.findFirst({where:{organizationId:org,id:integrationId,deletedAt:null},select:{providerIdentifier:true}});if(!c||c.providerIdentifier!==(p.kind==='MASTER'?'wordpress':p.platformKey))throw conflict('BTTY_ACCOUNT_MISMATCH');}
       if(fingerprint(p.deliveryConfig)===fingerprint(data.target)&&integrationId===p.integrationId)return p;
       const result=await tx.bttyPublication.update({where:{id},data:{integrationId,deliveryConfig:data.target,deliveryVersion:{increment:1},activeApprovalId:null,editorialStatus:'DRAFT'}});

@@ -33,6 +33,8 @@ export const errorText = (status: number, code = '') => {
     return 'Перечень устарел. Откройте новый просмотр перед подтверждением.';
   if (code === 'BTTY_SCHEDULE_IN_PAST')
     return 'Выберите время публикации в будущем.';
+  if (code === 'BTTY_SCHEDULE_RECONFIRM_REQUIRED')
+    return 'Измените дату в редакторе и проверьте настройки расписания.';
   if (code === 'BTTY_PLAN_SELECTION_MISMATCH')
     return 'Расписание должно быть заполнено для каждого выбранного материала.';
   if (code === 'BTTY_APPROVAL_REQUIRED')
@@ -40,6 +42,23 @@ export const errorText = (status: number, code = '') => {
   if (code === 'BTTY_TIMEZONE_OFFSET_MISMATCH')
     return 'Выбранное время не соответствует часовому поясу.';
   const guidance: Record<string, string> = {
+    BTTY_TELEGRAM_TOKEN: 'Проверьте токен бота в @BotFather.',
+    BTTY_TELEGRAM_CHAT: 'Укажите ссылку на канал или группу в Telegram.',
+    BTTY_TELEGRAM_INVITE: 'Для приватного канала или группы скопируйте ссылку на любое сообщение внутри чата.',
+    BTTY_TELEGRAM_ACCESS: 'Проверьте адрес и убедитесь, что бот добавлен в канал или группу.',
+    BTTY_TELEGRAM_RIGHTS: 'У бота нет права публиковать сообщения. Проверьте его права в Telegram.',
+    BTTY_TELEGRAM_UNAVAILABLE: 'Не удалось связаться с Telegram. Повторите попытку позже.',
+    BTTY_TELEGRAM_BUSY: 'Telegram ограничил частоту запросов. Повторите попытку позже.',
+    BTTY_TELEGRAM_CONFLICT: 'Этот идентификатор уже занят другим аккаунтом проекта.',
+    BTTY_TELEGRAM_UNSUPPORTED: 'Выберите формат «Пост» и уберите дополнительные действия, повторы и удаление по расписанию.',
+    BTTY_TELEGRAM_MEDIA: 'Для Telegram выберите до 10 файлов. Фото JPEG или PNG до 10 МБ, видео MP4 и документы до 50 МБ.',
+    BTTY_TELEGRAM_DOCUMENT_GROUP: 'Проверьте имена вложений и сохраните пост ещё раз.',
+    BTTY_TELEGRAM_TEXT: 'Для Telegram нужен текст до 4096 символов или вложения с подписью до 1024 символов.',
+    BTTY_TELEGRAM_REJECTED: 'Telegram отклонил публикацию. Проверьте текст, форматирование и файлы.',
+    BTTY_TELEGRAM_DELETE_UNKNOWN: 'Telegram не подтвердил удаление. Проверьте сообщение в канале.',
+    BTTY_TELEGRAM_DELETE_EXPIRED: 'Telegram разрешает удалять сообщения через бота в течение 48 часов.',
+    BTTY_TELEGRAM_ALBUM_IDS_MISSING: 'Для этого альбома сохранён только номер первого сообщения. Удалите альбом в Telegram.',
+    BTTY_UNKNOWN_EXTERNAL_RESULT: 'Проверьте канал в Telegram перед повторной отправкой. Подтверждение публикации не получено.',
     BTTY_POLZA_DISABLED: 'Polza.ai не подключена для этого проекта.',
     BTTY_POLZA_LIMIT: 'Проверьте баланс и лимит ключа Polza.ai.',
     BTTY_POLZA_BUSY: 'Запрос уже выполняется или превышен лимит частоты. Повторите позже.',

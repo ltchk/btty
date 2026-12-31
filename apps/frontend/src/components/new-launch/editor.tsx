@@ -610,6 +610,8 @@ export const Editor: FC<{
   hideEmoji?: boolean;
   textEditor?: (controls:{onFiles:(files:File[])=>void;registerCommands:(commands?:{focus:()=>void;insertText:(text:string)=>void})=>void})=>React.ReactNode;
   thumbnailRatios?: Record<string,number>;
+  uploadDocuments?: (files:File[],visual?:any[])=>void;
+  renderAttachment?: (file:{id:string;path:string})=>React.ReactNode;
   uploadProgress?: (uppy:any)=>React.ReactNode;
   mediaActions?: (controls:{upload:()=>void;paste:()=>Promise<void>})=>React.ReactNode;
   selectionExtensions?: Extensions;
@@ -676,8 +678,10 @@ export const Editor: FC<{
   // the uploader is created once, so it reads the latest value from here
   const inlineImagesRef = useRef(inlineImages);
   inlineImagesRef.current = inlineImages;
+  const mixedUpload = useRef<{files:File[];visual:File[];complete:NonNullable<typeof props.uploadDocuments>}|undefined>(undefined);
 
   const uppy = useUppyUploader({
+    includeFileInfo: !!props.uploadDocuments,
     onUploadSuccess: (result: any) => {
       const editor = editorRef?.current?.editor;
       if (inlineImagesRef.current && editor) {
@@ -685,6 +689,16 @@ export const Editor: FC<{
         return;
       }
 
+      const mixed=mixedUpload.current;
+      mixedUpload.current=undefined;
+      if (mixed) {
+        // The native uploader reports successful images in their selection order.
+        // Keep the entire batch together until the private documents are ready.
+        if (result.length===mixed.visual.length) {
+          mixed.complete(mixed.files,result);
+        }
+        return;
+      }
       appendImages(result);
     },
     allowedFileTypes: 'image/*,video/mp4',
@@ -717,8 +731,10 @@ export const Editor: FC<{
 
   const onDrop = useCallback(
     (droppedFiles: File[]) => {
-      const acceptedFiles = filterFiles(droppedFiles);
+      const documents=props.uploadDocuments ? droppedFiles.filter(file=>/\.(pdf|docx?|xlsx?)$/i.test(file.name)) : [];
+      const acceptedFiles = filterFiles(droppedFiles.filter(file=>!documents.includes(file)));
       if (!acceptedFiles.length) {
+        if (documents.length) props.uploadDocuments?.(documents);
         return;
       }
 
@@ -735,13 +751,16 @@ export const Editor: FC<{
         return;
       }
 
+      if (documents.length && props.uploadDocuments) {
+        mixedUpload.current={files:droppedFiles,visual:acceptedFiles,complete:props.uploadDocuments};
+      }
       setLoading(true);
 
       for (const file of acceptedFiles) {
         uppy.addFile(file);
       }
     },
-    [uppy, toaster, t, filterFiles]
+    [uppy, toaster, t, filterFiles,props.uploadDocuments]
   );
 
   const paste = useCallback(
@@ -1028,13 +1047,17 @@ export const Editor: FC<{
                 focusText();
               }}
             />
-            {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple accept="image/*,.heic,.heif,video/mp4" disabled={props.readOnly||loading} aria-label="Загрузить медиа истории" onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
+            {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple
+              accept={'image/*,.heic,.heif,video/mp4'+(props.uploadDocuments?',.pdf,.doc,.docx,.xls,.xlsx':'')}
+              disabled={props.readOnly||loading} aria-label={props.uploadDocuments?'Прикрепить файл':'Загрузить медиа истории'}
+              onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
             <div className={clsx('flex flex-col', flat && 'mobile:pt-[16px]')}>
               <div className="flex bg-newBgColorInner rounded-b-[6px] cursor-default">
                 {setImages && (
                   <MultiMediaComponent
                     compact={props.compact}
                     thumbnailRatios={props.thumbnailRatios}
+                    renderAttachment={props.renderAttachment}
                     pendingMedia={props.uploadProgress?.(uppy)}
                     beforeTools={props.mediaActions?.({upload:()=>{if(!props.readOnly&&!loading)mediaUploadInput.current?.click();},paste:async()=>{
                       if(props.readOnly||loading)return;

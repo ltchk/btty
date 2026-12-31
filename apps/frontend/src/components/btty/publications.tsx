@@ -181,7 +181,9 @@ export function Publications({
                           </div>
                           <div>
                             <small>Отправка</small>
-                            {p.deliveryStatus ? (
+                            {p.deliveryMode === 'TELEGRAM' && p.deliveryStatus === 'SENT' ? (
+                              <span>Опубликовано в Telegram</span>
+                            ) : p.deliveryStatus ? (
                               <Status
                                 value={p.deliveryStatus}
                                 group="delivery"

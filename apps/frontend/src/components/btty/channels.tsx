@@ -13,6 +13,7 @@ import './channels.css';
 
 type Account = {
   integrationId: string;
+  picture?: string | null;
   name: string;
   platformKey: string;
   status: 'VERIFIED' | 'UNAVAILABLE' | 'UNKNOWN';
@@ -128,15 +129,73 @@ function PlatformRow({ platform, choose }: { platform: ChannelPlatform; choose: 
   );
 }
 
-function ConnectionOptions({ platform, close, create }: {
+function TelegramConnection({ connected, back }: {
+  connected: (id: string) => void;
+  back: () => void;
+}) {
+  const { request } = useBtty();
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const token = useRef<HTMLInputElement>(null);
+
+  async function connect(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !token.current) return;
+    setError('');
+    setBusy(true);
+    try {
+      const result = await request('/channels/telegram', 'POST', {
+        botToken: token.current.value.trim(),
+        chat: address.trim(),
+      });
+      connected(result.integrationId);
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="b-telegram-connect" onSubmit={connect} autoComplete="off" onChange={() => setError('')}>
+      <p>Создайте бота в @BotFather и добавьте его в свой канал или группу.
+        Для канала назначьте бота администратором с правом публикации сообщений.</p>
+      <label className="b-telegram-field">Ссылка на канал или группу
+        <input required value={address} disabled={busy} placeholder="https://t.me/имя"
+          maxLength={256} onChange={event => setAddress(event.target.value)} />
+        <span>Для приватного чата вставьте ссылку на любое сообщение в нём.</span>
+      </label>
+      <label className="b-telegram-field">Токен бота
+        <input ref={token} type="password" required disabled={busy} autoComplete="new-password"
+          placeholder="Вставьте токен из @BotFather" maxLength={150} />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <div className="b-channels-actions">
+        <button type="button" className="b-a-button" disabled={busy} onClick={back}>Назад</button>
+        <button className="b-a-button primary" disabled={busy}>{busy ? 'Проверяем…' : 'Подключить'}</button>
+      </div>
+    </form>
+  );
+}
+
+function ConnectionOptions({ platform, close, create, connected }: {
   platform: ChannelPlatform;
   close: () => void;
   create: (name: string) => boolean;
+  connected: (id: string) => void;
 }) {
   const [selected, setSelected] = useState<ConnectionMethod>();
   const [name, setName] = useState('');
   const [error, setError] = useState(false);
   const title = platform.key === 'universal' ? 'Подключение универсального аккаунта' : 'Подключение ' + platform.name;
+  if (selected?.telegramBot) {
+    return (
+      <ChannelWindow title="Подключение Telegram через бота" close={close}>
+        <TelegramConnection connected={connected} back={() => setSelected(undefined)} />
+      </ChannelWindow>
+    );
+  }
   return (
     <ChannelWindow title={title} close={close}>
       <div className="b-channel-options">
@@ -208,6 +267,8 @@ function AccountIdentity({ channel }: { channel: Channel }) {
     <>
       <span className="b-channel-avatar" aria-hidden="true">
         {name.trim().slice(0, 2).toLocaleUpperCase('ru')}
+        {account?.picture && <img src={account.picture} alt="" key={account.picture}
+          onError={event => { event.currentTarget.hidden = true; }} />}
         <ChannelIcon platform={platformFor(channel.platformKey)} />
       </span>
       <span className="b-channel-name">
@@ -324,6 +385,7 @@ export function Channels() {
   const [preferences, setPreferences] = useState(initialPreferences);
   const [action, setAction] = useState<{ type: 'settings' | 'delete'; channel: Channel }>();
   const [storageError, setStorageError] = useState(false);
+  const [success, setSuccess] = useState(false);
   const [panel, setPanel] = useState<'help' | 'connect'>();
   const [selected, setSelected] = useState<ChannelPlatform>();
   const accounts = state.error ? [] : state.data || [];
@@ -349,6 +411,7 @@ export function Channels() {
     setPreferences(initialPreferences);
     setAction(undefined);
     setStorageError(false);
+    setSuccess(false);
     setPanel(undefined);
     setSelected(undefined);
     if (!storageKey) return;
@@ -365,6 +428,15 @@ export function Channels() {
     setAction(undefined);
     setPanel(undefined);
     setStorageError(false);
+  }
+
+  function connected(id: string) {
+    close();
+    if (preferences.hidden.includes(id)) {
+      savePreferences({ ...preferences, hidden: preferences.hidden.filter(item => item !== id) });
+    }
+    setSuccess(true);
+    void state.reload();
   }
 
   function savePreferences(next: Preferences) {
@@ -418,7 +490,10 @@ export function Channels() {
         </div>
         <div className="b-channels-actions">
           <WriteOnly>
-            <button type="button" className="b-a-button primary" onClick={() => setPanel('connect')}>
+            <button type="button" className="b-a-button primary" onClick={() => {
+              setSuccess(false);
+              setPanel('connect');
+            }}>
               Подключить аккаунт
             </button>
           </WriteOnly>
@@ -428,6 +503,7 @@ export function Channels() {
         </div>
       </header>
       <LoadState {...state} />
+      {success && <p className="b-channel-success" role="status">Подключение прошло успешно</p>}
       {storageError && !action && <p role="alert">Браузер не смог сохранить изменения.</p>}
       {!state.loading && !state.error && (
         <>
@@ -483,7 +559,7 @@ export function Channels() {
             <p>Раскройте площадку, чтобы увидеть описание. Кнопка «Подключить» показывает доступные способы.</p>
             <p>В этой версии можно создать макет для списка каналов. Он хранится в браузере для текущего проекта.</p>
             <p>Перетаскивайте каналы за шесть точек. Порядок сохраняется для этого проекта в браузере.</p>
-            <p>Аккаунты проекта можно выбрать в редакторе. Реальные подключения и отправка публикаций пока отключены.</p>
+            <p>Выберите подключённый Telegram в редакторе, чтобы опубликовать текстовый пост через своего бота.</p>
           </div>
         </ChannelWindow>
       )}
@@ -495,7 +571,8 @@ export function Channels() {
             ))}
           </ul>
           {selected && (
-            <ConnectionOptions platform={selected} close={() => setSelected(undefined)} create={createMock} />
+            <ConnectionOptions platform={selected} close={() => setSelected(undefined)}
+              create={createMock} connected={connected} />
           )}
         </ChannelWindow>
       )}

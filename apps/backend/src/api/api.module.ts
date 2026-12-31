@@ -1,4 +1,7 @@
 import { BttyContentController } from '../btty/content.controller';
+import { BttyTelegramController } from '../btty/telegram.controller';
+import { BttyPostActions } from '@btty/content/post-actions.service';
+import { BttySharedPostController } from '../btty/shared-post.controller';
 import { nativeProviderMetadata } from '@btty/content/native-validation';
 import { BttyPublishingEligibility } from '@btty/delivery/eligibility.service';
 import { BttyContentService } from '@btty/content/content.service';
@@ -10,6 +13,7 @@ import { BttyReviewService } from '@btty/delivery/review.service';
 import { BttySnapshotsService } from '@btty/delivery/snapshots.service';
 import { BttyDeliveryService } from '@btty/delivery/delivery.service';
 import { BttyFakeDispatchWorker } from '@btty/delivery/worker';
+import { BttyTelegramPublisher } from '@btty/delivery/telegram.publisher';
 import { BttyFakeProvider } from '@btty/delivery/fake-provider';
 import { BttyDeliveryClock } from '@btty/delivery/clock';
 import { BttyEditorialController } from '../btty/editorial.controller';
@@ -79,6 +83,7 @@ import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.pr
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 
 const authenticatedController = [
+  BttyTelegramController,
   BttyContentController,
   BttyWorkspaceController,
   BttyCasesController,
@@ -114,6 +119,7 @@ const authenticatedController = [
         OAuthController,
         MediaWidgetController,
         ClippingWidgetController,
+        BttySharedPostController,
       ]
     : [
         RootController,
@@ -131,6 +137,7 @@ const authenticatedController = [
       ],
   providers: [
     BttyContentService,
+    BttyPostActions,
     BttyCapabilitiesService,
     {provide:BTTY_PROVIDER_METADATA,inject:[IntegrationManager],useFactory:(manager:IntegrationManager)=>(id:string)=>nativeProviderMetadata(manager.getSocialIntegration(id))},
     BttyPublishingEligibility,
@@ -141,6 +148,7 @@ const authenticatedController = [
     BttySnapshotsService,
     BttyDeliveryService,
     BttyFakeDispatchWorker,
+    BttyTelegramPublisher,
     BttyFakeProvider,
     BttyDeliveryClock,
 

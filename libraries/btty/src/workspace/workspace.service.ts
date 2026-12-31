@@ -68,7 +68,7 @@ type HomeRow = {
 async function workspaceCounts(tx: Prisma.TransactionClient, org: string) {
   const [counts] = await tx.$queryRaw<{
     drafts: number; stale: number; review: number; scheduled: number;
-    testPublished: number; manualPublished: number; errors: number;
+    testPublished: number; telegramPublished: number; manualPublished: number; errors: number;
     failed: number; unknown: number; draftCases: number;
   }[]>(Prisma.sql`WITH pubs AS (${projection(org)}) SELECT
     count(*) FILTER(WHERE "editorialStatus"='DRAFT')::int AS drafts,
@@ -76,6 +76,7 @@ async function workspaceCounts(tx: Prisma.TransactionClient, org: string) {
     count(*) FILTER(WHERE "editorialStatus"='IN_REVIEW')::int AS review,
     count(*) FILTER(WHERE "deliveryStatus"='READY')::int AS scheduled,
     count(*) FILTER(WHERE "deliveryStatus"='SENT' AND "deliveryMode"='FAKE')::int AS "testPublished",
+    count(*) FILTER(WHERE "deliveryStatus"='SENT' AND "deliveryMode"='TELEGRAM')::int AS "telegramPublished",
     count(*) FILTER(WHERE "deliveryStatus"='MANUAL_RECORDED')::int AS "manualPublished",
     count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','UNKNOWN','BLOCKED'))::int AS errors,
     count(*) FILTER(WHERE "deliveryStatus" IN ('FAILED_SAFE','BLOCKED'))::int AS failed,
@@ -170,6 +171,122 @@ export class BttyWorkspaceService {
           AND ${q.filter==='all'?Prisma.sql`true`:q.filter==='attention'?Prisma.sql`(stale OR failed OR unknown)`:q.filter==='errors'?Prisma.sql`(failed OR unknown)`:({draft:Prisma.sql`draft`,review:Prisma.sql`review`,scheduled:Prisma.sql`scheduled`,published:Prisma.sql`published`}[q.filter]||Prisma.sql`true`)}
       ) SELECT id,type,"caseId","displayTitle" AS title,body,format,"revisionId","updatedAt",platforms,review,stale,failed,unknown,total FROM matches
       WHERE ${home?Prisma.sql`rank<=6`:Prisma.sql`true`} ORDER BY ${order} ${direction},id LIMIT ${home?12:q.limit} OFFSET ${home?0:q.offset}`);
+  }
+  async posts(org: string, input: unknown) {
+    const q = parse(z.object({
+      trash: z.enum(['true','false']).optional(),
+      from: z.string().datetime().optional(),
+      to: z.string().datetime().optional(),
+      offset: z.coerce.number().int().min(0).max(10000).default(0),
+    }).strict().refine(v => {
+      if (!v.from && !v.to) return true;
+      if (!v.from || !v.to) return false;
+      const duration = Date.parse(v.to) - Date.parse(v.from);
+      return duration > 0 && duration <= 43 * 86400000;
+    }), input);
+    const range = q.from && q.to
+      ? Prisma.sql`AND e.date >= ${new Date(q.from)} AND e.date < ${new Date(q.to)}`
+      : Prisma.empty;
+    // Keep confirmed posts on their original revisions, even after a later edit.
+    // Test deliveries have no external publication to display.
+    return this.db.$transaction(async tx => {
+      const rows = await tx.$queryRaw<{
+        id:string; contentItemId:string; caseId:string|null; revisionId:string; date:Date;
+        status:string; title:string; body:string; format:string; formatKey:string; channelName:string|null;
+        integrationId:string|null; platformKey:string|null; author:string; rubric:string|null;
+        remoteUrl:string|null; errorCode:string|null;publicationId:string;version:number;removalId:string|null;
+        materialVersion:number;individualSchedule:boolean;
+      }[]>(Prisma.sql`
+        WITH entries AS (
+          SELECT c.id, c."publicationId", c.version, c."contentItemId", c."caseId", c."revisionId", c."scheduledAt" AS date,
+            CASE WHEN c.status='SENT' AND a."externalId" IS NULL THEN 'UNKNOWN' ELSE c.status::text END AS status,
+            c."platformKey", p."formatKey", p."integrationId", b.snapshot->'telegram'->>'title' AS "channelName",
+            a."remoteUrl", c."errorCode", c."requestedById" AS actor
+          FROM btty_dispatch_commands c
+          JOIN btty_publications p ON p."organizationId"=c."organizationId" AND p.id=c."publicationId"
+          JOIN btty_approvals b ON b."organizationId"=c."organizationId" AND b.id=c."approvalId"
+          LEFT JOIN btty_dispatch_attempts a ON a."organizationId"=c."organizationId" AND a."commandId"=c.id
+            AND a."resultSource"='TELEGRAM_API' AND a.status='SENT'
+          WHERE c."organizationId"=${org} AND c.mode='TELEGRAM' AND c.status<>'CANCELLED'
+          UNION ALL
+          SELECT p.id, p.id, p.version, p."contentItemId", p."caseId", r.id,
+            coalesce(p."plannedAt",CASE WHEN plan.value->>'when'='SCHEDULE'
+              AND plan.value->>'at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+              AND pg_input_is_valid(plan.value->>'at','timestamp with time zone')
+              THEN (plan.value->>'at')::timestamptz END,i."updatedAt"),
+            p."editorialStatus"::text, p."platformKey", p."formatKey", channel.id, channel.name,
+            NULL, NULL, i."createdById"
+          FROM btty_publications p
+          JOIN btty_content_items i ON i."organizationId"=p."organizationId" AND i.id=p."contentItemId"
+          JOIN btty_revisions r ON r."organizationId"=p."organizationId" AND r."publicationId"=p.id AND r.number=p.version
+          LEFT JOIN btty_publications shared ON shared."organizationId"=p."organizationId"
+            AND shared."contentItemId"=p."contentItemId" AND shared.kind='COMMON'
+          LEFT JOIN btty_revisions shared_head ON shared_head."organizationId"=shared."organizationId"
+            AND shared_head."publicationId"=shared.id AND shared_head.number=shared.version
+          CROSS JOIN LATERAL (SELECT coalesce(
+            shared_head.content->'settings'->'bttyCardSchedules'->p."variantKey",
+            shared_head.content->'settings'->'bttySchedule') AS value) plan
+          LEFT JOIN "Integration" channel ON channel."organizationId"=p."organizationId" AND channel.id=p."integrationId"
+            AND channel."deletedAt" IS NULL
+          WHERE p."organizationId"=${org} AND NOT p.archived AND p.kind<>'DERIVED'
+            AND (p.kind<>'COMMON' OR NOT EXISTS (
+              SELECT 1 FROM btty_publications child WHERE child."organizationId"=p."organizationId"
+                AND child."contentItemId"=p."contentItemId" AND child.kind='STANDALONE' AND NOT child.archived))
+            AND NOT EXISTS (SELECT 1 FROM btty_dispatch_commands c WHERE c."organizationId"=p."organizationId"
+              AND c."revisionId"=r.id AND c.mode='TELEGRAM' AND c.status<>'CANCELLED')
+        )
+        SELECT e.*, visibility.id AS "removalId", r.title, left(r.body, 64000) AS body, r.format,
+          item.version AS "materialVersion",
+          (common.content->'settings'->'bttyCardSchedules'->target."variantKey" IS NOT NULL) AS "individualSchedule",
+          concat_ws(' ',u.name,u."lastName") AS author,
+          common.content->'settings'->'bttyRubric'->>'name' AS rubric
+        FROM entries e JOIN btty_revisions r ON r."organizationId"=${org} AND r.id=e."revisionId"
+        JOIN btty_content_items item ON item."organizationId"=${org} AND item.id=e."contentItemId"
+        JOIN btty_publications target ON target."organizationId"=${org} AND target.id=e."publicationId"
+        LEFT JOIN "UserOrganization" membership ON membership."organizationId"=${org} AND membership."userId"=e.actor
+        LEFT JOIN "User" u ON u.id=membership."userId"
+        LEFT JOIN btty_publications cp ON cp."organizationId"=${org} AND cp."contentItemId"=e."contentItemId" AND cp.kind='COMMON'
+        LEFT JOIN btty_revisions common ON common."organizationId"=${org} AND common."publicationId"=cp.id AND common.number=cp.version
+        LEFT JOIN LATERAL (
+          SELECT a.id, a.action FROM btty_action_events a
+          WHERE a."organizationId"=${org} AND a."publicationId"=e."publicationId"
+            AND a.action IN ('CARD_REMOVED','CARD_RESTORED')
+            AND a.details->>'cardId'=e.id AND a.details->>'revisionId'=e."revisionId"
+          ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1
+        ) visibility ON visibility.action='CARD_REMOVED'
+        WHERE ${q.trash==='true' ? Prisma.sql`visibility.id IS NOT NULL` : Prisma.sql`visibility.id IS NULL`}
+        ${range} ORDER BY e.date DESC,e.id LIMIT 200 OFFSET ${q.offset}`);
+      const assets = await tx.bttyRevisionAsset.findMany({
+        where:{organizationId:org,revisionId:{in:rows.map(r=>r.revisionId)}},
+        orderBy:{position:'asc'},select:{revisionId:true, assetVersionId:true,assetVersion:{select:{
+          mime:true,byteSize:true,media:{select:{originalName:true,type:true}},
+        }}},
+      });
+      const actions=await tx.bttyActionEvent.findMany({
+        where:{organizationId:org,publicationId:{in:rows.map(r=>r.publicationId)},
+          action:{in:['CARD_REMOVED','CARD_RUBRIC','CARD_SHARE','TELEGRAM_DELETE_REQUEST','TELEGRAM_DELETE_FAILED','TELEGRAM_DELETED']}},
+        orderBy:[{createdAt:'desc'},{id:'desc'}],select:{action:true,details:true,id:true},
+      });
+      return { rows:rows.map(row=>{
+        const events=actions.filter(a=>(a.details as any).cardId===row.id && (a.details as any).revisionId===row.revisionId);
+        const rubric=events.find(a=>a.action==='CARD_RUBRIC');
+        const share=events.find(a=>a.action==='CARD_SHARE'||a.action==='CARD_REMOVED');
+        const removal=events.find(a=>a.action.startsWith('TELEGRAM_DELETE'));
+        const deleted=removal?.action==='TELEGRAM_DELETED';
+        return {...row, status:deleted?'DELETED':row.status,remoteUrl:deleted?null:row.remoteUrl,
+          removalPending:removal?.action==='TELEGRAM_DELETE_REQUEST',
+          shareId:(share?.details as any)?.enabled?share.id:null,
+          rubric:rubric?(rubric.details as any).rubric?.name||null:row.rubric,
+          media:assets.filter(a=>a.revisionId===row.revisionId).map(a=>({
+            id:a.assetVersionId,mime:a.assetVersion.mime,
+            ...(a.assetVersion.media.originalName ? {
+              [a.assetVersion.media.type==='document' ? 'document' : 'fileInfo']:
+                {name:a.assetVersion.media.originalName,byteSize:a.assetVersion.byteSize},
+            } : {}),
+          })),
+        };
+      }) };
+    },workspaceReadOptions);
   }
   async materials(org: string,input: unknown) {
     const q=parse(catalogSchema,input);

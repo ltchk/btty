@@ -2,12 +2,13 @@ import { BadRequestException, HttpException, StreamableFile, Res, Body, Controll
 import { z } from 'zod';
 import { parse } from '@btty/cases/contracts';
 import { BttyWorkspaceService } from '@btty/workspace/workspace.service';
+import { BttyPostActions } from '@btty/content/post-actions.service';
 import { linkMetadata, previewImage } from '@btty/link-preview/metadata';
 import { BttySessionGuard } from './session.guard';
 @Controller('/btty/v1')
 @UseGuards(BttySessionGuard)
 export class BttyWorkspaceController {
-  constructor(private readonly workspace: BttyWorkspaceService) {}
+  constructor(private readonly workspace: BttyWorkspaceService, private readonly actions:BttyPostActions) {}
   @Post('/link-preview') async linkPreview(@Req() r:any,@Body() input:unknown) {
     const {url}=parse(z.object({url:z.string().url().max(2048)}).strict(),input);
     try{return await linkMetadata(r.org.id,url);}catch(error){
@@ -39,6 +40,13 @@ export class BttyWorkspaceController {
     return this.workspace.createProject(r.user.id, parse(z.string().uuid(), key), name);
   }
   @Get('/catalog/materials') materials(@Req() r:any,@Query() q:unknown){return this.workspace.materials(r.org.id,q);}
+  @Get('/catalog/posts') posts(@Req() r:any,@Query() q:unknown){return this.workspace.posts(r.org.id,q);}
+  @Post('/catalog/posts/action') changePost(@Req() r:any,@Body() data:unknown){
+    return this.actions.change(r.org.id,r.user.id,data);
+  }
+  @Get('/catalog/posts/:id/metrics') metrics(@Req() r:any,@Param('id') id:string) {
+    return this.actions.metrics(r.org.id,r.user.id,parse(z.string().uuid(),id));
+  }
   @Get('/catalog/cases') cases(@Req() r: any, @Query() q: unknown) {
     return this.workspace.cases(r.org.id, q);
   }

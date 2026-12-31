@@ -248,6 +248,15 @@
 .b-channel-icon[data-platform="bitrix"] { background: #0088c5; font-size: 16px; }
 .b-channel-icon[data-platform="webhook"] { background: #536778; }
 
+.b-channel-avatar > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .b-channel-avatar .b-channel-icon {
   position: absolute;
   box-sizing: border-box;
@@ -495,6 +504,25 @@
 
 .b-channels .b-channel-note {
   padding-top: 16px;
+}
+
+.b-telegram-connect, .b-telegram-field {
+  display: grid;
+  gap: 16px;
+}
+
+.b-telegram-field {
+  gap: 6px;
+}
+
+.b-telegram-field span { color: var(--b-nav); font-size: 12.25px; }
+.b-telegram-connect [role="alert"] { color: #d34a40; }
+body.dark .b-telegram-connect [role="alert"] { color: #ff9186; }
+.b-channel-success {
+  padding: 12px;
+  background: var(--b-surface);
+  border-radius: 9px;
+  color: var(--b-title);
 }
 
 @media (max-width: 600px) {

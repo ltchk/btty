@@ -6,5 +6,5 @@ export class BttyFakeDispatchWorker implements OnModuleInit,OnModuleDestroy {
   constructor(private readonly delivery:BttyDeliveryService) {}
   onModuleInit(){this.timer=setInterval(()=>void this.tick(),500);this.timer.unref();}
   onModuleDestroy(){if(this.timer)clearInterval(this.timer);}
-  private async tick(){if(this.running)return;this.running=true;try{await this.delivery.pump();}catch{this.log.warn('Fake dispatch check failed; commands remain fail-closed.');}finally{this.running=false;}}
+  private async tick(){if(this.running)return;this.running=true;try{await this.delivery.pump();}catch{this.log.warn('Dispatch check failed; commands remain fail-closed.');}finally{this.running=false;}}
 }

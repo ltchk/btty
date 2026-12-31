@@ -25,7 +25,7 @@ import {
   platforms,
 } from './ui';
 import { Dialog } from './dialog';
-import { defaultZone, timeZones } from './time';
+import { defaultZone, localInput, timeZones, zonedAlternatives } from './time';
 import { ScheduleTime, resolveScheduleTime } from './schedule-time';
 import { useUnsaved } from './unsaved';
 import './home.css';
@@ -38,6 +38,8 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import { TelegramPreview } from './telegram-preview';
+import { DocumentTile } from './post-document';
+import { RichPreview } from './content';
 import {articleFields,articlePdfIds,remapArticle,reorderGalleryMedia,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
 import { MaxPreview } from './max-preview';
@@ -218,8 +220,12 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   const counts = infos.map(info=>info.count);
   const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
   const textWarnings: SocialTextWarning[] = [];
+  const documents=pictures.filter(file=>file.document);
   const mediaWarnings = targets.flatMap(target => {
-    const issues = target.platformKey==='telegram' && formatKey==='story' ? telegramStoryIssues(pictures,sizes)
+    const issues = documents.length && (target.platformKey!=='telegram' || formatKey!=='post')
+      ? [{tone:'danger' as const,message:'Аккаунт «'+(accountFor(target)?.name||target.platformKey)+'» не поддерживает документы в этом формате.'}]
+      : documents.length && pictures.length>10 ? [{tone:'danger' as const,message:'Для Telegram выберите до 10 вложений.'}]
+      : target.platformKey==='telegram' && formatKey==='story' ? telegramStoryIssues(pictures,sizes)
       : target.platformKey==='youtube' ? youtubeMediaIssues(pictures,formatKey) : [];
     return issues.map((issue,i)=>({...issue,integrationId:target.integrationId,clientId:target.clientId+'-'+i,noticeId:'b-social-media-warning-'+target.clientId+'-'+i}));
   });
@@ -234,8 +240,9 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings,caption:body};
 }
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady,uploadPdf}: {
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady,uploadPdf,uploadDocuments}: {
   uploadPdf:(file:File)=>Promise<Media>;
+  uploadDocuments:(files:File[],visual?:Media[])=>void;
   onReady?:()=>void;
   showAccountNotice:boolean;
   quickCommands: ReturnType<typeof useSocialQuickCommands>;
@@ -458,6 +465,11 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           }}
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget} articleUpload={articleUpload}/>}
+          uploadDocuments={formatKey==='post' && !isArticle ? uploadDocuments : undefined}
+          renderAttachment={file=>{
+            const doc=pictures.find(p=>p.id===file.id)?.document;
+            return doc && <DocumentTile file={doc}/>;
+          }}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
             <SocialPostTools upload={controls.upload} pictures={pictures} disabled={disabled} article={isArticle}
               quickCommands={quickCommands} text={counter.text} body={body} replaceBody={replaceBody}
@@ -539,8 +551,9 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   previewMode: 'mobile' | 'desktop';
   timestamp?: string;
 }) {
-  const {content, pictures: media, formatKey} = version;
+  const {content, pictures, formatKey} = version;
   const {platformKey: platform} = target;
+  const media=platform==='telegram' && formatKey==='post' ? pictures : pictures.filter(file=>!file.document);
   const settings = formatKey!=='story' && version.attachments?.link
     ? {...target.settings,bttyAttachedLink:version.attachments.link} : target.settings;
   const {format} = content;
@@ -608,6 +621,13 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   </section>;
 }
 
+function commandPlan(command:{scheduledAt:string;timeZone:string}):PostSchedule {
+  const {scheduledAt,timeZone}=command;
+  const choices=zonedAlternatives(localInput(scheduledAt,timeZone),timeZone);
+  const at=choices.find(value=>Date.parse(value)===Date.parse(scheduledAt)) || choices[0];
+  return {when:'SCHEDULE',at,timeZone};
+}
+
 export function SocialEditor({
   contentId,
   initialFormat = 'post',
@@ -632,6 +652,7 @@ export function SocialEditor({
     [opened,setOpened] = useState(false),
     [rubric,setRubric] = useState<Rubric>(),
     [plan,setPlan] = useState<PostSchedule>(),
+    [contentChanged,setContentChanged] = useState(false),
     [sendNow,setSendNow] = useState(false),
     [deliveryNotice,setDeliveryNotice] = useState<string>(),
     [actionNotice,setActionNotice] = useState<string>(),
@@ -663,6 +684,10 @@ export function SocialEditor({
   const snapshots = useRef(new Map<string,string>());
   const flushAll = () => flushers.current.forEach(flush=>flush());
   const assetMime = useRef<Record<string, string>>({});
+  const [openedCommand] = useState(()=>typeof window==='undefined' ? null : new URLSearchParams(window.location.search).get('dispatch'));
+  const [openedPublication] = useState(()=>typeof window==='undefined' ? null : new URLSearchParams(window.location.search).get('publication'));
+  const cardClient = (value:any) => value?.publications.find((p:any)=>p.id===openedPublication && !p.archived)?.clientId;
+  const staleCommand=!!openedCommand && !!item && item.scheduled?.id!==openedCommand;
   const sameDraft=(before:any,after:any)=>JSON.stringify([before.title,before.formatKey,before.publications])===
     JSON.stringify([after.title,after.formatKey,after.publications]);
   const mediaState = useBttyData<any[]>(
@@ -672,8 +697,8 @@ export function SocialEditor({
     createKey = useRef(id()),
     writeKeys = useRef(new Map<string, string>()),
     hydrated = useRef(false);
-  const [pdfPending,setPdfPending]=useState(false);
-  const uploading=useLaunchStore(state=>state.locked)||pdfPending;
+  const [privatePending,setPrivatePending]=useState(false);
+  const uploading=useLaunchStore(state=>state.locked)||privatePending;
   const url = (asset: string, owner = materialId.current, pdf=false) =>
     backendUrl +
     '/btty/v1/content/' +
@@ -683,9 +708,9 @@ export function SocialEditor({
     '/download?filename=' +
     asset +
     (pdf || assetMime.current[asset]==='application/pdf'?'.pdf':assetMime.current[asset]==='video/mp4'?'.mp4':'.image');
-  async function uploadPdf(file:File):Promise<Media>{
+  async function uploadPrivate(files:File[],article:boolean):Promise<Media[]>{
     if(uploading||busy||!writable)throw new Error('Загрузка недоступна');
-    setPdfPending(true);
+    setPrivatePending(true);
     try {
       if(!materialId.current){
         const created=await request('/content','POST',{type:'SOCIAL',format:'post',title:title.trim()||'Публикация'},createKey.current);
@@ -693,27 +718,63 @@ export function SocialEditor({
       }
       const owner=materialId.current!;
       const session=await request('/session');
-      const body=new FormData();
-      body.append('file',file);
-      const response=await fetch(backendUrl+'/btty/v1/content/'+owner+'/article-pdf',{
-        method:'POST',credentials:'include',headers:{'x-btty-csrf':session.csrfToken},body,
-      });
-      if(!response.ok)throw new Error('Ошибка загрузки PDF');
-      const asset=await response.json();
+      const uploaded:Media[]=[];
+      for (const file of files) {
+        const body=new FormData();
+        body.append('file',file,encodeURIComponent(file.name));
+        const response=await fetch(backendUrl+'/btty/v1/content/'+owner+(article?'/article-pdf':'/post-document'),{
+          method:'POST',credentials:'include',headers:{'x-btty-csrf':session.csrfToken},body,
+        });
+        if(!response.ok)throw new Error(article?'Ошибка загрузки PDF':'Проверьте формат и размер документа. Поддерживаются PDF, Word и Excel до 50 МБ.');
+        const asset=await response.json();
+        if (article) assetMime.current[asset.id]='application/pdf';
+        uploaded.push({id:asset.id,path:url(asset.id,owner),frozen:true,
+          ...(!article?{document:{name:file.name,byteSize:file.size}}:{})});
+      }
       // Registering an immutable asset advances the item's version. Adopt
       // that version only if nobody changed the actual publications.
       if(item){
         const latest=await request('/content/'+owner);
         if(sameDraft(item,latest))setItem(latest);
       }
-      assetMime.current[asset.id]='application/pdf';
-      return {id:asset.id,path:url(asset.id,owner),frozen:true};
+      return uploaded;
     } finally {
-      setPdfPending(false);
+      setPrivatePending(false);
+    }
+  }
+  async function uploadPdf(file:File) {
+    return (await uploadPrivate([file],true))[0];
+  }
+  async function uploadDocuments(key:string,files:File[],visual:Media[]=[]) {
+    try {
+      const documents=files.filter(file=>/\.(pdf|docx?|xlsx?)$/i.test(file.name));
+      const uploaded=await uploadPrivate(documents,false);
+      const ordered=files.map(file=>documents.includes(file) ? uploaded.shift()! : visual.shift()!);
+      updateVersion(key,version=>{
+        const ids=new Set(version.pictures.map(file=>file.id));
+        const next=ordered.filter(file=>{
+          if (ids.has(file.id)) return false;
+          ids.add(file.id);
+          return true;
+        });
+        return {...version,pictures:[...version.pictures,...next]};
+      });
+    } catch (e) {
+      setDeliveryNotice((e as Error).message);
     }
   }
   useEffect(() => {
-    if (!loaded.data || hydrated.current) return;
+    if (!loaded.data || mediaState.loading || mediaState.error || hydrated.current) return;
+    const filesById=new Map<string,Pick<Media,'document'|'fileInfo'>>();
+    for (const asset of mediaState.data || []) {
+      for (const version of asset.versions) {
+        assetMime.current[version.id]=version.mime;
+        if (version.media?.originalName) {
+          const file={name:version.media.originalName,byteSize:version.byteSize};
+          filesById.set(version.id,version.media.type==='document' ? {document:file} : {fileInfo:file});
+        }
+      }
+    }
     hydrated.current = true;
     snapshots.current.clear();
     const value = loaded.data;
@@ -721,15 +782,16 @@ export function SocialEditor({
     materialId.current = value.id;
     setTitle(value.title);
     setRubric(readRubric(value.common?.content?.settings?.bttyRubric));
-    setPlan(readPostSchedule(value.common?.content?.settings?.bttySchedule));
-    setVersions(readSocialVersions(value,(asset,pdf)=>url(asset,value.id,pdf)));
-  }, [loaded.data]);
-  useEffect(() => {
-    if (!mediaState.data) return;
-    for (const a of mediaState.data)
-      for (const v of a.versions) assetMime.current[v.id] = v.mime;
-    setVersions(rows=>rows.map(v=>({...v,pictures:v.pictures.map(m=>m.frozen?{...m,path:url(m.id)}:m)})));
-  },[mediaState.data]);
+    const settings=value.common?.content?.settings;
+    setPlan(value.scheduled ? commandPlan(value.scheduled) :
+      readPostSchedule(settings?.bttyCardSchedules?.[cardClient(value)] ?? settings?.bttySchedule));
+    setVersions(readSocialVersions(value,(asset,pdf)=>url(asset,value.id,pdf),filesById));
+    if (new URLSearchParams(window.location.search).get('tab')==='discussion') {
+      setSideMode('discussion');
+      setSideCollapsed(false);
+      setMobilePane('preview');
+    }
+  }, [loaded.data,mediaState.data,mediaState.loading,mediaState.error]);
   function applySnapshot(snapshot:DraftSnapshot) {
     if(!contentId)materialId.current=snapshot.owner;
     snapshots.current.clear();
@@ -754,6 +816,7 @@ export function SocialEditor({
         setBeforeRestore({title,versions,rubric,plan});
         applySnapshot(restored);
         setDirty(true);
+        setContentChanged(true);
       }
     } catch {
       setBackupError(true);
@@ -798,8 +861,10 @@ export function SocialEditor({
     clearBackup();
     applySnapshot(beforeRestore);
     setDirty(false);
+    setContentChanged(false);
   }
-  const edit = () => {
+  const edit = (dateOnly=false) => {
+    if (!dateOnly) setContentChanged(true);
     setDirty(true);
     setDeliveryNotice(undefined);
     setActionNotice(undefined);
@@ -903,7 +968,7 @@ export function SocialEditor({
     if (result[0]) result[0].cover = true;
     return result;
   }
-  async function save() {
+  async function save(returnToDraft=false) {
     flushAll();
     if (uploading) throw new Error('Дождитесь окончания загрузки файлов.');
     const drafts = currentVersions().map(draft=>draft.formatKey==='post'&&draft.targets.some(t=>t.platformKey==='wordpress')
@@ -916,8 +981,12 @@ export function SocialEditor({
     const materialTitle = title.trim() || stripHtmlValidation('normal', drafts[0].content.body, true).replace(/\s+/g,' ').trim().slice(0,120) || 'Публикация';
     let owner = materialId.current;
     const original = owner ? await request('/content/' + owner) : null;
-    if (original && item && original.version !== item.version)
+    if (original && item && (original.version !== item.version || original.scheduled?.id!==item.scheduled?.id ||
+        original.scheduled?.version!==item.scheduled?.version))
       throw new Error('Материал изменился в другом окне. Ваш текст остаётся в редакторе; обновите данные и сравните редакции.');
+    const command=item?.scheduled;
+    if (staleCommand) throw new Error('Публикация уже изменилась. Откройте её заново из «Контента».');
+    if (command && !returnToDraft) throw new Error('Сначала верните публикацию в черновик.');
     if (!owner) {
       const created = await request('/content','POST',{type:'SOCIAL',format,title:materialTitle},createKey.current);
       owner = created.id;
@@ -968,8 +1037,19 @@ export function SocialEditor({
     const settings: Record<string,any> = {...common.settings};
     if (rubric) settings.bttyRubric=rubric;
     else delete settings.bttyRubric;
-    if (plan) settings.bttySchedule=plan;
-    else delete settings.bttySchedule;
+    const savedSettings=original?.common?.content?.settings;
+    const client=cardClient(original);
+    const schedules={...savedSettings?.bttyCardSchedules};
+    if (client && schedules[client] && bound.length>1) {
+      if (plan) schedules[client]=plan;
+      else delete schedules[client];
+    } else {
+      if (plan) settings.bttySchedule=plan;
+      else delete settings.bttySchedule;
+    }
+    const retained=bound.filter(t=>schedules[t.clientId]).map(t=>[t.clientId,schedules[t.clientId]]);
+    if (retained.length && bound.length>1) settings.bttyCardSchedules=Object.fromEntries(retained);
+    else delete settings.bttyCardSchedules;
     const fields = drafts.map(({firstComment,location,locationPoint,attachments,article,pictures})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
       ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments,
         ...(article?.length?{wordpressArticle:articleFields(article,pictures,pdfs)}:{})} : null);
@@ -992,7 +1072,7 @@ export function SocialEditor({
       }
     }
     const latest = await request('/content/' + owner);
-    if (original && !sameDraft(original,latest))
+    if (original && (!sameDraft(original,latest) || original.common?.revisionId!==latest.common?.revisionId))
       throw new Error(
         'Во время загрузки файлов материал изменился. Сохранение остановлено; ваш текст остаётся в редакторе.'
       );
@@ -1002,12 +1082,14 @@ export function SocialEditor({
       format,
       common: commonContent,
       destinations: bound,
+      ...(command ? {returnToDraft:{commandId:command.id,expectedVersion:command.version}} : {}),
     });
     const fresh = await request('/content/' + owner);
     clearBackup();
     setItem(fresh);
     setTitle(materialTitle);
     setDirty(false);
+    setContentChanged(false);
     // Frozen IDs replace temporary uploads only after a successful save.
     // Removing a photo during editing must keep the same editor and history.
     if(drafts.some(d=>d.article&&d.pictures.some(m=>!m.frozen)))setEditorGeneration(value=>value+1);
@@ -1016,7 +1098,9 @@ export function SocialEditor({
       draftId:draftIds.get(v.key),
       article:remapArticle(drafts.find(d=>d.key===v.key)?.article||[],v.pictures,(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:''})),true),
       targets:v.targets.map(t=>({...t,id:fresh.publications.find((p:any)=>p.clientId===t.clientId)?.id})),
-      pictures:(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true})),
+      pictures:(frozen.get(v.key)||[]).map((m,index)=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true,
+        ...(v.pictures[index]?.document ? {document:v.pictures[index].document} : {}),
+        ...(v.pictures[index]?.fileInfo ? {fileInfo:v.pictures[index].fileInfo} : {})})),
     })));
     setSelected(ids=>ids.filter(id=>fresh.publications.some((p:any)=>p.id===id&&isPublication(p))));
     if (!contentId) {
@@ -1031,21 +1115,21 @@ export function SocialEditor({
     const number = versionNumbers.get(publicationId);
     return versions.length > 1 && number ? 'Версия '+number+' · ' : '';
   };
-  async function prepare(purpose: string, immediate?:{plan?:PostSchedule}) {
+  async function prepare(purpose: string, immediate?:{plan?:PostSchedule; telegram?:boolean}) {
     if(uploading)throw new Error('Дождитесь окончания загрузки файлов.');
     if (dirty && !immediate) throw new Error('Сначала сохраните изменения.');
     let fresh = await request('/content/' + materialId.current);
     const selection = immediate ? [] : selected;
     const chosen = fresh.publications.filter((p: any) => isPublication(p) && (!selection.length || selection.includes(p.id)));
     if (!chosen.length) throw new Error('Выберите хотя бы один канал.');
-    // Explicit test-only configuration. No real transport is selectable here.
     if (['APPROVE', 'DISPATCH'].includes(purpose)) {
       for (const p of chosen) {
         if (!p.integrationId)
           throw new Error('Выберите аккаунт для каждой публикации.');
-        if (
-          p.deliveryConfig?.mode !== 'FAKE'
-        )
+        const telegram = accounts.data?.some(a => a.integrationId === p.integrationId && a.telegramBot);
+        const mode = telegram ? 'TELEGRAM' : 'FAKE';
+        const recipientKey = telegram ? 'telegram:' + p.integrationId : 'fake:' + p.id;
+        if (p.deliveryConfig?.mode !== mode || telegram && p.deliveryConfig.recipientKey !== recipientKey)
           await request(
             '/content/' + fresh.id + '/publications/' + p.id + '/target',
             'PATCH',
@@ -1053,7 +1137,7 @@ export function SocialEditor({
               expectedVersion: p.version,
               expectedDeliveryVersion: p.deliveryVersion,
               integrationId: p.integrationId,
-              target: {
+              target: telegram ? { mode, recipientKey } : {
                 mode: 'FAKE',
                 recipientKey: 'fake:' + p.id,
                 ...(p.deliveryConfig?.providerSettings?{providerSettings:p.deliveryConfig.providerSettings}:{}),
@@ -1070,7 +1154,7 @@ export function SocialEditor({
     }));
     const v = await request('/review/preview', 'POST', {
       purpose,
-      selection: selection.length
+      selection: selection.length || immediate?.telegram
         ? { kind: 'SELECTED', publicationIds: chosen.map((p:any)=>p.id) }
         : { kind: 'ALL_CURRENT_CONTENT', contentItemId: fresh.id },
       ...(purpose === 'DISPATCH'
@@ -1085,9 +1169,21 @@ export function SocialEditor({
     const excluded = v.excluded?.filter((e:any)=>!draftOnly.has(e.publicationId));
     const plans = purpose==='DISPATCH' ? members.map((member:any)=>
       overrides.find((p:any)=>p.publicationId===member.publicationId) || {...schedule,publicationId:member.publicationId}) : [];
-    setPreview({ ...v,members,excluded,plans,purpose,key:id() });
+    const prepared = { ...v,members,excluded,plans,purpose,key:id() };
+    if (!immediate?.telegram) setPreview(prepared);
+    return prepared;
   }
-  const saveDraft = ():void=>void run(async()=>{await save();},'Черновик сохранён');
+  function showCard(date:string,timeZone:string,dispatch?:string) {
+    const view=new URLSearchParams(window.location.search).get('view')==='board' ? 'board' : 'day';
+    const query=new URLSearchParams({view,date:localInput(date,timeZone).slice(0,10),zone:timeZone});
+    if (dispatch) query.set('dispatch',dispatch);
+    router.replace('/btty/cases?'+query);
+  }
+  const saveDraft = ():void=>void run(async()=>{
+    const fromBoard=new URLSearchParams(window.location.search).get('view')==='board';
+    const fresh=await save(true);
+    if (item?.scheduled || fromBoard) showCard(plan?.at || fresh.updatedAt,plan?.timeZone || zone);
+  },'Черновик сохранён');
   const saveTemplate = (done:(template:{id:string;title:string})=>void):void=>void run(async()=>{
     const source = dirty || !item ? await save() : item;
     const title = ('Шаблон · '+source.title).slice(0,300);
@@ -1118,26 +1214,66 @@ export function SocialEditor({
       if (problem) return problem.message;
     }
   }
+  const targets = versions.flatMap(v=>v.targets);
+  const telegram = targets.some(t=>accounts.data?.some(a=>a.integrationId===t.integrationId && a.telegramBot));
   const openDelivery = (mode:'review'|'publish'|'schedule')=>{
-    const issue = deliveryIssue(mode);
+    const disconnected = targets.some(t=>!accounts.data?.some(a=>a.integrationId===t.integrationId));
+    const issue = deliveryIssue(mode) || (disconnected ? 'Выберите подключённый канал.'
+      : telegram && targets.length!==1 ? 'Для отправки в Telegram выберите один канал.'
+      : mode==='schedule' && !plan ? 'Выберите дату и время публикации.'
+      : telegram && mode==='schedule' && (plan?.repeat || plan?.deleteAt)
+      ? 'Для Telegram выберите дату и время без повторов и удаления.' : undefined);
     setActionNotice(undefined);
     setDeliveryNotice(issue);
     if (issue) return;
     void run(async()=>{
-      const source = dirty || !item ? await save() : item;
+      const command=item?.scheduled;
+      if (command && mode!=='review' && !contentChanged && telegram && targets[0]?.id===command.publicationId) {
+        const action=mode==='schedule' ? 'reschedule' : 'publish-now';
+        const updated=await request('/dispatch/'+command.id+'/'+action,'POST',{
+          expectedVersion:command.version,key:id(),
+          ...(mode==='schedule' && plan ? {at:plan.at,timeZone:plan.timeZone} : {}),
+        });
+        clearBackup();
+        setDirty(false);
+        showCard(updated.scheduledAt,updated.timeZone,updated.id);
+        return;
+      }
+      const source = dirty || !item || command ? await save(true) : item;
       const ready = source.publications.filter(isPublication).every((p:any)=>p.editorialStatus==='APPROVED' && p.activeApprovalId);
       setSendNow(mode==='publish');
       setSelected([]);
       setIndividual({});
       setOffsets({});
       setAccountZones({});
-      if (mode!=='review' && ready) {
+      if (telegram && mode!=='review') {
+        const approval = await prepare('APPROVE',{telegram:true});
+        await publishTelegram(approval, targets[0].integrationId, mode==='schedule' ? plan : undefined);
+      } else if (mode!=='review' && ready) {
         await prepare('DISPATCH',{plan:mode==='schedule' ? plan : undefined});
       } else {
         setTab('delivery');
       }
     },'');
   };
+  async function publishTelegram(approval:any, integrationId:string, schedule?:PostSchedule) {
+    const member = approval.members[0];
+    if (member?.snapshot?.target?.mode!=='TELEGRAM' || approval.members.length!==1 ||
+        member.snapshot.integrationId!==integrationId) {
+      throw new Error('Проверьте выбранный канал и повторите подготовку публикации.');
+    }
+    await request('/review/confirm','POST',{token:approval.token,key:approval.key});
+    const dispatch = await request('/review/preview','POST',{
+      purpose:'DISPATCH',selection:{kind:'SELECTED',publicationIds:[member.publicationId]},
+      schedule:schedule || {when:'NOW',timeZone:zone},
+    });
+    if (dispatch.members?.length!==1 || dispatch.members[0].hash!==member.hash) {
+      throw new Error('Публикация изменилась. Проверьте текст и канал перед отправкой.');
+    }
+    const result = await request('/dispatch/telegram/confirm','POST',{token:dispatch.token,key:id()});
+    const command = result.commands[0];
+    showCard(command.scheduledAt,command.timeZone,command.id);
+  }
   async function confirm() {
     await request(
       preview.purpose === 'DISPATCH' ? '/dispatch/confirm' : '/review/confirm',
@@ -1150,7 +1286,7 @@ export function SocialEditor({
       await request('/content/' + materialId.current + '/delivery-history')
     );
   }
-  const loadFailed = !prepared && (loaded.error || accounts.error || (!role && error));
+  const loadFailed = !prepared && (loaded.error || mediaState.error || accounts.error || (!role && error));
   const opening = tab==='edit' && !opened && !loadFailed && item?.type!=='ARTICLE';
   return (
     <BttyNativeLocale><section onClickCapture={flushAll} onPointerDownCapture={flushAll} onKeyDownCapture={flushAll}
@@ -1162,7 +1298,7 @@ export function SocialEditor({
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
         onCollapse={()=>{setSideCollapsed(!sideCollapsed);setMobilePane(sideCollapsed?'preview':'editor');}} />, topActions)}
       {opening && <div className="b-social-opening" role="status"><span className="sr-only">Загрузка редактора…</span></div>}
-      {(tab!=='edit' || loadFailed) && <><LoadState {...loaded} /><LoadState {...accounts} /></>}
+      {(tab!=='edit' || loadFailed) && <><LoadState {...loaded} /><LoadState {...mediaState} /><LoadState {...accounts} /></>}
       {item?.type === 'ARTICLE' ? (
         <Link href={'/btty/cases/' + item.caseId + '?tab=article'}>
           Открыть редактор статьи
@@ -1184,6 +1320,7 @@ export function SocialEditor({
                     onReady={opened ? undefined : ()=>setReadyVersions(keys=>[...keys,version.key])}
                     showAccountNotice={deliveryNotice!==noRecipientsMessage}
                     uploadPdf={uploadPdf}
+                    uploadDocuments={(files,visual)=>void uploadDocuments(version.key,files,visual)}
                     version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}
                     update={change=>updateVersion(version.key,change)}
@@ -1193,11 +1330,12 @@ export function SocialEditor({
                   <LoadState {...loaded} />
                   <LoadState {...accounts} />
                   <WriteOnly>
-                    <SocialPostActions scope={quickCommands.scope} disabled={busy||uploading||!!contentId&&!item}
+                    <SocialPostActions scope={quickCommands.scope} telegram={telegram} disabled={busy||uploading||!!contentId&&!item||staleCommand}
                       rubric={rubric} selectRubric={value=>{setRubric(value);edit();}}
                       plan={plan} zone={zone} saveDraft={saveDraft} saveTemplate={saveTemplate} useTemplate={useTemplate}
-                      canUseTemplate={!dirty && !item} selectPlan={value=>{setPlan(value);edit();}}
-                      deliveryNotice={deliveryNotice || actionNotice || (backupError ? 'Резервная копия недоступна. Сохраните пост в черновик.' : undefined)}
+                      canUseTemplate={!dirty && !item} selectPlan={value=>{setPlan(value);edit(true);}}
+                      deliveryNotice={staleCommand ? 'Публикация уже изменилась. Откройте её заново из «Контента».' :
+                        deliveryNotice || actionNotice || (backupError ? 'Резервная копия недоступна. Сохраните пост в черновик.' : undefined)}
                       success={!!actionNotice && !deliveryNotice && !error}
                       schedule={()=>openDelivery('schedule')}
                       publish={()=>openDelivery('publish')} review={()=>openDelivery('review')} history={item?openHistory:undefined}>
@@ -1237,7 +1375,7 @@ export function SocialEditor({
               <section className="b-home-panel b-stack b-social-review" aria-label="Согласование">
               <h2>Согласование</h2>
               <p className="b-muted">
-                Реальные отправки заблокированы. Согласование привязано к
+                Согласование привязано к
                 сохранённой редакции, аккаунту, настройкам и файлам.
               </p>
               {!item && <p>Сначала сохраните черновик.</p>}
@@ -1308,7 +1446,7 @@ export function SocialEditor({
                 </div>
               </WriteOnly>
               </section>
-              <section className="b-home-panel b-stack b-social-planning" id="b-social-planning" aria-label="Планирование тестовых публикаций">
+              {!pubs.some((p:any)=>accounts.data?.some(a=>a.integrationId===p.integrationId && a.telegramBot)) && <section className="b-home-panel b-stack b-social-planning" id="b-social-planning" aria-label="Планирование тестовых публикаций">
                 <h2>Планирование</h2>
                 <p>{!sendNow && plan ? 'Дата публикации · '+dateText(plan.at,plan.timeZone) : 'Отправка после подтверждения'}</p>
                 {!sendNow && plan && scheduleDetails(plan) && <p>{scheduleDetails(plan)}</p>}
@@ -1335,7 +1473,7 @@ export function SocialEditor({
                   Подготовить тестовую отправку
                 </Action>
               </WriteOnly>
-              </section>
+              </section>}
             </div>
           )}
           {tab === 'history' && (
@@ -1382,6 +1520,10 @@ export function SocialEditor({
                   <strong>
                     {c.status === 'UNKNOWN'
                       ? 'UNKNOWN · требуется проверка результата'
+                      : c.mode === 'TELEGRAM' && c.status === 'SENT'
+                      ? 'Опубликовано в Telegram · ' + (c.channelName || 'Канал')
+                      : c.mode === 'TELEGRAM' && c.status === 'READY'
+                      ? 'Запланировано · ' + (c.channelName || 'Telegram')
                       : c.status === 'SENT'
                       ? 'TEST · тест выполнен'
                       : c.status}
@@ -1390,6 +1532,16 @@ export function SocialEditor({
                     {dateText(c.scheduledAt)} · {c.timeZone} ·{' '}
                     {c.errorCode || ''}
                   </p>
+                  {c.mode === 'TELEGRAM' && c.status === 'SENT' && c.attempts?.[0]?.remoteUrl && (
+                    <a className="b-a-textlink" href={c.attempts[0].remoteUrl} target="_blank" rel="noopener noreferrer">
+                      Открыть публикацию в Telegram
+                    </a>
+                  )}
+                  {c.mode === 'TELEGRAM' && c.status === 'READY' && writable &&
+                    <Action secondary disabled={busy} onClick={()=>void run(async()=>{
+                      await request('/dispatch/'+c.id+'/cancel','POST',{expectedVersion:c.version,key:id()});
+                      setHistory(await request('/content/'+materialId.current+'/delivery-history'));
+                    },'Расписание отменено')}>Отменить планирование</Action>}
                   {c.effect && <>
                     <p>{scheduleDetails(c.effect.plan)}{c.effect.plan.repeat && ' · Следующий повтор '+dateText(c.effect.dueAt,c.timeZone)}</p>
                     {writable && <Action secondary disabled={busy} onClick={()=>void run(async()=>{
@@ -1453,7 +1605,13 @@ export function SocialEditor({
                   (a) => a.integrationId === m.snapshot?.integrationId
                 )?.name || m.snapshot?.platform}{' '}
                 · редакция {m.version}
-                {m.content?.body && (
+                {m.snapshot.telegram ? (
+                  <>
+                    <p>{m.snapshot.telegram.username ? '@'+m.snapshot.telegram.username : m.snapshot.telegram.title}</p>
+                    <RichPreview body={m.snapshot.telegram.text} format={m.snapshot.telegram.parseMode} telegramSpoilers />
+                    {m.snapshot.telegram.silent && <p>Без звука</p>}
+                  </>
+                ) : m.content?.body && (
                   <p>
                     {m.content.body
                       .replace(/<[^>]*>/g, '')
@@ -1477,8 +1635,7 @@ export function SocialEditor({
               disabled={busy}
               onClick={() => void run(confirm, 'Действие записано в историю')}
             >
-              Подтвердить
-              {preview.purpose === 'DISPATCH' ? ' тестовую отправку' : ''}
+              {preview.purpose === 'DISPATCH' ? 'Подтвердить тестовую отправку' : 'Подтвердить'}
             </Action>
           </div>
         </Dialog>

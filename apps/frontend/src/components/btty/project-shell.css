@@ -119,6 +119,26 @@
   ) {
   font-weight: 500;
 }
+.btty.b-pmp.b-project-shell .b-content-links {
+  display: grid;
+  gap: 3.5px;
+  margin: 0 0 14px 12.25px;
+}
+.btty.b-pmp.b-project-shell .b-content-links a {
+  min-height: 32.16px;
+  margin: 0;
+  padding: 0 12.25px;
+  font-size: 12.25px;
+  border-radius: 7.65px;
+}
+.btty.b-pmp.b-project-shell .b-content-links a[aria-current=page],
+.btty.b-pmp.b-project-shell .b-shell-nav:has(.b-content-links) > a[aria-current=page] {
+  color: var(--b-ink);
+  background: var(--b-surface);
+}
+@media (min-width:721px) {
+  .btty.b-pmp.b-project-shell [data-menu-compact=true] .b-content-links { display:none; }
+}
 .b-project-shell .b-main-navigation .b-shell-native {
   margin: 0 -5.25px;
 }

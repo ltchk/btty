@@ -2266,6 +2266,7 @@ model BttyPostLink {
 enum BttyDeliveryMode {
   FAKE
   MANUAL
+  TELEGRAM
 }
 enum BttyDeliveryState {
   READY

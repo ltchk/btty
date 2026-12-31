@@ -2,6 +2,7 @@ export type ConnectionMethod = {
   title: string;
   description: string;
   preview?: boolean;
+  telegramBot?: boolean;
 };
 
 export type ChannelPlatform = {
@@ -105,7 +106,7 @@ export const channelCatalog: ChannelPlatform[] = [
   }),
   channel('telegram', 'Telegram', 'Облачный мессенджер для обмена сообщениями, фотографиями, видео и файлами. В группах и каналах можно получать уведомления и отвечать на комментарии.', 'Посты', {
     methods: [
-      { title: 'Через бота', description: 'Создайте бота в @BotFather и добавьте его в свой канал или группу.' },
+      { title: 'Через бота', description: 'Создайте бота в @BotFather и добавьте его в свой канал или группу.', telegramBot: true },
       { title: 'Через приложение Telegram', description: 'Подтвердите вход в приложении Telegram с помощью QR-кода.' },
     ],
   }),

@@ -112,15 +112,39 @@ export class BttyContentService {
   }
   if(data.title!==undefined&&data.title!==item.title||data.format!==undefined&&data.format!==item.formatKey)await this.touch(tx,org,item.id,{title:data.title??item.title,formatKey:data.format??item.formatKey});
  }
+ // Save the draft and cancel its exact command under the same lock used by the worker.
+ private async returnToDraft(tx:Tx,org:string,actor:string,itemId:string,expected:{commandId:string;expectedVersion:number}){
+  const command=await tx.bttyDispatchCommand.findFirst({where:{
+   organizationId:org,contentItemId:itemId,id:expected.commandId,mode:'TELEGRAM',
+  }});
+  if(!command || command.version!==expected.expectedVersion)throw conflict('BTTY_VERSION_CONFLICT');
+  if(command.status!=='READY')throw conflict('BTTY_EXTERNAL_MAY_HAVE_STARTED');
+  const publication=await tx.bttyPublication.findFirst({where:{
+   organizationId:org,contentItemId:itemId,id:command.publicationId,archived:false,
+   editorialStatus:'APPROVED',activeApprovalId:command.approvalId,
+  }});
+  if(!publication || (await this.head(tx,org,publication)).id!==command.revisionId)throw conflict('BTTY_VERSION_CONFLICT');
+  await tx.bttyDispatchCommand.update({where:{id:command.id},data:{
+   status:'CANCELLED',version:{increment:1},errorCode:'USER_CANCELLED',
+  }});
+  await tx.bttyPublication.update({where:{id:publication.id},data:{editorialStatus:'DRAFT',activeApprovalId:null}});
+  const details={publicationId:publication.id,revisionId:command.revisionId,commandId:command.id};
+  await this.event(tx,org,actor,itemId,'CANCEL',{...details,scheduledAt:command.scheduledAt});
+  await this.event(tx,org,actor,itemId,'REVOKE',{...details,previousApprovalId:command.approvalId,status:'DRAFT'});
+  await this.touch(tx,org,itemId);
+ }
  async patch(org:string,actor:string,id:string,key:string,input:any){
   const data=parse(patchMaterialSchema,input);
   return this.request(org,actor,key,'PATCH',{id,...data},async tx=>{
    await lockContent(tx,org,id);const item=await this.item(tx,org,id);if(item.version!==data.expectedVersion)throw conflict('BTTY_VERSION_CONFLICT');await assertContentEditable(tx,org,id);
    if(item.type==='SOCIAL'){
     if(data.master!==undefined)throw new UnprocessableEntityException({code:'BTTY_SOCIAL_HAS_NO_MASTER'});
+    if(data.returnToDraft)await this.returnToDraft(tx,org,actor,id,{
+     commandId:data.returnToDraft.commandId!,expectedVersion:data.returnToDraft.expectedVersion!,
+    });
     await this.saveSocial(tx,org,actor,item,data);
    }else{
-    if(data.common!==undefined||data.destinations!==undefined||data.format!==undefined)throw new UnprocessableEntityException({code:'BTTY_ARTICLE_INPUT_REQUIRED'});
+    if(data.common!==undefined||data.destinations!==undefined||data.format!==undefined||data.returnToDraft)throw new UnprocessableEntityException({code:'BTTY_ARTICLE_INPUT_REQUIRED'});
     const c=await tx.bttyCase.findFirstOrThrow({where:{organizationId:org,contentItemId:id}}),cases=this.cases.inTransaction(tx);
     if(data.title!==undefined){if(!data.title)throw new UnprocessableEntityException();await cases.update(org,actor,c.id,{expectedVersion:c.version,title:data.title});}
     if(data.master!==undefined){const p=await cases.master(org,c.id);await cases.updateMaster(org,actor,c.id,{expectedVersion:p.version,...data.master});}
@@ -154,7 +178,13 @@ export class BttyContentService {
     revisionId:head.id,content:revisionContent(head)};
   });
   const c=item.type==='ARTICLE'?await tx.bttyCase.findFirst({where:{organizationId:org,contentItemId:id},select:{id:true}}):null;
-  return {...item,caseId:c?.id||null,common:rows.find(p=>p.kind==='COMMON')||null,publications:rows};
+  const targets=rows.filter(p=>!p.archived && p.platformKey==='telegram' && p.activeApprovalId);
+  const scheduled=targets.length ? await tx.bttyDispatchCommand.findFirst({
+   where:{organizationId:org,contentItemId:id,mode:'TELEGRAM',status:'READY',
+    OR:targets.map(p=>({publicationId:p.id,revisionId:p.revisionId,approvalId:p.activeApprovalId!}))},
+   select:{id:true,version:true,scheduledAt:true,timeZone:true,publicationId:true},
+  }) : null;
+  return {...item,caseId:c?.id||null,common:rows.find(p=>p.kind==='COMMON')||null,publications:rows,scheduled};
  }
  async list(org:string,actor:string,input:unknown){
   const q=parse(contentPageSchema,input);return this.db.$transaction(async tx=>{await assertContentMember(tx,org,actor);

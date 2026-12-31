@@ -1,6 +1,7 @@
 'use client';
 import React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { BttyIcon, BttyIconName } from './icons';
 export const isBttyRoute = (path: string) =>
   path === '/btty' || path.startsWith('/btty/');
@@ -22,6 +23,17 @@ export const activeNavigation = (path: string, href: string) =>
   (href === '/btty/cases' && path.startsWith('/btty/content/')) ||
   path === href ||
   (href !== '/btty' && path.startsWith(href + '/'));
+export const contentSections = {
+  all:'Все публикации', draft:'Черновики', template:'Шаблоны', step:'Этапы', trash:'Корзина',
+};
+function ContentSections() {
+  const section = useSearchParams()?.get('section') || 'all';
+  return <div className="b-content-links">
+    {Object.entries(contentSections).map(([key,label])=><Link key={key}
+      href={key==='all' ? '/btty/cases' : '/btty/cases?section='+key}
+      aria-current={section===key ? 'page' : undefined}>{label}</Link>)}
+  </div>;
+}
 export function BttyNavigation({
   pathname,
   mobile = false,
@@ -41,9 +53,8 @@ export function BttyNavigation({
       className={mobile ? 'b-shell-bottom' : 'b-shell-nav'}
       aria-label={mobile ? 'Мобильная навигация' : 'Основная навигация'}
     >
-      {rows.map((n) => (
+      {rows.map((n) => <React.Fragment key={n.href}>
         <Link
-          key={n.href}
           href={n.href}
           aria-current={activeNavigation(pathname, n.href) ? 'page' : undefined}
           title={n.label}
@@ -51,7 +62,9 @@ export function BttyNavigation({
           <BttyIcon name={n.icon} />
           <span>{n.label}</span>
         </Link>
-      ))}
+        {!mobile && n.href==='/btty/cases' && pathname===n.href &&
+          <React.Suspense fallback={null}><ContentSections/></React.Suspense>}
+      </React.Fragment>)}
     </nav>
   );
 }

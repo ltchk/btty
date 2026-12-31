@@ -309,7 +309,6 @@ function ShellBody({ children }: { children: React.ReactNode }) {
               </nav>
             </details>
           </div>
-          <p className="b-shell-safety">Реальные отправки выключены</p>
           <div className="b-panel-controls">
             <button
               type="button"
@@ -356,7 +355,8 @@ function ShellBody({ children }: { children: React.ReactNode }) {
               <BttyIcon name="down" />
             </button>
           </div>
-          {pathname !== '/btty' && <BttyBreadcrumbs pathname={pathname} />}
+          {pathname === '/btty/cases' ? <div id="btty-feed-tools" /> :
+            pathname !== '/btty' && <BttyBreadcrumbs pathname={pathname} />}
           <div className="b-shell-tools">
             <span className="b-pmp-mode">
               <ModeComponent />
@@ -375,7 +375,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
         </header>
         <main
           className={
-            'b-shell-content' + (pathname === '/btty' ? ' b-home-content' : '')
+            'b-shell-content' + (pathname === '/btty' ? ' b-home-content' : pathname === '/btty/cases' ? ' b-feed-content' : '')
           }
           id="btty-content"
         >

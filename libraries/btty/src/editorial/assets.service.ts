@@ -23,6 +23,37 @@ export async function validateArticlePdf(bytes:Buffer) {
   if(detected?.mime!=='application/pdf')throw invalid();
 }
 
+const documents:Record<string,string>={
+  pdf:'application/pdf',
+  docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  doc:'application/msword',
+  xls:'application/vnd.ms-excel',
+};
+
+async function postDocumentType(bytes:Buffer,name:string) {
+  const invalid=()=>new UnprocessableEntityException({code:'BTTY_INVALID_POST_DOCUMENT'});
+  const extension=name.match(/\.(pdf|docx?|xlsx?)$/i)?.[1].toLowerCase();
+  if (!extension || !Buffer.isBuffer(bytes) || !bytes.length || bytes.length>50*1024*1024 ||
+      Buffer.byteLength(name)>255 || /[\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]/.test(name)) throw invalid();
+  const mime=documents[extension];
+  if (extension==='pdf') {
+    if (!/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString('latin1',0,12)) ||
+        !/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1'))) throw invalid();
+  } else if (extension==='doc' || extension==='xls') {
+    // Older Word and Excel files share the compound-file header. Check the
+    // stream name as well as the signature before accepting the extension.
+    const stream=extension==='doc' ? 'WordDocument' : 'Workbook';
+    if (bytes.length<512 || bytes.subarray(0,8).toString('hex')!=='d0cf11e0a1b11ae1' ||
+        !bytes.includes(Buffer.from(stream+'\0','utf16le')) &&
+        !(extension==='xls' && bytes.includes(Buffer.from('Book\0','utf16le')))) throw invalid();
+  } else {
+    const detected=await fileTypeFromBuffer(bytes).catch(()=>undefined);
+    if (detected?.mime!==mime) throw invalid();
+  }
+  return mime;
+}
+
 @Injectable()
 export class BttyAssetsService {
   constructor(private readonly db: PrismaService, private readonly editorial: BttyEditorialService) {}
@@ -74,23 +105,36 @@ export class BttyAssetsService {
     } finally { await fs.unlink(temp).catch(() => undefined); }
   }
   async registerArticlePdf(org:string,actor:string,contentItemId:string,bytes:Buffer) {
+    await validateArticlePdf(bytes);
+    return this.registerPrivateFile(org,actor,contentItemId,bytes,'application/pdf');
+  }
+  async registerPostDocument(org:string,actor:string,contentItemId:string,bytes:Buffer,encodedName:string) {
+    let name:string;
+    try { name=decodeURIComponent(encodedName); }
+    catch { throw new UnprocessableEntityException({code:'BTTY_INVALID_POST_DOCUMENT'}); }
+    const mime=await postDocumentType(bytes,name);
+    return this.registerPrivateFile(org,actor,contentItemId,bytes,mime,name);
+  }
+  private async registerPrivateFile(org:string,actor:string,contentItemId:string,bytes:Buffer,mime:string,originalName?:string) {
     await assertContentMember(this.db,org,actor,true);
     const item=await this.db.bttyContentItem.findFirst({where:{id:contentItemId,organizationId:org,type:'SOCIAL'}});
     if(!item)throw new NotFoundException();
-    await validateArticlePdf(bytes);
-    const identity={organizationId:org,contentItemId,sourceSystem:'article-pdf',externalId:createHash('sha256').update(bytes).digest('hex')};
+    const sourceSystem=originalName?'post-document':'article-pdf';
+    const hash=createHash('sha256').update(bytes);
+    if (originalName) hash.update('\0'+originalName);
+    const identity={organizationId:org,contentItemId,sourceSystem,externalId:hash.digest('hex')};
     return this.db.$transaction(async tx=>{
       await assertContentMember(tx,org,actor,true);
       await lockContent(tx,org,contentItemId);
       await assertContentEditable(tx,org,contentItemId);
       const existing=await tx.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId,asset:identity},select:{id:true}});
       if(existing)return existing;
-      if(await tx.bttyAsset.count({where:{organizationId:org,contentItemId,sourceSystem:'article-pdf'}})>=100)
+      if(await tx.bttyAsset.count({where:{organizationId:org,contentItemId,sourceSystem}})>=100)
         throw new UnprocessableEntityException({code:'BTTY_ARTICLE_FILE_LIMIT'});
-      const stored=await this.storeBytes(org,Readable.from([bytes]),'application/pdf',10*1024*1024);
+      const stored=await this.storeBytes(org,Readable.from([bytes]),mime,(originalName?50:10)*1024*1024);
       // The version requires a Media FK. Keep a private reference out of the
       // public media library and keep the bytes solely in the asset store.
-      const media=await tx.media.create({data:{organizationId:org,name:stored.sha256+'.pdf',type:'document',
+      const media=await tx.media.create({data:{organizationId:org,name:stored.sha256+(originalName?.slice(originalName.lastIndexOf('.'))||'.pdf'),originalName,type:'document',
         status:'private',deletedAt:new Date(),path:'btty-private://'+stored.sha256,fileSize:stored.byteSize}});
       const asset=await tx.bttyAsset.create({data:identity});
       const revision=await tx.bttyAssetVersion.create({data:{...stored,organizationId:org,contentItemId,
@@ -149,12 +193,15 @@ export class BttyAssetsService {
   async listContent(org:string,actor:string,id:string) {
     await assertContentMember(this.db,org,actor);
     if(!await this.db.bttyContentItem.count({where:{organizationId:org,id}}))throw new NotFoundException();
-    return this.db.bttyAsset.findMany({where:{organizationId:org,contentItemId:id},include:{versions:{orderBy:{number:'desc'},include:{media:{select:{originalName:true,alt:true}}}}},take:100});
+    return this.db.bttyAsset.findMany({where:{organizationId:org,contentItemId:id},include:{versions:{orderBy:{number:'desc'},include:{media:{select:{type:true,originalName:true,alt:true}}}}},take:100});
   }
   async downloadContent(org:string,actor:string,itemId:string,id:string) {
     await assertContentMember(this.db,org,actor);
-    const v=await this.db.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId:itemId,id}});if(!v)throw new NotFoundException();
-    return this.downloadVersion(v);
+    const v=await this.db.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId:itemId,id},
+      include:{media:{select:{type:true,originalName:true}}}});
+    if(!v)throw new NotFoundException();
+    const file=await this.downloadVersion(v);
+    return {...file,originalName:v.media.type==='document' ? v.media.originalName : null};
   }
   async list(org: string, caseId: string) {
     if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();
@@ -190,10 +237,11 @@ export class BttyAssetsService {
     if (!v) throw new NotFoundException();
     return this.downloadVersion(v);
   }
-  private async downloadVersion(v:any) {
+  async downloadVersion(v:any) {
     const file = path.join(this.root(), v.storageKey);
     if (await this.digest(file) !== v.sha256) throw new ConflictException({ code: 'BTTY_MEDIA_INTEGRITY' });
-    const ext:Record<string,string>={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
+    const ext:Record<string,string>={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov',
+      ...Object.fromEntries(Object.entries(documents).map(([suffix,type])=>[type,suffix]))};
     return { stream: createReadStream(file), mime: v.mime, size: v.byteSize, sha256: v.sha256,filename:v.id+'.'+(ext[v.mime]||'bin') };
   }
 }

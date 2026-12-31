@@ -2,16 +2,19 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Action } from './ui';
+import { BttyIcon } from './icons';
 export function Dialog({
   title,
   children,
   close,
   busy = false,
+  className = '',
 }: {
   title: string;
   children: React.ReactNode;
   close: () => void;
   busy?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null),
     id = useId(),
@@ -36,7 +39,7 @@ export function Dialog({
       }}
     >
       <div
-        className="b-dialog"
+        className={'b-dialog '+className}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
@@ -72,9 +75,11 @@ export function Dialog({
       >
         <div className="b-row b-dialog-header">
           <h2 id={id}>{title}</h2>
-          <Action secondary disabled={busy} onClick={close}>
+          {className==='b-post-dialog' ? <button type="button" className="b-post-close" aria-label="Закрыть" disabled={busy} onClick={close}>
+            <BttyIcon name="editorClose"/>
+          </button> : <Action secondary disabled={busy} onClick={close}>
             Закрыть
-          </Action>
+          </Action>}
         </div>
         {children}
       </div>

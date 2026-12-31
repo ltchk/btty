@@ -16,7 +16,7 @@ const formats:Record<string,AccountCapabilities['formats']>={
  instagram:['post','story','short_video','carousel'],'instagram-standalone':['post','story','short_video','carousel'],
  youtube:['video','short_video'],tiktok:['post','video','short_video','carousel'],'tiktok-business':['video','short_video'],
 };
-export const channelProjection={id:true,organizationId:true,name:true,picture:true,providerIdentifier:true,disabled:true,deletedAt:true,refreshNeeded:true,inBetweenSteps:true,tokenExpiration:true,scopes:true} as const;
+export const channelProjection={id:true,organizationId:true,internalId:true,name:true,picture:true,providerIdentifier:true,disabled:true,deletedAt:true,refreshNeeded:true,inBetweenSteps:true,tokenExpiration:true,scopes:true} as const;
 @Injectable()
 export class BttyCapabilitiesService {
  constructor(@Inject(BTTY_PROVIDER_METADATA)private readonly metadata:ProviderMetadata){}
@@ -35,7 +35,11 @@ export class BttyCapabilitiesService {
  async list(tx:Prisma.TransactionClient,org:string){
   const rows=await tx.integration.findMany({where:{organizationId:org,deletedAt:null},select:channelProjection,orderBy:{id:'asc'}});
   return rows.map(a=>{
-   const account={name:a.name,picture:a.picture,...this.describe(a)};
+   const telegramBot = a.providerIdentifier === 'telegram' && a.internalId.startsWith('btty:telegram:');
+   const picture = telegramBot
+     ? '/api/btty/v1/channels/telegram/' + encodeURIComponent(a.id) + '/avatar'
+     : a.picture;
+   const account={name:a.name,picture,...this.describe(a),...(telegramBot?{telegramBot:true}:{})};
    // The local demo is opt-in and scoped to one synthetic integration in this project.
    if(account.platformKey==='wordpress'&&account.status==='VERIFIED'&&a.id===process.env.BTTY_WORDPRESS_DEMO_ACCOUNT_ID)
     return {...account,wordpressSite:wordpressDemoSite};

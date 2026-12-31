@@ -31,8 +31,15 @@ export class BttyContentController {
  uploadPdf(@Req() r:any,@Param('id') id:string,@UploadedFile() file:Express.Multer.File){
    return this.assets.registerArticlePdf(r.org.id,r.user.id,uuid(id),file?.buffer);
  }
+ @Post('/:id/post-document')
+ @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:50*1024*1024,files:1,fields:0,parts:2}}))
+ uploadDocument(@Req() r:any,@Param('id') id:string,@UploadedFile() file:Express.Multer.File){
+   return this.assets.registerPostDocument(r.org.id,r.user.id,uuid(id),file?.buffer,file?.originalname);
+ }
  @Get('/:id/asset-versions/:version/download') async download(@Req() r:any,@Param('id') id:string,@Param('version') v:string,@Res({passthrough:true}) res:any){
   const file=await this.assets.downloadContent(r.org.id,r.user.id,uuid(id),uuid(v));
-  res.set({'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':'attachment; filename="'+file.filename+'"','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','ETag':'"'+file.sha256+'"'});return new StreamableFile(file.stream);
+  const name=file.originalName ? "; filename*=UTF-8''"+encodeURIComponent(file.originalName)
+    .replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()) : '';
+  res.set({'Content-Type':file.mime,'Content-Length':file.size,'Content-Disposition':'attachment; filename="'+file.filename+'"'+name,'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','ETag':'"'+file.sha256+'"'});return new StreamableFile(file.stream);
  }
 }

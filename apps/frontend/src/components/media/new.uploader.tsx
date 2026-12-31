@@ -39,6 +39,7 @@ export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
 }
 
 export function useUppyUploader(props: {
+  includeFileInfo?: boolean;
   // @ts-ignore
   onUploadSuccess: (result: UploadResult) => void;
   onStart: () => void;
@@ -258,17 +259,13 @@ export function useUppyUploader(props: {
         const orderB = +((b.meta as any)?.addedOrder ?? 0);
         return orderA - orderB;
       });
-
-      if (storageProvider === 'local') {
-        setLocked(false);
-        fileOrderIndex = 0;
-        onUploadSuccess(sortedSuccessful.map((p) => p.response.body));
-        return;
-      }
-
       setLocked(false);
       fileOrderIndex = 0;
-      onUploadSuccess(sortedSuccessful.map((p) => p.response.body.saved));
+      onUploadSuccess(sortedSuccessful.map((file) => {
+        const media = storageProvider === 'local' ? file.response.body : file.response.body.saved;
+        if (!props.includeFileInfo || !file.size) return media;
+        return {...media,fileInfo:{name:media.originalName || file.name,byteSize:file.size}};
+      }));
     });
     uppy2.on('upload-success', (file, response) => {
       const current = uppy2.getState().files[file.id];

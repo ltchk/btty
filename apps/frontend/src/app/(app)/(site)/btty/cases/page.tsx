@@ -1,5 +1,5 @@
-import { Catalog } from '@gitroom/frontend/components/btty/catalog';
+import { ContentFeed } from '@gitroom/frontend/components/btty/content-feed';
 export const metadata = { title: 'Контент · Бэтти' };
 export default function Page() {
-  return <Catalog />;
+  return <ContentFeed />;
 }

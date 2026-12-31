@@ -79,11 +79,7 @@ try:
         if(!u) throw new Error('Registered owner missing');
         const m=await p.userOrganization.findFirst({where:{userId:u.id},include:{organization:true}});
         if(!m || m.role!=='SUPERADMIN') throw new Error('Local owner role is not SUPERADMIN');
-        const id='btty-local-smoke-telegram';
-        let i=await p.integration.findUnique({where:{id}});
-        if(i && (i.organizationId!==m.organizationId || i.token!=='LOCAL_TEST_NO_VALID_TOKEN')) throw new Error('Fixture ID conflict');
-        if(!i) i=await p.integration.create({data:{id,internalId:'LOCAL_TEST_NOT_A_CHANNEL',organizationId:m.organizationId,name:'LOCAL TEST - cannot publish',providerIdentifier:'telegram',type:'social',token:'LOCAL_TEST_NO_VALID_TOKEN'}});
-        process.stdout.write(JSON.stringify({organizationId:m.organizationId,organization:m.organization.name,role:m.role,activated:u.activated,integrationId:i.id,apiKey:m.organization.apiKey}));
+        process.stdout.write(JSON.stringify({organizationId:m.organizationId,organization:m.organization.name,role:m.role,activated:u.activated,apiKey:m.organization.apiKey}));
         """)
         check('workspace_and_owner', fixture['role']=='SUPERADMIN' and fixture['activated'], {'workspace': fixture['organization']})
         # A generated two-pixel image is synthetic test data, not a user asset.
@@ -101,13 +97,23 @@ try:
         status, uploaded=request(relative)
         check('media_upload_and_read',status==200 and isinstance(uploaded,bytes) and hashlib.sha256(uploaded).digest()==hashlib.sha256(png).digest())
         date=dt.datetime.now(dt.timezone.utc).isoformat()
-        body={'type':'draft','date':date,'shortLink':False,'tags':[],'posts':[{'integration':{'id':fixture['integrationId']},'value':[{'content':'Local smoke test draft. No external publication.','image':[{'id':media['id'],'path':media_path}]}],'settings':{'__type':'telegram'}}]}
-        request('/api/public/v1/posts','POST',body,key=fixture['apiKey'])
-        post=prisma("const x=await p.post.findFirst({where:{organizationId:"+json.dumps(fixture['organizationId'])+",integrationId:"+json.dumps(fixture['integrationId'])+",deletedAt:null},orderBy:{createdAt:'desc'},select:{id:true,group:true,state:true,content:true,publishDate:true,releaseURL:true,publishedAt:true}});process.stdout.write(JSON.stringify(x));")
-        check('draft_created_without_publication',post['state']=='DRAFT' and not post['releaseURL'] and not post['publishedAt'])
-        body['posts'][0]['value'][0]['id']=post['id']; body['posts'][0]['group']=post['group']
-        body['posts'][0]['value'][0]['content']='Local smoke test draft - edited and saved. No external publication.'
-        request('/api/public/v1/posts','POST',body,key=fixture['apiKey'])
+        # The native draft check needs a recipient only during the two writes.
+        fixture['integrationId']='btty-smoke-'+secrets.token_hex(16)
+        recipient = json.dumps({'id':fixture['integrationId'],'internalId':fixture['integrationId'],
+            'organizationId':fixture['organizationId'],'providerIdentifier':'telegram','type':'social',
+            'name':'Проверка черновика','token':'LOCAL_TEST_NO_VALID_TOKEN'})
+        prisma("await p.integration.create({data:"+recipient+"});process.stdout.write('true');")
+        try:
+            body={'type':'draft','date':date,'shortLink':False,'tags':[],'posts':[{'integration':{'id':fixture['integrationId']},'value':[{'content':'Local smoke test draft. No external publication.','image':[{'id':media['id'],'path':media_path}]}],'settings':{'__type':'telegram'}}]}
+            request('/api/public/v1/posts','POST',body,key=fixture['apiKey'])
+            post=prisma("const x=await p.post.findFirst({where:{organizationId:"+json.dumps(fixture['organizationId'])+",integrationId:"+json.dumps(fixture['integrationId'])+",deletedAt:null},orderBy:{createdAt:'desc'},select:{id:true,group:true,state:true,content:true,publishDate:true,releaseURL:true,publishedAt:true}});process.stdout.write(JSON.stringify(x));")
+            check('draft_created_without_publication',post['state']=='DRAFT' and not post['releaseURL'] and not post['publishedAt'])
+            body['posts'][0]['value'][0]['id']=post['id']; body['posts'][0]['group']=post['group']
+            body['posts'][0]['value'][0]['content']='Local smoke test draft - edited and saved. No external publication.'
+            request('/api/public/v1/posts','POST',body,key=fixture['apiKey'])
+        finally:
+            prisma("await p.integration.update({where:{id:"+json.dumps(fixture['integrationId'])+
+                "},data:{disabled:true,deletedAt:new Date()}});process.stdout.write('true');")
         state={**fixture,'postId':post['id'],'mediaPath':relative,'mediaSha256':hashlib.sha256(png).hexdigest(),'expectedContent':body['posts'][0]['value'][0]['content']}
         fd=os.open(state_path,os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
         with os.fdopen(fd,'w') as stream: json.dump(state,stream,indent=2)

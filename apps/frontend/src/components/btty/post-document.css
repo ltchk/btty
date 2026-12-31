@@ -1,0 +1,9 @@
+.b-post-document {
+  position:relative; flex:none; width:102.617px; height:102.617px; display:grid; place-items:center;
+  background:#62707f; color:white; border-radius:5.29px; overflow:hidden;
+}
+.b-post-document svg { width:21px; height:21px; }
+.b-post-document small {
+  position:absolute; bottom:2px; left:2px; padding:2px 3px 2px 2px; background:#333;
+  border-radius:2.9px; font-size:7px; line-height:1; text-transform:capitalize;
+}

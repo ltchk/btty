@@ -7,7 +7,7 @@ import {localInput} from './time';
 import {resolveScheduleTime} from './schedule-time';
 import {dateText} from './ui';
 
-const rubricColors = ['#80868e','#fa7c3d','#fbc156','#73c657','#fa9e2e','#ef61b6',
+export const rubricColors = ['#80868e','#fa7c3d','#fbc156','#73c657','#fa9e2e','#ef61b6',
   '#fb5b68','#d63359','#aec22e','#a2cf4a','#9a8fc7','#3a91e9'];
 export type Rubric = {name:string;color:string};
 const repeatUnits = {day:'День',week:'Неделя',month:'Месяц',year:'Год'};
@@ -56,7 +56,7 @@ export function readPostSchedule(value:unknown): PostSchedule|undefined {
   }
 }
 
-function readLibrary(key:string):PostLibrary {
+export function readLibrary(key:string):PostLibrary {
   try {
     const data = JSON.parse(localStorage.getItem(key) || 'null');
     return {
@@ -293,13 +293,13 @@ function PlanningCalendar({value,change,today,minimum,zone,label,onlyDate=false}
   </div>;
 }
 
-function PostPlanning({plan,zone,close,save}: {
-  plan?:PostSchedule;zone:string;close:()=>void;save:(plan:PostSchedule)=>void;
+export function PostPlanning({plan,zone,close,save,telegram}: {
+  plan?:PostSchedule;zone:string;close:()=>void;save:(plan:PostSchedule)=>void;telegram?:boolean;
 }) {
   const timeZone = plan?.timeZone || zone;
   const today = localInput(new Date(),timeZone).slice(0,10);
   const [wall,setWall] = useState(()=>localInput(plan && Date.parse(plan.at)>Date.now() ? plan.at : new Date(Date.now()+15*60000),timeZone));
-  const [mode,setMode] = useState(plan?.deleteAt ? 'delete' : plan?.repeat ? 'repeat' : '');
+  const [mode,setMode] = useState(telegram ? '' : plan?.deleteAt ? 'delete' : plan?.repeat ? 'repeat' : '');
   const [deletion,setDeletion] = useState(()=>plan?.deleteAt ? localInput(plan.deleteAt,timeZone) : '');
   const [unit,setUnit] = useState(plan?.repeat?.unit || 'day');
   const [interval,setIntervalValue] = useState(String(plan?.repeat?.interval ?? 1));
@@ -330,7 +330,7 @@ function PostPlanning({plan,zone,close,save}: {
   return <Dialog title="Планирование" close={close}>
     <div className="b-social-post-plan">
       <PlanningCalendar label="Дата публикации" value={wall} change={setWall} today={today} minimum={today} zone={timeZone}/>
-      <div className="b-social-plan-options">
+      {!telegram && <div className="b-social-plan-options">
         {toggle('delete','Удалить публикацию по расписанию')}
         {mode==='delete' && <PlanningCalendar label="Дата удаления" value={removeWall} change={setDeletion}
           today={today} minimum={day} zone={timeZone}/>}
@@ -350,7 +350,7 @@ function PostPlanning({plan,zone,close,save}: {
             {end===key && key==='count' && <label>Повторов {numberField('Повторов',count,setCount)}</label>}
           </div>)}
         </div>}
-      </div>
+      </div>}
       {reason && <p role="alert">{reason}</p>}
       <button type="button" disabled={!!reason} onClick={()=>{
         if (at && !reason && Date.parse(at)>Date.now()) save({when:'SCHEDULE',at,timeZone,
@@ -360,9 +360,9 @@ function PostPlanning({plan,zone,close,save}: {
   </Dialog>;
 }
 
-export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric,selectRubric,plan,zone,
+export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric,selectRubric,plan,zone,telegram,
   saveDraft,saveTemplate,useTemplate,selectPlan,schedule,publish,review,history,deliveryNotice,success}: {
-  scope?:string[];disabled:boolean;canUseTemplate:boolean;children:React.ReactNode;
+  scope?:string[];disabled:boolean;canUseTemplate:boolean;children:React.ReactNode;telegram?:boolean;
   rubric?:Rubric;selectRubric:(rubric?:Rubric)=>void;plan?:PostSchedule;zone:string;
   saveDraft:()=>void;saveTemplate:(done:(template:SavedTemplate)=>void)=>void;useTemplate:(template:SavedTemplate)=>void;
   selectPlan:(plan?:PostSchedule)=>void;schedule:()=>void;publish:()=>void;review:()=>void;history?:()=>void;
@@ -434,7 +434,7 @@ export function SocialPostActions({scope,disabled,canUseTemplate,children,rubric
           </SocialActionMenu>
         </div>
       </div>
-      {planning && <PostPlanning plan={plan} zone={zone} close={()=>setPlanning(false)}
+      {planning && <PostPlanning plan={plan} zone={zone} telegram={telegram} close={()=>setPlanning(false)}
         save={next=>{setPlanning(false);selectPlan(next);}}/>}
     </footer>
   </>;

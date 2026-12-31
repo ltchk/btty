@@ -30,6 +30,7 @@ type HomeCounts = {
   scheduled: number;
   manualPublished: number;
   testPublished: number;
+  telegramPublished: number;
 };
 type HomeData = {
   materials: Material[];
@@ -123,7 +124,7 @@ function Greeting() {
   );
 }
 
-function HomeMenu({
+export function HomeMenu({
   label,
   summary,
   children,
@@ -198,7 +199,7 @@ const localPlatformIcons = new Set([
   'x',
   'youtube',
 ]);
-function PlatformBadge({ platform }: { platform: string }) {
+export function PlatformBadge({ platform }: { platform: string }) {
   const label = platforms[platform] || platform;
   return localPlatformIcons.has(platform) ? (
     <img
@@ -407,6 +408,7 @@ function Schedule({ counts }: { counts: HomeCounts }) {
       <div>
         {[
           ['Запланировано · тест', counts.scheduled, '/btty/calendar'],
+          ['Опубликовано в Telegram', counts.telegramPublished, '/btty/cases?filter=published'],
           [
             'Ручные отметки',
             counts.manualPublished,

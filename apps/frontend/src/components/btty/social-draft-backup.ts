@@ -1,4 +1,5 @@
 import {cleanBlockHtml} from './editorjs-content';
+import {validFileDetails} from '@gitroom/helpers/utils/telegram-plan';
 import {readPostSchedule,readRubric,type PostSchedule,type Rubric} from './social-post-actions';
 import {readAttachments,readLocationPoint,type SocialVersion} from './social-versions';
 import {readArticleParts} from './wordpress-article';
@@ -37,7 +38,8 @@ function readDraftSnapshot(value:DraftSnapshot,assetPath:(id:string,owner?:strin
       const info=media.document || media.fileInfo;
       if (info && (typeof info.name!=='string' || !Number.isSafeInteger(info.byteSize) || info.byteSize<1))
         throw new Error('Invalid file');
-      const metadata=typeof media.mime==='string'?{mime:media.mime}:{};
+      const metadata={...(typeof media.mime==='string'?{mime:media.mime}:{}),
+        ...(validFileDetails(media.details)?{details:media.details}:{})};
       const cover=v.targets.find(t=>t.platformKey==='telegram')?.settings.bttyVideoCovers?.[media.id];
       const poster=typeof cover==='string' && /^[a-f0-9-]{36}$/i.test(cover) ? {poster:assetPath(cover,owner)} : {};
       if(media.frozen) return {id:media.id,path:assetPath(media.id,owner),frozen:true,...metadata,...poster,

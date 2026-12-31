@@ -41,7 +41,7 @@ jest.mock('@gitroom/frontend/components/launches/general.preview.component', () 
   return <div data-testid="live-preview">{context.integration.name}:{context.value[0].content}</div>;
 }}));
 jest.mock('@gitroom/react/helpers/video.or.image', () => ({VideoOrImage:({src}:any)=><img src={src} alt="Медиа"/>}));
-jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor,mediaActions,informationOverride,extraTools}:any)=>{
+jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({value,onChange,pictures,setImages,readOnly,textEditor,mediaActions,informationOverride,extraTools,renderAttachment}:any)=>{
   // Match Tiptap's initial-content lifecycle: a changed value prop alone does
   // not replace its document. This catches hydration hidden by controlled mocks.
   const [document, setDocument] = require('react').useState(value);
@@ -59,6 +59,7 @@ jest.mock('@gitroom/frontend/components/new-launch/editor', () => ({Editor:({val
     {editor && <textarea aria-label="Текст публикации" value={document} readOnly={readOnly} onChange={e=>{setDocument(e.target.value);onChange(e.target.value);}}/>}
     {mediaActions?.({upload:()=>{},paste:async()=>{}})}{informationOverride}{extraTools}
     <span data-testid="media-count">{pictures.length}</span>
+    {pictures.map((file:any)=><div key={file.id}>{renderAttachment?.(file)}</div>)}
     <output data-testid="annotation-warnings">{JSON.stringify(editor?.props.limitWarnings||[])}</output>
     <button type="button" disabled={readOnly} onClick={()=>retainedMediaChange([...pictures,{id:'native-media-'+pictures.length,path:'/sample.jpg'}])}>Добавить тестовое фото</button>
     {pictures.length>0 && <button type="button" disabled={readOnly} onClick={()=>setImages([])}>Удалить тестовое фото</button>}
@@ -84,6 +85,34 @@ afterEach(()=>{
  for(const key of Object.keys(localStorage)) if(key.startsWith('btty.social.backup.v1.')) localStorage.removeItem(key);
  localStorage.removeItem('btty.social.quick-commands.'+JSON.stringify(mockCommands.scope));
  localStorage.removeItem('btty.social.library.'+JSON.stringify(mockCommands.scope));
+});
+
+test('photo actions, full screen and file properties survive draft recovery',()=>{
+ const first=render(<SocialEditor/>);
+ pick('Редакция');
+ fireEvent.click(version().getByText('Добавить тестовое фото',{selector:'button'}));
+ fireEvent.click(version().getByRole('button',{name:'Увеличить'}));
+ const viewer=screen.getByRole('dialog',{name:'Просмотр вложений'});
+ expect(within(viewer).getByRole('link',{name:'Открыть оригинал'}).getAttribute('href')).toBe('/sample.jpg');
+ fireEvent.keyDown(viewer,{key:'Escape'});
+ const menu=()=>fireEvent.click(version().getByRole('button',{name:'Действия с файлом'}));
+ menu();
+ const items=within(screen.getByRole('menu',{name:'Действия с файлом'})).getAllByRole('menuitem');
+ expect(items.map(item=>item.textContent)).toEqual(['Заголовок и описание','Удалить']);
+ fireEvent.click(screen.getByRole('menuitem',{name:'Заголовок и описание'}));
+ fireEvent.change(screen.getByLabelText('Заголовок'),{target:{value:'Тестовое фото'}});
+ fireEvent.change(screen.getByLabelText('Описание'),{target:{value:'Подпись'}});
+ fireEvent.click(within(screen.getByRole('dialog')).getByText('Сохранить'));
+ first.unmount();
+ render(<SocialEditor/>);
+ menu();
+ fireEvent.click(screen.getByRole('menuitem',{name:'Заголовок и описание'}));
+ expect((screen.getByLabelText('Заголовок') as HTMLInputElement).value).toBe('Тестовое фото');
+ expect((screen.getByLabelText('Описание') as HTMLTextAreaElement).value).toBe('Подпись');
+ fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});
+ menu();
+ fireEvent.click(screen.getByRole('menuitem',{name:'Удалить'}));
+ expect(version().getByTestId('media-count').textContent).toBe('0');
 });
 
 test('Telegram warns about a separate text message only for a long caption',()=>{

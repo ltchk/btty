@@ -288,4 +288,4 @@ body.dark .btty.b-pmp.b-post-menu {
   margin:0;
 }
 .b-feed .b-feed-instagram .b-feed-attachments :is(img,video) {width:100%;height:auto;aspect-ratio:1}
-.b-feed-instagram .b-feed-attachments :is(img,video)~:is(img,video) {display:none}
+.b-feed-instagram .b-feed-attachments .b-feed-media-button~.b-feed-media-button {display:none}

@@ -39,9 +39,8 @@ import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import {telegramIssues,telegramLimits,telegramPlan,telegramSettingsIssue,telegramPrivateFiles,telegramDocuments,telegramAudio} from '@gitroom/helpers/utils/telegram-plan';
 import { TelegramPreview, telegramFile } from './telegram-preview';
-import { TelegramVideoCover } from './telegram-video-cover';
-import { TelegramAudioMenu } from './telegram-audio-menu';
-import { DocumentTile } from './post-document';
+import { PostAttachment } from './post-attachment';
+import { PostMediaViewer } from './post-media-viewer';
 import { RichPreview } from './content';
 import {articleFields,articlePdfIds,remapArticle,reorderGalleryMedia,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
 import {WordpressArticlePreview} from './wordpress-article-preview';
@@ -63,7 +62,7 @@ import { SocialPreviewColumns } from './social-preview-columns';
 import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
-import {newSocialVersion,readSocialVersions,postUrl,hasPublicationTitle,publicationTitle,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
+import {withFileDetails,newSocialVersion,readSocialVersions,postUrl,hasPublicationTitle,publicationTitle,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
 import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachmentFields} from './social-post-tools';
 import {SocialToolIcon} from './social-tool-icons';
 import {SocialPollPreview} from './social-poll';
@@ -276,6 +275,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
   flushers: React.MutableRefObject<Set<() => void>>;
   snapshots: React.MutableRefObject<Map<string,string>>;
 }) {
+  const [viewerId,setViewerId]=useState<string>();
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [editorRevision, setEditorRevision] = useState(0);
   const [commentOpen, setCommentOpen] = useState(!!version.firstComment);
@@ -490,17 +490,18 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           selectionExtensions={socialSelectionExtensions} selectionToolbar={renderSocialSelectionToolbar}
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget} articleUpload={articleUpload}/>}
           uploadDocuments={formatKey==='post' && !isArticle ? uploadDocuments : undefined}
-          renderAttachment={file=>{
+          renderAttachment={formatKey==='post' && !isArticle ? file=>{
             const media=pictures.find(p=>p.id===file.id);
             if (!media) return;
-            if (telegramOnly && media.mime?.startsWith('audio/') && media.fileInfo && formatKey==='post')
-              return <TelegramAudioMenu file={media} files={pictures} disabled={disabled} mode={settings.telegramMode}
-                change={telegramMode=>changeSettings(t=>t.platformKey==='telegram',{telegramMode,send_in_circle:false})}/>;
-            if (telegramOnly && media.mime?.startsWith('video/') && formatKey==='post')
-              return <TelegramVideoCover file={media} disabled={disabled} onChange={cover=>changeCover(media.id,cover)}/>;
-            const doc=media.document || (media.mime?.startsWith('audio/') && media.fileInfo);
-            return doc && <DocumentTile file={doc}/>;
-          }}
+            return <PostAttachment file={{...media,mime:telegramFile(media).mime}} files={pictures} disabled={disabled}
+              zoom={()=>setViewerId(media.id)}
+              save={details=>update(v=>({...v,pictures:v.pictures.map(p=>p.id===media.id
+                ? {...p,details:details.title || details.description ? details : undefined} : p)}))}
+              remove={()=>changeMedia(pictures.filter(p=>p.id!==media.id))}
+              cover={telegramOnly ? cover=>changeCover(media.id,cover) : undefined}
+              mode={settings?.telegramMode}
+              changeMode={telegramOnly ? telegramMode=>changeSettings(t=>t.platformKey==='telegram',{telegramMode,send_in_circle:false}) : undefined}/>;
+          } : undefined}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
             <SocialPostTools telegramOnly={telegramOnly} upload={controls.upload} pictures={pictures} disabled={disabled} article={isArticle}
               quickCommands={quickCommands} text={counter.text} body={body} replaceBody={replaceBody}
@@ -520,6 +521,8 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           setImages={changeMedia} appendImages={appendMedia}/>
       </fieldset>
     </IntegrationContext.Provider>
+    {viewerId && <PostMediaViewer files={pictures.map(p=>({...p,mime:telegramFile(p).mime}))}
+      initialId={viewerId} close={()=>setViewerId(undefined)}/>}
     {!story && <SocialDraftFields commentOpen={commentOpen} removeComment={toggleComment}
       locationOpen={locationOpen} closeLocation={()=>setLocationOpen(false)} version={version} disabled={disabled}
       change={fields=>update(v=>({...v,...fields}))}/>}
@@ -1079,14 +1082,14 @@ export function SocialEditor({
         draftIds.set(draft.key,clientId);
         group.unshift(clientId);
         bound.push({clientId,platformKey:null,integrationId:null,formatKey:draft.formatKey,
-          overrides:{...draft.content,settings:draft.content.settings||{},media}});
+          overrides:{...draft.content,settings:withFileDetails(draft.content.settings||{},draft.pictures),media}});
       }
       layout.push(group);
       const postTitle = publicationTitle(draft);
       const caption = socialCaption(draft);
       const article=remapArticle(draft.article||[],draft.pictures,media.map(m=>({id:m.assetVersionId,path:''})),true);
       for (const t of draft.targets) {
-        const targetSettings = {...t.settings};
+        const targetSettings = withFileDetails(t.settings,draft.pictures);
         if (targetSettings.bttyVideoCovers) {
           targetSettings.bttyVideoCovers=Object.fromEntries(draft.pictures.flatMap((p,index)=>{
             const cover=targetSettings.bttyVideoCovers[p.id];
@@ -1111,7 +1114,7 @@ export function SocialEditor({
       }
     }
     const common = unassigned ? base.content : item?.common?.content || empty;
-    const settings: Record<string,any> = {...common.settings};
+    const settings: Record<string,any> = unassigned ? withFileDetails(common.settings||{},base.pictures) : {...common.settings};
     if (rubric) settings.bttyRubric=rubric;
     else delete settings.bttyRubric;
     const savedSettings=original?.common?.content?.settings;
@@ -1181,6 +1184,7 @@ export function SocialEditor({
       }),
       pictures:(frozen.get(v.key)||[]).map((m,index)=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true,
         mime:assetMime.current[m.assetVersionId] || v.pictures[index]?.mime,inspection:v.pictures[index]?.inspection,poster:v.pictures[index]?.poster,
+        details:v.pictures[index]?.details,
         ...(v.pictures[index]?.document ? {document:v.pictures[index].document} : {}),
         ...(v.pictures[index]?.fileInfo ? {fileInfo:v.pictures[index].fileInfo} : {})})),
     })));

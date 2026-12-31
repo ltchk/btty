@@ -1,9 +1,18 @@
 import {readArticleFields,sharedArticleText,type ArticlePart} from './wordpress-article';
 
-import type {TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
+import {validFileDetails,type FileDetails,type TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
 import type {PostDocument} from './post-document';
 
-export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument; mime?:string; inspection?:TelegramMedia; poster?:string };
+export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument; mime?:string; inspection?:TelegramMedia; poster?:string; details?:FileDetails };
+
+// Keep properties with the file while editing. Only the saved revision uses
+// positions, so reordering or duplicating a post cannot leave stale asset IDs.
+export function withFileDetails(settings:Record<string,any>,pictures:Media[]) {
+  const next={...settings};
+  if (pictures.some(p=>p.details)) next.bttyFileDetails=pictures.map(p=>p.details || null);
+  else delete next.bttyFileDetails;
+  return next;
+}
 export type Content = {
   title?: string;
   body: string;
@@ -127,9 +136,11 @@ export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) =>
   const {bttyPostVersions, bttyEditorFields, bttyRubric, bttySchedule, bttyCardSchedules, bttyArticleFiles, ...settings} = common.settings || {};
   const files=Number.isInteger(bttyArticleFiles)&&bttyArticleFiles>0&&bttyArticleFiles<=common.media?.length
     ? common.media.slice(-bttyArticleFiles).map((m:any)=>m.assetVersionId) : [];
-  const pictures = (content: Content) => (content.media || []).filter(m=>!files.includes(m.assetVersionId)).map(({assetVersionId}) => {
+  const pictures = (content: Content) => (content.media || []).filter(m=>!files.includes(m.assetVersionId)).map(({assetVersionId},index) => {
     const cover=content.settings?.bttyVideoCovers?.[assetVersionId];
+    const details=content.settings?.bttyFileDetails?.[index];
     return {id: assetVersionId, path: path(assetVersionId), frozen: true, ...filesById?.get(assetVersionId),
+      ...(validFileDetails(details) ? {details} : {}),
       ...(typeof cover==='string' && /^[a-f0-9-]{36}$/i.test(cover) ? {poster:path(cover)} : {})};
   });
   const unassigned: SocialVersion = {

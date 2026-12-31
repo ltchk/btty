@@ -13,6 +13,7 @@ import { ContentBoard } from './content-board';
 import { articleExcerpt } from './case-overview';
 import { CreateControl, PlatformBadge } from './home';
 import { CardWorkflow, PostMenu } from './post-menu';
+import { PostMediaViewer } from './post-media-viewer';
 import { DocumentTile, type PostDocument } from './post-document';
 import { BttyIcon } from './icons';
 import { SocialToolIcon } from './social-tool-icons';
@@ -79,6 +80,7 @@ function PeriodButtons({label,move}:{label:string;move:(delta:number)=>void}) {
 
 const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{post:Post;account?:Account;view:View;zone:string;reload:()=>Promise<void>;showDate:boolean}) {
   const {backendUrl} = useVariables();
+  const [viewerId,setViewerId]=useState<string>();
   const [failedPicture,setFailedPicture] = useState(false);
   const [column,label] = statuses[post.status];
   const status=post.partialCount ? 'Опубликовано частично · '+post.partialCount+' сообщений' : label;
@@ -114,14 +116,22 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
     <Link href={href} className="b-feed-post" draggable={view==='day' || view==='instagram'} aria-label={text || channel || 'Открыть публикацию'}>
       {post.partialCount && <strong>{status}</strong>}
       {text && <span>{text}</span>}
-      {media.length>0 && <div className="b-feed-attachments">
-        {media.map(file=>file.document || file.mime.startsWith('audio/') && file.fileInfo ?
-          <DocumentTile key={file.id} file={(file.document || file.fileInfo)!}/> : file.mime.startsWith('video/')
-          ? <video key={file.id} src={src(file.id)} muted playsInline preload="metadata" draggable={false}
-            poster={post.telegramSettings?.bttyVideoCovers?.[file.id] && src(post.telegramSettings.bttyVideoCovers[file.id])}/>
-          : <img key={file.id} alt="" src={src(file.id)} loading="lazy" draggable={false}/>)}
-      </div>}
     </Link>
+    {media.length>0 && <div className="b-feed-attachments">
+      {media.map((file,index)=>file.document || file.mime.startsWith('audio/') && file.fileInfo ?
+        <DocumentTile key={file.id} file={(file.document || file.fileInfo)!}/> :
+        <button key={file.id} type="button" className="b-feed-media-button"
+          aria-label={(file.mime.startsWith('video/')?'Открыть видео ':'Открыть фото ')+(index+1)}
+          onClick={()=>setViewerId(file.id)}>
+          {file.mime.startsWith('video/') ?
+            <video src={src(file.id)} muted playsInline preload="metadata" draggable={false}
+              poster={post.telegramSettings?.bttyVideoCovers?.[file.id] && src(post.telegramSettings.bttyVideoCovers[file.id])}/> :
+            <img alt="" src={src(file.id)} loading="lazy" draggable={false}/>}
+        </button>)}
+    </div>}
+    {viewerId && <PostMediaViewer files={media.map(file=>({...file,path:src(file.id),
+      poster:post.telegramSettings?.bttyVideoCovers?.[file.id] && src(post.telegramSettings.bttyVideoCovers[file.id])}))}
+      initialId={viewerId} close={()=>setViewerId(undefined)}/>}
     {view!=='instagram' && <footer>
       {view!=='day' && post.platformKey && <span title={channel || undefined}><PlatformBadge platform={post.platformKey}/></span>}
       {view==='day' && author && <span className="b-feed-author" title={post.author}>{author}</span>}

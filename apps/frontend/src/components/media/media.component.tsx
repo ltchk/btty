@@ -959,10 +959,10 @@ export const MultiMediaComponent: FC<{
                       )}
                     </div>}
 
-                    <CloseCircleIcon
+                    {!attachment && <CloseCircleIcon
                       onClick={clearMedia(index)}
                       className="b-social-media-control absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
-                    />
+                    />}
                   </div>
                 );
               })}

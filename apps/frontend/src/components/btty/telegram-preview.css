@@ -60,6 +60,9 @@ body.dark .b-telegram-stage::before { background-image:url('/btty-preview/telegr
 .b-telegram-post { position:relative; min-width:0; width:100%; border:1px solid var(--tg-bubble); border-radius:var(--tg-radius); background:var(--tg-bubble); color:var(--tg-ink); }
 [data-preview-mode="desktop"] .b-telegram-post { border:0; }
 .b-telegram-channel { overflow-wrap:anywhere; padding:var(--tg-channel-top) var(--tg-pad) 0; font-size:var(--tg-channel-size); line-height:1; font-weight:600; color:#3f9ed9; }
+[data-preview-mode="desktop"] .b-telegram-channel { padding-bottom:6.125px; }
+[data-preview-mode="desktop"] .b-telegram-channel:has(+ .b-telegram-body) { padding-bottom:2.135px; }
+[data-preview-mode="desktop"] .b-telegram-files > .b-telegram-file:first-child { padding-top:0; }
 .b-telegram-body { padding:0 var(--tg-pad); font-size:var(--tg-font); font-weight:500; line-height:var(--tg-line); }
 .btty.b-pmp .b-telegram-body .b-preview { padding:0; margin:0; border:0; background:transparent; color:inherit; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
 .btty.b-pmp .b-telegram-body :is(p,h1,h2,h3,h4,h5,h6) { margin:0; font-size:inherit; line-height:inherit; color:inherit; }

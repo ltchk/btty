@@ -1,7 +1,7 @@
 'use client';
 import './post-menu.css';
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { PostMenuPopup } from './post-menu-popup';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
@@ -245,7 +245,6 @@ export function PostMenu({post,href,zone,telegram,reload,compact}:{
   const {backendUrl}=useVariables();
   const router=useRouter();
   const trigger=useRef<HTMLButtonElement>(null);
-  const popup=useRef<HTMLDivElement>(null);
   const [open,setOpen]=useState(false);
   const [action,setAction]=useState<Action>();
   const [busy,setBusy]=useState(false);
@@ -262,26 +261,6 @@ export function PostMenu({post,href,zone,telegram,reload,compact}:{
     new URL(href,window.location.origin).href;
   const blocked=post.removalPending || ['UNKNOWN','EXECUTING'].includes(post.status);
   const selected={publicationId:post.publicationId,revisionId:post.revisionId,...(command?{commandId:post.id}:{})};
-  useEffect(()=>{
-    if (!open || !trigger.current || !popup.current) return;
-    const menu=popup.current;
-    const rect=trigger.current.getBoundingClientRect();
-    menu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-menu.offsetWidth-8))+'px';
-    menu.style.top=Math.max(8,Math.min(rect.bottom,window.innerHeight-menu.offsetHeight-8))+'px';
-    menu.querySelector<HTMLElement>('button,a')?.focus({preventScroll:true});
-    const dismiss=()=>setOpen(false);
-    const outside=(event:PointerEvent)=>{
-      if (!menu.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) dismiss();
-    };
-    document.addEventListener('pointerdown',outside);
-    window.addEventListener('resize',dismiss);
-    window.addEventListener('scroll',dismiss,true);
-    return ()=>{
-      document.removeEventListener('pointerdown',outside);
-      window.removeEventListener('resize',dismiss);
-      window.removeEventListener('scroll',dismiss,true);
-    };
-  },[open]);
   function choose(key:Action) {
     setOpen(false);
     setError('');
@@ -332,17 +311,7 @@ export function PostMenu({post,href,zone,telegram,reload,compact}:{
       aria-label="Действия с публикацией" disabled={busy} onClick={()=>{setOpen(!open);setError('')}}>
       <BttyIcon name="more"/>
     </button>
-    {open && createPortal(<div className="btty b-pmp b-post-menu" data-published={published} data-compact={compact} role="menu" ref={popup}
-      onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget!==trigger.current) setOpen(false)}}
-      onKeyDown={e=>{
-        if(e.key==='Escape'){setOpen(false);trigger.current?.focus();}
-        if(['ArrowDown','ArrowUp'].includes(e.key)) {
-          e.preventDefault();
-          const items=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]'));
-          const index=items.indexOf(document.activeElement as HTMLElement);
-          items[(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();
-        }
-      }}>
+    {open && <PostMenuPopup trigger={trigger} setOpen={setOpen} published={published} compact={compact}>
       {writable && (editable || scheduled) && telegram && option('publish',<SocialToolIcon name="sendNow"/>,'Опубликовать сейчас')}
       {writable && (editable || scheduled) && <Link role="menuitem" href={href} onClick={()=>setOpen(false)}><BttyIcon name="edit"/>Редактировать</Link>}
       {writable && <button role="menuitem" onClick={()=>void submit(duplicate)}><SocialToolIcon name="copy"/>Дублировать</button>}
@@ -359,7 +328,7 @@ export function PostMenu({post,href,zone,telegram,reload,compact}:{
         setOpen(false);
         void submit(()=>change({action:'RESTORE',removalId:post.removalId}));
       }}><BttyIcon name="history"/>Восстановить</button>}
-    </div>,document.body)}
+    </PostMenuPopup>}
     {error && !action && <span role="alert">{error}</span>}
     {action && <Dialog title={titles[action]} close={cancel} busy={busy} className="b-post-dialog">
       <div className="b-post-dialog-body" data-action={action}>

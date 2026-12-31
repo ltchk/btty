@@ -9,12 +9,14 @@ export function Dialog({
   close,
   busy = false,
   className = '',
+  headerAction,
 }: {
   title: string;
   children: React.ReactNode;
   close: () => void;
   busy?: boolean;
   className?: string;
+  headerAction?: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null),
     id = useId(),
@@ -75,7 +77,8 @@ export function Dialog({
       >
         <div className="b-row b-dialog-header">
           <h2 id={id}>{title}</h2>
-          {className==='b-post-dialog' ? <button type="button" className="b-post-close" aria-label="Закрыть" disabled={busy} onClick={close}>
+          {headerAction}
+          {className.split(' ').includes('b-post-dialog') ? <button type="button" className="b-post-close" aria-label="Закрыть" disabled={busy} onClick={close}>
             <BttyIcon name="editorClose"/>
           </button> : <Action secondary disabled={busy} onClick={close}>
             Закрыть

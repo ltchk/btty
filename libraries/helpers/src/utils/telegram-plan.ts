@@ -28,6 +28,21 @@ export function telegramAsFiles(files:readonly TelegramMedia[],settings:Record<s
     files.some(file=>telegramDocuments.includes(file.mime) || telegramAudio.includes(file.mime));
 }
 
+export type FileDetails = {title:string;description:string};
+
+export function validFileDetails(value:unknown):value is FileDetails {
+  if (!value || typeof value!=='object' || Array.isArray(value)) return false;
+  const {title,description}=value as FileDetails;
+  return Object.keys(value).length===2 && typeof title==='string' && title.length<=120 &&
+    (!title || telegramFileName.test(title+'.jpg')) &&
+    typeof description==='string' && description.length<=2000;
+}
+
+export function telegramAttachmentName(name:string,title:string) {
+  const extension=name.slice(name.lastIndexOf('.'));
+  return title.toLowerCase().endsWith(extension.toLowerCase()) ? title : title+extension;
+}
+
 export type TelegramMedia = {
   mime: string;
   byteSize?: number;
@@ -109,6 +124,8 @@ export function telegramSettingsIssue(settings: Record<string, unknown>, extras?
   if (Object.entries(settings).some(([key,value]) => {
     if (key==='disable_sound' || key==='send_in_circle') return typeof value!=='boolean';
     if (key==='telegramMode') return typeof value!=='string';
+    if (key==='bttyFileDetails') return !Array.isArray(value) || value.length>telegramLimits.album ||
+      value.some(item=>item!==null && !validFileDetails(item));
     if (key==='bttyVideoCovers') return !value || typeof value!=='object' || Array.isArray(value) ||
       Object.entries(value).some(([id,cover])=>!id || typeof cover!=='string' || !cover);
     return value!==false;

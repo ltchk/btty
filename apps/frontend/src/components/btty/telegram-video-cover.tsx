@@ -2,15 +2,14 @@ import React,{useState,useRef} from 'react';
 import {Dialog} from './dialog';
 import type {Media} from './social-versions';
 
-export function TelegramVideoCover({file,disabled,onChange}:{
-  file:Media;disabled:boolean;onChange:(cover?:File)=>void;
+export function TelegramVideoCover({file,disabled,onChange,close}:{
+  file:Media;disabled:boolean;close:()=>void;onChange:(cover?:File)=>void;
 }) {
-  const [open,setOpen]=useState(false);
   const [error,setError]=useState('');
   const player=useRef<HTMLVideoElement>(null);
   const upload=useRef<HTMLInputElement>(null);
   const choose=(file?:File)=>{
-    setOpen(false);
+    close();
     onChange(file);
   };
   const frame=()=>{
@@ -33,11 +32,7 @@ export function TelegramVideoCover({file,disabled,onChange}:{
       setError('Не удалось получить кадр. Выберите изображение.');
     }
   };
-  return <div className="b-telegram-cover">
-    <video src={file.path} poster={file.poster} muted playsInline preload="metadata"/>
-    <button className="b-social-media-control" type="button" disabled={disabled}
-      aria-label="Выбрать обложку" onClick={()=>{setOpen(true);setError('')}}/>
-    {open && <Dialog title="Обложка" close={()=>setOpen(false)} busy={disabled}>
+  return <Dialog title="Обложка" close={close} busy={disabled}>
       <video ref={player} src={file.path} crossOrigin="use-credentials" controls playsInline preload="auto"/>
       <input ref={upload} type="file" accept="image/jpeg,image/png" hidden
         onChange={e=>{const file=e.target.files?.[0];if(file)choose(file)}}/>
@@ -47,6 +42,5 @@ export function TelegramVideoCover({file,disabled,onChange}:{
         {file.poster && <button type="button" onClick={()=>choose()}>Удалить обложку</button>}
       </div>
       {error && <p role="alert">{error}</p>}
-    </Dialog>}
-  </div>;
+  </Dialog>;
 }

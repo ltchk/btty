@@ -1,4 +1,4 @@
-import {telegramPlan, telegramLength, telegramMediaIssue, telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramAttachmentName, telegramPlan, telegramLength, telegramMediaIssue, telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
 import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 
 const photo = {mime:'image/jpeg'};
@@ -68,6 +68,17 @@ test('T08, T10 and T13 preserve nonbreaking spaces, nested items, links and emoj
   expect(telegramLength('👩🏽‍💻🇷🇺')).toBe(6);
   expect(telegramPlan([],'A'.repeat(4090)+'👩🏽‍💻🇷🇺').issue).toBeUndefined();
   expect(telegramPlan([photo],'A'.repeat(1018)+'👩🏽‍💻🇷🇺').steps).toHaveLength(1);
+});
+
+test('a titled photo, video and PDF share a file album with one caption',()=>{
+  const settings={bttyFileDetails:[{title:'Тестовое фото',description:'Описание'},null,null]};
+  expect(telegramSettingsIssue(settings)).toBeUndefined();
+  expect(telegramPlan([photo,video,pdf],'Текст',settings)).toMatchObject({
+    documents:true,steps:[{method:'sendMediaGroup',start:0,count:3,text:true}],
+  });
+  expect(telegramAttachmentName('1.jpg','Тестовое фото')).toBe('Тестовое фото.jpg');
+  expect(telegramAttachmentName('1.pdf','Счёт.pdf')).toBe('Счёт.pdf');
+  expect(telegramSettingsIssue({bttyFileDetails:[{title:'../file',description:''}]})).toBe('EXTRA');
 });
 
 test('document albums keep the confirmed file behavior and stay limited to 10',()=>{

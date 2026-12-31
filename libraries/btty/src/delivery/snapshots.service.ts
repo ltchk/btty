@@ -9,7 +9,7 @@ import { lockCase,lockContent } from './write-lock';
 import { BttyPublishingEligibility } from './eligibility.service';
 import { snapshotEnvelope, snapshotVersion } from '../content/snapshot-envelope';
 import { BttyTelegramPublisher } from './telegram.publisher';
-import {telegramAsFiles,telegramFileName,telegramLimits,telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramAsFiles,telegramAttachmentName,telegramFileName,telegramLimits,telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
 export type Tx=Prisma.TransactionClient;
 export const conflict=(code:string)=>new ConflictException({code});
 @Injectable()
@@ -103,6 +103,12 @@ export class BttySnapshotsService {
           && Buffer.byteLength(name)<=255 ? name : 'file-'+(x.position+1)+'.'+ext;
       }
       const coverId=covers[x.assetVersionId];
+      const title=settings.bttyFileDetails?.[x.position]?.title?.trim();
+      if (asFiles && filename && title) {
+        filename=telegramAttachmentName(filename,title);
+        if (!telegramFileName.test(filename) || Buffer.byteLength(filename)>255)
+          throw new UnprocessableEntityException({code:'BTTY_TELEGRAM_MEDIA'});
+      }
       let poster;
       if (coverId) {
         const image=await tx.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId:p.contentItemId,id:coverId,

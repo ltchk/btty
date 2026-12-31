@@ -38,12 +38,14 @@ function readDraftSnapshot(value:DraftSnapshot,assetPath:(id:string,owner?:strin
       if (info && (typeof info.name!=='string' || !Number.isSafeInteger(info.byteSize) || info.byteSize<1))
         throw new Error('Invalid file');
       const metadata=typeof media.mime==='string'?{mime:media.mime}:{};
-      if(media.frozen) return {id:media.id,path:assetPath(media.id),frozen:true,...metadata,
+      const cover=v.targets.find(t=>t.platformKey==='telegram')?.settings.bttyVideoCovers?.[media.id];
+      const poster=typeof cover==='string' && /^[a-f0-9-]{36}$/i.test(cover) ? {poster:assetPath(cover,owner)} : {};
+      if(media.frozen) return {id:media.id,path:assetPath(media.id,owner),frozen:true,...metadata,...poster,
         ...(media.document?{document:info}:media.fileInfo?{fileInfo:info}:{})};
       const path=new URL(media.path,window.location.origin);
       if(!['http:','https:'].includes(path.protocol) || path.username || path.password)
         throw new Error('Invalid media URL');
-      return {id:media.id,path:media.path,...metadata,...(media.fileInfo?{fileInfo:info}:{})};
+      return {id:media.id,path:media.path,...metadata,...poster,...(media.fileInfo?{fileInfo:info}:{})};
     });
     return {...v,content:{...v.content,body:v.content.format==='html' ? cleanBlockHtml(v.content.body) : v.content.body},
       pictures,article:v.article && readArticleParts(v.article,pictures,id=>assetPath(id,owner,true)),attachments:readAttachments(v.attachments),locationPoint:readLocationPoint(v.locationPoint)};

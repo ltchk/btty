@@ -13,7 +13,7 @@ import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
 import sharp from 'sharp';
 import { inspectMedia } from '@gitroom/nestjs-libraries/upload/media-inspection';
-import { telegramMediaIssue, telegramLimits, TelegramMedia } from '@gitroom/helpers/utils/telegram-plan';
+import { telegramMediaIssue, telegramLimits, TelegramMedia, telegramPrivateFiles, telegramDocuments } from '@gitroom/helpers/utils/telegram-plan';
 import { getMaxSize, UPLOAD_ALLOWED_MIME } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 const { fileTypeFromBuffer } = require('file-type');
 
@@ -22,7 +22,7 @@ export async function validateArticlePdf(bytes:Buffer) {
   if(!Buffer.isBuffer(bytes)||bytes.length>10*1024*1024||
     !/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString('latin1',0,12)) ||
     !/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1')))throw invalid();
-  const detected=await fileTypeFromBuffer(bytes.subarray(0,8192)).catch(()=>undefined);
+  const detected=await fileTypeFromBuffer(bytes.subarray(0,8192)).catch(():undefined=>undefined);
   if(detected?.mime!=='application/pdf')throw invalid();
 }
 
@@ -32,15 +32,20 @@ const documents:Record<string,string>={
   xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   doc:'application/msword',
   xls:'application/vnd.ms-excel',
+  zip:'application/zip',txt:'text/plain',mp3:'audio/mpeg',m4a:'audio/mp4',
+  ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',flac:'audio/flac',mov:'video/quicktime',
 };
 
 async function postDocumentType(bytes:Buffer,name:string) {
   const invalid=()=>new UnprocessableEntityException({code:'BTTY_INVALID_POST_DOCUMENT'});
-  const extension=name.match(/\.(pdf|docx?|xlsx?)$/i)?.[1].toLowerCase();
+  const extension=name.match(telegramPrivateFiles)?.[1].toLowerCase();
   if (!extension || !Buffer.isBuffer(bytes) || !bytes.length || bytes.length>50*1024*1024 ||
       Buffer.byteLength(name)>255 || /[\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]/.test(name)) throw invalid();
   const mime=documents[extension];
-  if (extension==='pdf') {
+  if (extension==='txt') {
+    if (!require('node:buffer').isUtf8(bytes) || bytes.includes(0) ||
+        await fileTypeFromBuffer(bytes.subarray(0,8192)).catch(()=>true)) throw invalid();
+  } else if (extension==='pdf') {
     if (!/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(bytes.toString('latin1',0,12)) ||
         !/%%EOF\s*$/.test(bytes.subarray(-1024).toString('latin1'))) throw new UnprocessableEntityException({code:'BTTY_INVALID_PDF'});
   } else if (extension==='doc' || extension==='xls') {
@@ -50,8 +55,8 @@ async function postDocumentType(bytes:Buffer,name:string) {
     if (bytes.length<512 || bytes.subarray(0,8).toString('hex')!=='d0cf11e0a1b11ae1' ||
         !bytes.includes(Buffer.from(stream+'\0','utf16le')) &&
         !(extension==='xls' && bytes.includes(Buffer.from('Book\0','utf16le')))) throw invalid();
-  } else {
-    const detected=await fileTypeFromBuffer(bytes).catch(()=>undefined);
+  } else if (extension==='docx' || extension==='xlsx') {
+    const detected=await fileTypeFromBuffer(bytes).catch(():undefined=>undefined);
     if (detected?.mime!==mime) throw invalid();
   }
   return mime;
@@ -107,7 +112,8 @@ export class BttyAssetsService {
         h.update(chunk); done(null, chunk);
       } }), createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
       await verify?.(size);
-      const inspection = mime.startsWith('image/') || mime==='video/mp4' || mime==='application/pdf'
+      const inspection = mime.startsWith('image/') || mime.startsWith('audio/') || mime.startsWith('video/') ||
+        mime==='application/pdf' || mime==='application/zip'
         ? await inspectMedia(temp,mime) : undefined;
       const sha256 = h.digest('hex'), storageKey = org + '/' + sha256, target = path.join(this.root(), storageKey);
       const file = await fs.open(temp, 'r'); try { await file.sync(); } finally { await file.close(); }
@@ -119,27 +125,32 @@ export class BttyAssetsService {
   }
   // The original asset always remains available to other platforms. Bind
   // Telegram's converted bytes to the same immutable version and its hash.
-  async telegramMedia(org:string, version:any, verify:boolean) {
+  async telegramMedia(org:string, version:any, verify:boolean, asFile=false) {
     const {sha256,byteSize,mime,storageKey} = version;
     const source = {sha256,byteSize,mime};
     const reject = (code:string)=>new UnprocessableEntityException({code:'BTTY_TELEGRAM_'+code});
-    const issue = telegramMediaIssue(source);
+    const issue = telegramMediaIssue(source,asFile);
     if(issue) throw reject(issue);
-    if(!verify && mime!=='image/webp') return source;
+    if(!verify && mime!=='image/webp' && !mime.startsWith('video/') && !mime.startsWith('audio/')) return source;
     const file = path.join(this.root(),storageKey);
     if(storageKey!==org+'/'+sha256) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
-    if (mime.startsWith('application/') && mime!=='application/pdf') {
+    if (telegramDocuments.includes(mime) && mime!=='application/pdf' && mime!=='application/zip') {
       if ((await fs.stat(file)).size!==byteSize) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
       const bytes=await fs.readFile(file);
       if (bytes.length!==byteSize || await postDocumentType(bytes,version.media.originalName)!==mime) throw reject('MEDIA');
       return source;
     }
-    const cached = verify ? this.inspections.get(storageKey) : undefined;
+    const cached = this.inspections.get(storageKey);
     const info = cached || await inspectMedia(file,mime);
     if (info.mime!==mime || info.byteSize!==byteSize) throw new ConflictException({code:'BTTY_MEDIA_INTEGRITY'});
     if (verify && !cached) this.rememberInspection(storageKey,info);
-    const problem=telegramMediaIssue(info);
+    const problem=telegramMediaIssue(info,asFile);
     if (problem) throw reject(problem);
+    if (asFile) return source;
+    if (mime.startsWith('video/') || mime.startsWith('audio/')) {
+      const {width,height,duration,codec,audioCodec,title,performer}=info;
+      return {...source,width,height,duration,codec,audioCodec,title,performer};
+    }
     if (mime!=='image/webp') return source;
     const image=sharp(file,{limitInputPixels:telegramLimits.pixels,failOn:'warning'}).rotate().timeout({seconds:8});
     const output=await image.png().toBuffer();
@@ -158,11 +169,18 @@ export class BttyAssetsService {
     const mime=await postDocumentType(bytes,name);
     return this.registerPrivateFile(org,actor,contentItemId,bytes,mime,name);
   }
+  async registerVideoCover(org:string,actor:string,contentItemId:string,bytes:Buffer) {
+    const detected=Buffer.isBuffer(bytes) && bytes.length<=telegramLimits.photoBytes
+      ? await fileTypeFromBuffer(bytes.subarray(0,8192)).catch(():undefined=>undefined) : undefined;
+    if(!detected || !['image/jpeg','image/png'].includes(detected.mime))
+      throw new UnprocessableEntityException({code:'BTTY_TELEGRAM_COVER'});
+    return this.registerPrivateFile(org,actor,contentItemId,bytes,detected.mime,'cover.'+detected.ext);
+  }
   private async registerPrivateFile(org:string,actor:string,contentItemId:string,bytes:Buffer,mime:string,originalName?:string) {
     await assertContentMember(this.db,org,actor,true);
     const item=await this.db.bttyContentItem.findFirst({where:{id:contentItemId,organizationId:org,type:'SOCIAL'}});
     if(!item)throw new NotFoundException();
-    const sourceSystem=originalName?'post-document':'article-pdf';
+    const sourceSystem=mime.startsWith('image/')?'video-cover':originalName?'post-document':'article-pdf';
     const hash=createHash('sha256').update(bytes);
     if (originalName) hash.update('\0'+originalName);
     const identity={organizationId:org,contentItemId,sourceSystem,externalId:hash.digest('hex')};
@@ -170,21 +188,22 @@ export class BttyAssetsService {
       await assertContentMember(tx,org,actor,true);
       await lockContent(tx,org,contentItemId);
       await assertContentEditable(tx,org,contentItemId);
-      const existing=await tx.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId,asset:identity},select:{id:true}});
-      if(existing)return existing;
+      const existing=await tx.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId,asset:identity},select:{id:true,storageKey:true}});
+      if(existing)return {id:existing.id,mime,inspection:this.inspections.get(existing.storageKey)};
       if(await tx.bttyAsset.count({where:{organizationId:org,contentItemId,sourceSystem}})>=100)
         throw new UnprocessableEntityException({code:'BTTY_ARTICLE_FILE_LIMIT'});
       const stored=await this.storeBytes(org,Readable.from([bytes]),mime,(originalName?50:10)*1024*1024);
       // The version requires a Media FK. Keep a private reference out of the
       // public media library and keep the bytes solely in the asset store.
-      const media=await tx.media.create({data:{organizationId:org,name:stored.sha256+(originalName?.slice(originalName.lastIndexOf('.'))||'.pdf'),originalName,type:'document',
+      const media=await tx.media.create({data:{organizationId:org,name:stored.sha256+(originalName?.slice(originalName.lastIndexOf('.'))||'.pdf'),originalName,
+        type:telegramDocuments.includes(mime)?'document':mime.split('/')[0],
         status:'private',deletedAt:new Date(),path:'btty-private://'+stored.sha256,fileSize:stored.byteSize}});
       const asset=await tx.bttyAsset.create({data:identity});
       const revision=await tx.bttyAssetVersion.create({data:{...stored,organizationId:org,contentItemId,
         assetId:asset.id,number:1,mediaId:media.id,actorId:actor},select:{id:true}});
       await tx.bttyActionEvent.create({data:{organizationId:org,contentItemId,actorId:actor,
         action:'CONTENT_ASSET_REGISTERED',details:{assetId:asset.id,assetVersionId:revision.id}}});
-      return revision;
+      return {...revision,mime,inspection:this.inspections.get(stored.storageKey)};
     },{timeout:15000});
   }
   async register(org:string,actor:string,caseId:string,input:unknown) {
@@ -237,6 +256,16 @@ export class BttyAssetsService {
     await assertContentMember(this.db,org,actor);
     if(!await this.db.bttyContentItem.count({where:{organizationId:org,id}}))throw new NotFoundException();
     const assets=await this.db.bttyAsset.findMany({where:{organizationId:org,contentItemId:id},include:{versions:{orderBy:{number:'desc'},include:{media:{select:{type:true,originalName:true,alt:true}}}}},take:100});
+    // The upload cache is process-local. Recover metadata for existing audio
+    // after a restart without allowing a large library to start dozens of workers.
+    const missing=assets.flatMap(asset=>asset.versions).filter(version=>
+      version.mime.startsWith('audio/') && !this.inspections.has(version.storageKey));
+    for (const version of missing.slice(0, telegramLimits.album)) {
+      const {storageKey,mime,sha256,byteSize}=version;
+      if (storageKey!==org+'/'+sha256) continue;
+      const info=await inspectMedia(path.join(this.root(),storageKey),mime).catch(():undefined=>undefined);
+      if (info?.byteSize===byteSize) this.rememberInspection(storageKey,info);
+    }
     return assets.map(asset=>({...asset,versions:asset.versions.map(version=>({
       ...version,inspection:this.inspections.get(version.storageKey),
     }))}));
@@ -247,7 +276,7 @@ export class BttyAssetsService {
       include:{media:{select:{type:true,originalName:true}}}});
     if(!v)throw new NotFoundException();
     const file=await this.downloadVersion(v);
-    return {...file,originalName:v.media.type==='document' ? v.media.originalName : null};
+    return {...file,originalName:v.media.type==='document' || v.mime.startsWith('audio/') || v.mime==='video/quicktime' ? v.media.originalName : null};
   }
   async list(org: string, caseId: string) {
     if (!await this.db.bttyCase.count({ where: { id: caseId, organizationId: org } })) throw new NotFoundException();

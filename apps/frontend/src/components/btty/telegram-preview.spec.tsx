@@ -1,5 +1,5 @@
 import React from 'react';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {TelegramPreview} from './telegram-preview';
 import {SocialTextBudgetContext} from './social-text-limit-preview';
 
@@ -12,6 +12,34 @@ afterEach(cleanup);
 
 const photos = Array.from({length:21},(_,i)=>({id:String(i),path:'/photo-'+i+'.jpg'}));
 
+test.each(['mobile','desktop'] as const)('music, animation and a separate video note caption, %s',device=>{
+  const file={id:'music',path:'/music.mp3',mime:'audio/mpeg',inspection:{duration:62,mime:'audio/mpeg',title:'Тест',performer:'Бэтти'}};
+  const {rerender}=render(<TelegramPreview name="Редакция" media={[file]} body="" settings={{telegramMode:'audio'}} device={device}/>);
+  expect(screen.getByText('Бэтти')).toBeTruthy();
+  expect(screen.getByText('1:02')).toBeTruthy();
+  const play=jest.spyOn(HTMLMediaElement.prototype,'play').mockResolvedValue(undefined);
+  fireEvent.click(screen.getByRole('button',{name:'Прослушать Тест'}));
+  expect(play).toHaveBeenCalledTimes(1);
+  play.mockRestore();
+  rerender(<TelegramPreview name="Редакция" media={[{path:'/test.gif'}]} body="Пример" device={device}/>);
+  expect(screen.getByAltText('Анимация').getAttribute('src')).toBe('/test.gif');
+  rerender(<TelegramPreview name="Редакция" media={[{path:'/note.mp4',inspection:{mime:'video/mp4',width:320,height:320,duration:60}}]}
+    settings={{send_in_circle:true}} body="Подпись" device={device}/>);
+  expect(screen.getAllByRole('article').map(p=>p.dataset.method)).toEqual(['sendVideoNote','sendMessage']);
+  expect(screen.getByText('1:00')).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Воспроизвести видео'})).toBeTruthy();
+});
+
+test('an unbounded OGG duration reported by Chrome keeps the inspected duration',()=>{
+  const media=[{path:'/test.ogg',mime:'audio/ogg',inspection:{mime:'audio/ogg',duration:2}}];
+  const {container}=render(<TelegramPreview name="Редакция" media={media} body="Голосовое" settings={{telegramMode:'voice'}}/>);
+  const player=container.querySelector('audio')!;
+  Object.defineProperty(player,'duration',{value:Infinity});
+  fireEvent.durationChange(player);
+  expect(screen.getByText('0:02')).toBeTruthy();
+  expect(screen.queryByText(/Infinity|NaN/)).toBeNull();
+});
+
 test.each(['mobile','desktop'] as const)('10 photos and a 3000 character message, %s',device=>{
   const body='П'.repeat(3000);
   const {container}=render(<TelegramPreview name="Редакция" media={photos.slice(0,10)} body={body} device={device}/>);
@@ -20,7 +48,7 @@ test.each(['mobile','desktop'] as const)('10 photos and a 3000 character message
   expect(posts.map(p=>p.querySelectorAll('.b-telegram-media-item').length)).toEqual([10,0]);
   expect(container.querySelectorAll('.b-telegram-body')).toHaveLength(1);
   expect(posts[1].querySelector('.b-telegram-body')?.textContent).toBe(body);
-  expect(screen.getByLabelText('План отправки').textContent).toBe('Альбомов — 1 · Сообщений — 11');
+  expect(screen.queryByText(/Альбомов|Сообщений/)).toBeNull();
 });
 
 test.each([11,20,21])('a post with %i photos shows the limit without offering multiple albums',count=>{
@@ -67,5 +95,5 @@ test('mixed files are shown as documents, with a single message after a long cap
   expect(container.querySelectorAll('.b-telegram-file')).toHaveLength(3);
   expect(posts[0].querySelector('.b-telegram-body')).toBeNull();
   expect(posts[1].querySelector('.b-telegram-body')?.textContent).toBe(body);
-  expect(screen.getByLabelText('План отправки').textContent).toBe('Альбомов — 1 · Сообщений — 4');
+  expect(screen.queryByText(/Альбомов|Сообщений/)).toBeNull();
 });

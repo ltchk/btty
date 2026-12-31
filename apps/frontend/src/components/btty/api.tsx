@@ -47,7 +47,10 @@ export const errorText = (status: number, code = '') => {
     return telegramIssues[issue as keyof typeof telegramIssues];
   const guidance: Record<string, string> = {
     BTTY_INVALID_PDF: 'PDF повреждён или защищён паролем. Проверьте, что документ открывается, и загрузите его заново.',
-    BTTY_INVALID_VIDEO: 'Видео повреждено. Проверьте контейнер MP4, дорожки и длительность.',
+    BTTY_INVALID_VIDEO: 'Видео повреждено. Проверьте контейнер, дорожки и длительность.',
+    BTTY_INVALID_AUDIO: 'Не удалось прочитать аудио. Проверьте формат, дорожку и длительность.',
+    BTTY_INVALID_ARCHIVE: 'Не удалось прочитать архив. Проверьте целостность ZIP и его содержимое.',
+    BTTY_INVALID_POST_DOCUMENT: 'Проверьте имя, формат и содержимое файла. Максимальный размер — 50 МБ.',
     BTTY_INVALID_IMAGE: 'Не удалось прочитать изображение. Проверьте файл и загрузите его заново.',
     BTTY_MEDIA_VALIDATION_TIMEOUT: 'Проверка файла заняла слишком много времени. Выберите файл меньшего размера.',
     BTTY_MEDIA_VALIDATION_BUSY: 'Другой файл ещё проверяется. Повторите загрузку позже.',

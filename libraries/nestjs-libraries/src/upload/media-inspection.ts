@@ -44,14 +44,18 @@ async function inspectContainer(file:string, mime:string, error:string): Promise
 export async function inspectMedia(file:string, mime:string): Promise<TelegramMedia> {
   const {size} = await stat(file);
   const image = mime.startsWith('image/');
-  const error = image ? 'BTTY_INVALID_IMAGE' : mime==='application/pdf' ? 'BTTY_INVALID_PDF' : 'BTTY_INVALID_VIDEO';
-  if (!size || size > (image ? 30 : mime==='application/pdf' ? 50 : 1024)*1024**2) throw fail('BTTY_MEDIA_TYPE_OR_SIZE');
+  const error = image ? 'BTTY_INVALID_IMAGE' : mime==='application/pdf' ? 'BTTY_INVALID_PDF'
+    : mime.startsWith('audio/') ? 'BTTY_INVALID_AUDIO'
+    : mime==='application/zip' ? 'BTTY_INVALID_ARCHIVE' : 'BTTY_INVALID_VIDEO';
+  if (!size || size > (image ? 30 : mime==='video/mp4' ? 1024 : 50)*1024**2) throw fail('BTTY_MEDIA_TYPE_OR_SIZE');
   const handle=await open(file,'r');
   try {
     const header=Buffer.alloc(8192);
     const {bytesRead}=await handle.read(header,0,header.length,0);
-    const actual=await fileTypeFromBuffer(header.subarray(0,bytesRead)).catch(()=>undefined);
-    if (actual?.mime!==mime) throw fail(error);
+    const actual=await fileTypeFromBuffer(header.subarray(0,bytesRead)).catch(():undefined=>undefined);
+    const detected = actual?.mime==='audio/x-m4a' ? 'audio/mp4'
+      : actual?.mime==='audio/ogg; codecs=opus' ? 'audio/ogg' : actual?.mime;
+    if (detected!==mime) throw fail(error);
   } finally {
     await handle.close();
   }
@@ -59,13 +63,15 @@ export async function inspectMedia(file:string, mime:string): Promise<TelegramMe
   if(running>=2) throw fail('BTTY_MEDIA_VALIDATION_BUSY');
   running++;
   try {
-    const decoder=sharp(file,{failOn:'warning', limitInputPixels:40_000_000, sequentialRead:true});
+    const decoder=sharp(file,{failOn:'warning', limitInputPixels:40_000_000, sequentialRead:true, animated:mime==='image/gif'});
     const {width,height,pages,orientation}=await decoder.metadata();
     if (!width || !height || orientation && (orientation<1 || orientation>8)) throw fail(error);
     // Force decoding of the actual pixel data rather than just reading the header.
     await decoder.timeout({seconds:8}).stats();
     const rotated=orientation && orientation>=5;
-    return {mime,byteSize:size,width:rotated?height:width,height:rotated?width:height, animated:(pages||1)>1};
+    const frameHeight= mime==='image/gif' && pages && pages>1 ? height/pages : height;
+    if (!Number.isInteger(frameHeight)) throw fail(error);
+    return {mime,byteSize:size,width:rotated?frameHeight:width,height:rotated?width:frameHeight, animated:(pages||1)>1};
   } catch {
     throw fail(error);
   } finally {

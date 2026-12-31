@@ -547,7 +547,7 @@
   margin-top: 7px;
   min-height: 20px;
 }
-.b-feed :is(.b-feed-grid,.b-feed-board) .b-feed-post span {
+.b-feed :is(.b-feed-grid,.b-feed-board) .b-feed-post > span {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -580,9 +580,10 @@
   font-size: 9px;
 }
 .b-feed-grid .b-feed-card footer svg { width: 18.375px; height: 18.375px; }
-.b-feed-attachments .b-post-document { flex: none; width: 89.79px; height: 89.79px; border-radius: 4.38px; }
-.b-feed-attachments .b-post-document svg { width: 18.375px; height: 18.375px; }
-.b-feed-attachments .b-post-document small { font-size: 6.125px; }
+.b-feed :is(.b-feed-grid,.b-feed-board) .b-feed-attachments { align-items: center; }
+.b-feed :is(.b-feed-grid,.b-feed-board) .b-post-document { width: 89.79px; height: 89.79px; border-radius: 4.38px; }
+.b-feed :is(.b-feed-grid,.b-feed-board) .b-post-document svg { width: 18.375px; height: 18.375px; }
+.b-feed :is(.b-feed-grid,.b-feed-board) .b-post-document small { font-size: 6.125px; }
 .b-feed-grid[data-hours=true] { grid-template-columns: 52px repeat(7,minmax(148px,1fr)); }
 .b-feed-grid[data-hours=true] > button:first-child { grid-column: 2; }
 .b-feed-hours { display: contents; }

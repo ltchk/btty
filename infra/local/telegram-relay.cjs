@@ -6,24 +6,29 @@ const { fileTypeFromBuffer } = require('file-type');
 const sharp = require('sharp');
 const { z } = require('zod');
 const { parse: parseHtml } = require('parse5');
-const { telegramLimits, telegramDocuments, telegramMediaIssue } =
+const { telegramLimits, telegramDocuments, telegramMediaIssue, telegramAudio, telegramFileName, telegramPlan } =
   require('../../apps/backend/dist/libraries/helpers/src/utils/telegram-plan');
 
 const request = z.object({
   botToken: z.string().regex(/^[1-9]\d{0,15}:[a-zA-Z0-9_-]{20,128}$/),
   chat: z.string().regex(/^(?:@[a-zA-Z0-9_]{1,32}|-[1-9]\d{0,15})$/),
 }).strict();
+const attachmentSchema = z.object({
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  mime: z.enum(['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/quicktime', ...telegramDocuments, ...telegramAudio]),
+  filename: z.string().max(255).regex(telegramFileName).optional(),
+  byteSize: z.number().int().positive().max(telegramLimits.fileBytes),
+  width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),
+  duration: z.number().positive().finite().optional(), codec:z.string().max(24).optional(),
+  audioCodec:z.string().max(24).nullable().optional(),
+  title:z.string().max(128).optional(), performer:z.string().max(128).optional(),
+  poster:z.object({sha256:z.string().regex(/^[a-f0-9]{64}$/),mime:z.enum(['image/jpeg','image/png']),
+    byteSize:z.number().int().positive().max(telegramLimits.photoBytes)}).strict().optional(),
+}).strict();
 const delivery = request.extend({
   organizationId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(),
-  media: z.array(z.object({
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    mime: z.enum(['image/jpeg', 'image/png', 'video/mp4', ...telegramDocuments]),
-    filename: z.string().max(255).regex(/^[^\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]+\.(?:pdf|docx?|xlsx?|jpe?g|png|mp4)$/i).optional(),
-    byteSize: z.number().int().positive().max(telegramLimits.fileBytes),
-  }).strict()).min(1).max(telegramLimits.album).refine(files=>{
-    const asFiles=files.some(file=>file.mime.startsWith('application/'));
-    return files.every(file=>!!file.filename===asFiles);
-  }).optional(),
+  method:z.enum(['sendPhoto','sendVideo','sendDocument','sendMediaGroup','sendAnimation','sendVideoNote','sendAudio','sendVoice']).optional(),
+  media: z.array(attachmentSchema).min(1).max(telegramLimits.album).optional(),
   payload: z.object({
     chatId: z.string().regex(/^-[1-9]\d{0,15}$/), botId: z.string().regex(/^[1-9]\d{0,15}$/),
     title: z.string().min(1).max(256), username: z.string().regex(/^[a-zA-Z0-9_]{0,32}$/),
@@ -72,18 +77,18 @@ function failure(code) {
 }
 
 async function attachment(org, file, signal) {
-  const video = file.mime === 'video/mp4';
   const path = '/btty-assets/' + org + '/' + file.sha256;
   const stat = await fs.promises.lstat(path);
-  const document=file.mime.startsWith('application/');
-  if (!stat.isFile() || stat.size !== file.byteSize || telegramMediaIssue(file)) throw failure('MEDIA');
-  // Stream the frozen file into multipart without buffering a whole album in memory.
+  const asFile=!!file.filename;
+  if (!stat.isFile() || stat.size !== file.byteSize || telegramMediaIssue(file,asFile)) throw failure('MEDIA');
   const blob = await fs.openAsBlob(path, { type: file.mime });
   const header = Buffer.from(await blob.slice(0, 8192).arrayBuffer());
-  // Documents have already been checked on ingestion. The approved hash
-  // below authenticates the complete file, including large Office archives.
-  if (!document && (await fileTypeFromBuffer(header))?.mime !== file.mime) throw failure('MEDIA');
-  if (!video && !document) {
+  if (!telegramDocuments.includes(file.mime)) {
+    const actual=(await fileTypeFromBuffer(header))?.mime;
+    const mime=actual==='audio/x-m4a' ? 'audio/mp4' : actual==='audio/ogg; codecs=opus' ? 'audio/ogg' : actual;
+    if (mime !== file.mime) throw failure('MEDIA');
+  }
+  if (!asFile && ['image/jpeg','image/png'].includes(file.mime)) {
     const { width, height } = await sharp(path, { limitInputPixels: telegramLimits.pixels }).metadata();
     if (!width || !height || telegramMediaIssue({...file,width,height})) throw failure('MEDIA');
   }
@@ -93,32 +98,63 @@ async function attachment(org, file, signal) {
     digest.update(chunk);
   }
   if (digest.digest('hex') !== file.sha256) throw failure('MEDIA');
-  if (file.filename) return {blob,type:'document',filename:file.filename};
-  return { blob, type: video ? 'video' : 'photo', extension: video ? 'mp4' : file.mime === 'image/png' ? 'png' : 'jpg' };
+  return blob;
 }
 
-async function mediaRequest(org, media, params, signal) {
+async function mediaRequest(org, media, params, signal, method) {
   const form = new FormData();
   form.set('chat_id', String(params.chat_id));
   form.set('disable_notification', String(params.disable_notification));
-  const caption = params.text ? { caption: params.text, ...(params.parse_mode && { parse_mode: params.parse_mode }) } : {};
-  const album = [];
-  for (const [index, file] of media.entries()) {
-    const { blob, type, extension,filename } = await attachment(org, file, signal);
-    const name = media.length === 1 ? type : 'file' + index;
-    form.set(name, blob, filename || name + '.' + extension);
-    album.push({ type, media: 'attach://' + name, ...(index === 0 && caption) });
+  const caption = params.text ? {caption:params.text,...(params.parse_mode && {parse_mode:params.parse_mode})} : {};
+  const settings = {sendAudio:{telegramMode:'audio'},sendVoice:{telegramMode:'voice'},
+    sendVideoNote:{send_in_circle:true},sendAnimation:media[0].mime==='image/gif' ? {} : {telegramMode:'animation'}};
+  const musicAlbum = method==='sendMediaGroup' && media.every(file=>['audio/mp4','audio/mpeg'].includes(file.mime));
+  const choice=media.every(file=>file.filename) ? {telegramMode:'file'}
+    : musicAlbum ? {telegramMode:'audio'} : settings[method] || {};
+  const plan=telegramPlan(media,params.text,choice);
+  const step=plan.steps[0];
+  if (plan.issue || plan.steps.length!==1 || method && method!==step.method ||
+      media.some(file=>!!file.filename!==plan.documents)) throw failure('MEDIA');
+  const album=[];
+  for (const [index,file] of media.entries()) {
+    const blob=await attachment(org,file,signal);
+    const type=plan.documents ? 'document' : choice.telegramMode==='audio' ? 'audio'
+      : step.method==='sendVideoNote' ? 'video_note' : step.method==='sendAnimation' ? 'animation'
+      : step.method==='sendVoice' ? 'voice' : file.mime.startsWith('video/') ? 'video' : 'photo';
+    const name=media.length===1 ? type : 'file'+index;
+    const extension=extensionFor(file.mime);
+    form.set(name,blob,file.filename || name+'.'+extension);
+    const item={type,media:'attach://'+name,...(index===0 && caption)};
+    if (file.poster) {
+      if (type!=='video') throw failure('MEDIA');
+      const coverName='cover'+index;
+      form.set(coverName,await attachment(org,file.poster,signal),coverName+'.'+extensionFor(file.poster.mime));
+      item.cover='attach://'+coverName;
+    }
+    if (['video','audio','voice','video_note','animation'].includes(type) && file.duration)
+      item.duration=Math.ceil(file.duration);
+    if (type==='video_note') {
+      if (!file.width || file.width!==file.height || !file.duration || file.codec!=='avc')throw failure('MEDIA');
+      item.length=file.width;
+    }
+    if (type==='audio') {
+      if (file.title) item.title=file.title;
+      if (file.performer) item.performer=file.performer;
+    }
+    album.push(item);
   }
-  if (album.length === 1) {
-    for (const [key, value] of Object.entries(caption)) form.set(key, value);
-    const methods={photo:'sendPhoto',video:'sendVideo',document:'sendDocument'};
-    return { method: methods[album[0].type], body: form };
-  }
-  form.set('media', JSON.stringify(album));
-  return { method: 'sendMediaGroup', body: form };
+  if (album.length===1) {
+    const {type,media:reference,...fields}=album[0];
+    for (const [key,value] of Object.entries(fields)) form.set(key,String(value));
+  } else form.set('media',JSON.stringify(album));
+  return {method:step.method,body:form};
 }
 
-async function telegram({ botToken, chat, payload, media, organizationId, botId, messageIds }, send, avatar) {
+function extensionFor(mime) {
+  return ({'image/jpeg':'jpg','video/quicktime':'mov','audio/mpeg':'mp3','audio/mp4':'m4a'})[mime] || mime.split('/')[1];
+}
+
+async function telegram({ botToken, chat, payload, media, organizationId, method, botId, messageIds }, send, avatar) {
   const signal = AbortSignal.timeout(media ? 120000 : 16000);
   async function call(method, params = {}) {
     const response = await send('https://api.telegram.org/bot' + botToken + '/' + method, {
@@ -204,7 +240,7 @@ async function telegram({ botToken, chat, payload, media, organizationId, botId,
     let outgoing = { method: 'sendMessage', body: params };
     if (media) {
       try {
-        outgoing = await mediaRequest(organizationId, media, params, signal);
+        outgoing = await mediaRequest(organizationId, media, params, signal, method);
       } catch {
         throw failure('MEDIA');
       }

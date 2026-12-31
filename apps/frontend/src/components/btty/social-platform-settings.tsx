@@ -37,7 +37,7 @@ export function socialPlatformDefaults(platform:string):Record<string,any>{
 }
 function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:SettingChange}){
  const input=useRef<HTMLInputElement>(null);
- const unsupported=(t:Target)=>t.telegramBot && ['pin','send_in_circle'].includes(field.key);
+ const unsupported=(t:Target)=>t.telegramBot && field.key==='pin';
  const matching=targets.filter(t=>field.platforms.includes(t.platformKey) && (!unsupported(t) || t.settings?.[field.key]===true));
  const values=matching.map(t=>t.settings?.[field.key]===true);
  const platforms=field.platforms.filter(platform=>matching.some(t=>t.platformKey===platform));
@@ -64,7 +64,7 @@ export function SocialPlatformSettings({targets,disabled,onChange,onClose,onAcco
 }){
  const visible=targets.filter(showsSocialPlatformSettings);
  const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey) &&
-   (!target.telegramBot || !['pin','send_in_circle'].includes(field.key) || target.settings?.[field.key])));
+   (!target.telegramBot || field.key!=='pin' || target.settings?.[field.key])));
  const blogs=visible.filter(t=>t.platformKey==='wordpress');
  if(!rows.length&&!blogs.length&&!children)return null;
  return <section className="b-social-platform-settings" aria-label="Настройки публикации">

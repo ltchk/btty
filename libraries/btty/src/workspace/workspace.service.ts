@@ -196,6 +196,7 @@ export class BttyWorkspaceService {
         integrationId:string|null; platformKey:string|null; author:string; rubric:string|null;
         remoteUrl:string|null; errorCode:string|null;publicationId:string;version:number;removalId:string|null;
         materialVersion:number;individualSchedule:boolean;partialCount:number|null;
+        telegramSettings?:{send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
       }[]>(Prisma.sql`
         WITH entries AS (
           SELECT c.id, c."publicationId", c.version, c."contentItemId", c."caseId", c."revisionId", c."scheduledAt" AS date,
@@ -241,6 +242,10 @@ export class BttyWorkspaceService {
               AND c."revisionId"=r.id AND c.mode='TELEGRAM' AND c.status<>'CANCELLED')
         )
         SELECT e.*, visibility.id AS "removalId", r.title, left(r.body, 64000) AS body, r.format,
+          CASE WHEN e."platformKey"='telegram' THEN jsonb_strip_nulls(jsonb_build_object(
+            'send_in_circle',r.content->'settings'->'send_in_circle',
+            'telegramMode',r.content->'settings'->'telegramMode',
+            'bttyVideoCovers',r.content->'settings'->'bttyVideoCovers')) END AS "telegramSettings",
           item.version AS "materialVersion",
           (common.content->'settings'->'bttyCardSchedules'->target."variantKey" IS NOT NULL) AS "individualSchedule",
           concat_ws(' ',u.name,u."lastName") AS author,

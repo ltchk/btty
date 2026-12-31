@@ -11,7 +11,7 @@ const bot = {id:12345,is_bot:true};
 const payload = {chatId:String(chat.id),botId:String(bot.id),title:chat.title,username:chat.username,text:'Проверка',parseMode:'html',silent:true};
 const request = {chat:payload.chatId,botToken:'12345:synthetic-test-only-token',payload};
 
-async function run(failure, body=request) {
+async function run(failure, body=request, inspect) {
   const calls=[];
   const relay=createRelay('local-test',async (url,options)=>{
     const method=url.split('/').pop();
@@ -24,6 +24,7 @@ async function run(failure, body=request) {
       const silent=options.body instanceof FormData ? options.body.get('disable_notification')
         : JSON.parse(options.body).disable_notification;
       assert.equal(String(silent),'true');
+      if (inspect) await inspect(method,options.body);
       if(failure==='short')return Response.json({ok:true,result:[{message_id:7,chat}]});
       if(failure==='timeout')throw new DOMException('timeout','TimeoutError');
       if(failure!==undefined)return Response.json({ok:false,parameters:{retry_after:27}},{status:failure});
@@ -79,5 +80,26 @@ test('S19 size, MIME and hash mismatches block the provider call',async t=>{
   for(const mismatch of [{byteSize:file.byteSize+1},{mime:'image/jpeg'},{sha256:wrongHash}]){
     const result=await run(undefined,{...request,organizationId,media:[{...file,...mismatch}]});
     assert.deepEqual(result,{data:{code:'BTTY_TELEGRAM_MEDIA'},sends:0});
+  }
+});
+
+test('file mode preserves the original multipart filename and every byte',async t=>{
+  const {organizationId,file}=await photoFixture(t);
+  const filename='Бэтти · тест №1 (а&б) + 2.png';
+  const result=await run(undefined,{...request,organizationId,method:'sendDocument',media:[{...file,filename}]},async(method,form)=>{
+    assert.equal(method,'sendDocument');
+    const doc=form.get('document');
+    assert.equal(doc.name,filename);
+    assert.equal(createHash('sha256').update(Buffer.from(await doc.arrayBuffer())).digest('hex'),file.sha256);
+  });
+  assert.deepEqual(result,{data:{messageId:7,messageIds:[7]},sends:1});
+});
+
+test('a change of method or cover bytes cannot send a different publication',async t=>{
+  const {organizationId,file}=await photoFixture(t);
+  for(const [method,media] of [['sendVideoNote',[file]],['sendPhoto',[{...file,poster:file}]],['sendPhoto',[{...file,filename:'test.png'}]]]){
+    const result=await run(undefined,{...request,organizationId,method,media});
+    assert.equal(result.sends,0);
+    assert.equal(result.data.code,'BTTY_TELEGRAM_MEDIA');
   }
 });

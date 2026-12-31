@@ -1,13 +1,14 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { readFileSync } from 'node:fs';
-import { telegramPlan, telegramSettingsIssue, TelegramStep } from '@gitroom/helpers/utils/telegram-plan';
+import { telegramPlan, telegramSettingsIssue, TelegramStep, TelegramMedia } from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
 import { revisionContent } from '../content/revision-writer';
 
 const reject = (code: string) => new UnprocessableEntityException({ code: 'BTTY_TELEGRAM_' + code });
-type Attachment = { sha256: string; mime: string; byteSize: number; filename?:string };
+type Attachment = TelegramMedia & { sha256: string; byteSize: number; filename?:string;
+  poster?:{sha256:string;mime:string;byteSize:number} };
 const unknown = {
   outcome: 'UNKNOWN' as const, errorCode: 'BTTY_UNKNOWN_EXTERNAL_RESULT', retryStatus: 'RECONCILE_REQUIRED',
 };
@@ -61,12 +62,14 @@ export class BttyTelegramPublisher {
     if (unsupported) throw reject(unsupported);
     if (media.length !== content.media.length) throw reject('MEDIA');
     const post = formatSocialPost(content.body, content.format, 'telegram');
-    const plan = telegramPlan(media, post.text);
+    const plan = telegramPlan(media, post.text, content.settings);
     if (plan.issue) throw reject(plan.issue);
     const asFiles = plan.documents;
     if (media.some(file=>!!file.filename!==asFiles)) {
       throw reject('DOCUMENT_GROUP');
     }
+    if (media.some(file=>file.poster) && (asFiles || content.settings.send_in_circle || content.settings.telegramMode))
+      throw reject('COVER');
     // Step positions reference the immutable, ordered attachments in the same snapshot.
     return {
       botToken, media,
@@ -119,7 +122,9 @@ export class BttyTelegramPublisher {
     }
     try {
       const result = await this.relay('send',{botToken,chat:payload.chatId,payload,
-        ...(media.length ? { organizationId, media: media.map(({sha256, mime, byteSize,filename}) => ({sha256, mime, byteSize,filename})) } : {}),
+        ...(media.length ? { organizationId, method:step?.method,
+          media: media.map(({sha256,mime,byteSize,filename,poster,width,height,duration,codec,audioCodec,title,performer}) =>
+            ({sha256,mime,byteSize,filename,poster,width,height,duration,codec,audioCodec,title,performer})) } : {}),
       },media.length ? 130000 : 19000);
       if (['BTTY_TELEGRAM_TOKEN','BTTY_TELEGRAM_ACCESS','BTTY_TELEGRAM_RIGHTS','BTTY_TELEGRAM_BUSY',
         'BTTY_TELEGRAM_REJECTED','BTTY_TELEGRAM_UNAVAILABLE','BTTY_TELEGRAM_CHAT','BTTY_TELEGRAM_MEDIA'].includes(result.code)) {

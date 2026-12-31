@@ -282,8 +282,8 @@ body.dark .btty.b-pmp.b-post-menu {
   gap:6px;
 }
 .b-feed :is(.b-feed-day,.b-feed-instagram) .b-feed-attachments :is(img,video) {
-  width:100px;
-  height:100px;
+  width:102.617px;
+  height:102.617px;
   object-fit:cover;
   margin:0;
 }

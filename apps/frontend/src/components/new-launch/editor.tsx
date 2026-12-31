@@ -33,6 +33,7 @@ import { useExistingData } from '@gitroom/frontend/components/launches/helpers/u
 import { useCopilotAction, useCopilotReadable } from '@copilotkit/react-core';
 import { useDropzone } from 'react-dropzone';
 import { useUppyUploader } from '@gitroom/frontend/components/media/new.uploader';
+import {telegramPrivateAccept,telegramPrivateFiles} from '@gitroom/helpers/utils/telegram-plan';
 import { Dashboard } from '@uppy/react';
 import Link from '@tiptap/extension-link';
 import {
@@ -731,7 +732,7 @@ export const Editor: FC<{
 
   const onDrop = useCallback(
     (droppedFiles: File[]) => {
-      const documents=props.uploadDocuments ? droppedFiles.filter(file=>/\.(pdf|docx?|xlsx?)$/i.test(file.name)) : [];
+      const documents=props.uploadDocuments ? droppedFiles.filter(file=>telegramPrivateFiles.test(file.name)) : [];
       const acceptedFiles = filterFiles(droppedFiles.filter(file=>!documents.includes(file)));
       if (!acceptedFiles.length) {
         if (documents.length) props.uploadDocuments?.(documents);
@@ -1048,7 +1049,7 @@ export const Editor: FC<{
               }}
             />
             {props.mediaActions&&<input ref={mediaUploadInput} className="b-story-file-input" type="file" multiple
-              accept={'image/*,.heic,.heif,video/mp4'+(props.uploadDocuments?',.pdf,.doc,.docx,.xls,.xlsx':'')}
+              accept={'image/*,.heic,.heif,video/mp4'+(props.uploadDocuments?','+telegramPrivateAccept:'')}
               disabled={props.readOnly||loading} aria-label={props.uploadDocuments?'Прикрепить файл':'Загрузить медиа истории'}
               onChange={event=>{if(!props.readOnly)onDrop(Array.from(event.target.files||[]));event.target.value='';}}/>}
             <div className={clsx('flex flex-col', flat && 'mobile:pt-[16px]')}>

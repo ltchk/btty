@@ -10,7 +10,13 @@ const fields = {
   media: z.array(z.object({ assetVersionId: identity, position: z.number().int().nonnegative(),
     cover: z.boolean(), sha256: z.string().regex(/^[a-f0-9]{64}$/), byteSize: z.number().int().nonnegative(), mime: identity,
     sourceSha256:z.string().regex(/^[a-f0-9]{64}$/).optional(),
-    filename: z.string().min(1).max(255).optional() }).strict()),
+    filename: z.string().min(1).max(255).optional(),
+    width:z.number().int().positive().optional(), height:z.number().int().positive().optional(),
+    duration:z.number().positive().finite().optional(), codec:identity.optional(), audioCodec:identity.nullable().optional(),
+    title:z.string().max(128).optional(), performer:z.string().max(128).optional(),
+    poster:z.object({sha256:z.string().regex(/^[a-f0-9]{64}$/),mime:z.enum(['image/jpeg','image/png']),
+      byteSize:z.number().int().positive()}).strict().optional(),
+  }).strict()),
 };
 const v1 = z.object({ ...fields, caseId: identity }).strict();
 const telegram = z.object({
@@ -18,7 +24,7 @@ const telegram = z.object({
   title: identity, username:z.string(), text: z.string(), parseMode:z.enum(['html','text']),
   silent:z.boolean(),
   plan: z.array(z.object({
-    method:z.enum(['sendPhoto','sendVideo','sendDocument','sendMediaGroup','sendMessage']),
+    method:z.enum(['sendPhoto','sendVideo','sendDocument','sendMediaGroup','sendMessage','sendAnimation','sendAudio','sendVoice','sendVideoNote']),
     start:z.number().int().min(0).max(100), count:z.number().int().min(0).max(10), text:z.boolean(),
   }).strict()).min(1).max(11).optional(),
 }).strict();

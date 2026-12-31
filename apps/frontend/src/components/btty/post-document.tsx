@@ -11,8 +11,8 @@ export function documentSize(bytes:number) {
 export function DocumentTile({file}:{file:PostDocument}) {
   const extension=file.name.split('.').pop() || '';
   return <span className="b-post-document" title={file.name}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h6"/>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 3v4a1 1 0 0 0 1 1h4"/>
     </svg>
     <small>{extension.toLowerCase()} &nbsp;{documentSize(file.byteSize).replace('B','b')}</small>
   </span>;

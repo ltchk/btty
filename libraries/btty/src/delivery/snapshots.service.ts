@@ -9,6 +9,7 @@ import { lockCase,lockContent } from './write-lock';
 import { BttyPublishingEligibility } from './eligibility.service';
 import { snapshotEnvelope, snapshotVersion } from '../content/snapshot-envelope';
 import { BttyTelegramPublisher } from './telegram.publisher';
+import {telegramAsFiles,telegramFileName,telegramLimits,telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
 export type Tx=Prisma.TransactionClient;
 export const conflict=(code:string)=>new ConflictException({code});
 @Injectable()
@@ -81,20 +82,38 @@ export class BttySnapshotsService {
     if (live && !this.telegram) throw conflict('BTTY_TELEGRAM_UNAVAILABLE');
     // Telegram requires a single media type per document album. Freeze the
     // names of its visual files too, including the names used on delivery.
-    const asFiles=live && joins.some(x=>x.assetVersion.media.type==='document');
+    const settings=(content as any).settings || {};
+    if (live && (joins.length>telegramLimits.album || telegramSettingsIssue(settings)))
+      throw new UnprocessableEntityException({code:'BTTY_TELEGRAM_'+(joins.length>telegramLimits.album?'MEDIA_COUNT':telegramSettingsIssue(settings))});
+    const asFiles=live && telegramAsFiles(joins.map(x=>x.assetVersion),settings);
+    const covers:Record<string,string> = live ? settings.bttyVideoCovers || {} : {};
+    const videoIds=new Set(joins.filter(x=>x.assetVersion.mime.startsWith('video/')).map(x=>x.assetVersionId));
+    if(Object.keys(covers).some(id=>!videoIds.has(id) || !/^[0-9a-f-]{36}$/i.test(covers[id])))
+      throw new UnprocessableEntityException({code:'BTTY_TELEGRAM_COVER'});
     const attachments: {assetVersionId:string;position:number;cover:boolean;sha256:string;byteSize:number;mime:string;filename?:string;sourceSha256?:string}[] = [];
     const attachment=async (x:typeof joins[number])=>{
       const {media:file,mime,sha256,byteSize}=x.assetVersion;
-      const bytes=live ? await this.assets.telegramMedia(org,x.assetVersion,verifyBytes) : {sha256,byteSize,mime};
+      const bytes=live ? await this.assets.telegramMedia(org,x.assetVersion,verifyBytes,asFiles) : {sha256,byteSize,mime};
       let filename=file.type==='document' ? file.originalName : null;
       if (asFiles && file.type!=='document') {
-        const ext=bytes.mime==='image/png' ? 'png' : bytes.mime==='video/mp4' ? 'mp4' : 'jpg';
+        const ext=bytes.mime==='image/jpeg' ? 'jpg' : bytes.mime==='video/quicktime' ? 'mov' :
+          bytes.mime==='audio/mpeg' ? 'mp3' : bytes.mime==='audio/mp4' ? 'm4a' : bytes.mime.split('/')[1];
         const name=file.originalName || '';
-        filename=/^[^\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]+\.(?:jpe?g|png|mp4)$/i.test(name)
+        filename=telegramFileName.test(name)
           && Buffer.byteLength(name)<=255 ? name : 'file-'+(x.position+1)+'.'+ext;
       }
+      const coverId=covers[x.assetVersionId];
+      let poster;
+      if (coverId) {
+        const image=await tx.bttyAssetVersion.findFirst({where:{organizationId:org,contentItemId:p.contentItemId,id:coverId,
+          mime:{in:['image/jpeg','image/png']}}});
+        if(!image || image.byteSize>telegramLimits.photoBytes || joins.some(m=>m.assetVersionId===coverId))
+          throw new UnprocessableEntityException({code:'BTTY_TELEGRAM_COVER'});
+        if (verifyBytes) await this.assets.verifyContent(org,p.contentItemId,[coverId]);
+        poster=await this.assets.telegramMedia(org,image,verifyBytes);
+      }
       return {assetVersionId:x.assetVersionId,position:x.position,cover:x.cover,
-        ...bytes,...(filename ? {filename} : {})};
+        ...bytes,...(filename ? {filename} : {}),...(poster ? {poster} : {})};
     };
     // Two image decoders at most, in input order. Finish both before leaving
     // the transaction on error. Keep heavier document and video checks serial.

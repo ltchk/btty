@@ -37,8 +37,10 @@ import { BttyNativeLocale } from './native-locale';
 import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedia, SocialNotice, socialFormatLabel } from './social-workspace';
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
-import {telegramIssues,telegramLimits,telegramPlan,telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramIssues,telegramLimits,telegramPlan,telegramSettingsIssue,telegramPrivateFiles,telegramDocuments,telegramAudio} from '@gitroom/helpers/utils/telegram-plan';
 import { TelegramPreview, telegramFile } from './telegram-preview';
+import { TelegramVideoCover } from './telegram-video-cover';
+import { TelegramAudioMenu } from './telegram-audio-menu';
 import { DocumentTile } from './post-document';
 import { RichPreview } from './content';
 import {articleFields,articlePdfIds,remapArticle,reorderGalleryMedia,socialArticleHtml,withArticleMedia,wordpressArticleHtml,wordpressArticleMedia,wordpressPhotoDetails,type ArticlePart} from './wordpress-article';
@@ -221,10 +223,10 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   const counts = infos.map(info=>info.count);
   const range: [number,number] | undefined = counts.length > 1 ? [Math.min(...counts),Math.max(...counts)] : undefined;
   const textWarnings: SocialTextWarning[] = [];
-  const documents=pictures.filter(file=>file.document);
+  const documents=pictures.filter(file=>file.document || file.mime && telegramAudio.includes(file.mime));
   const mediaWarnings = targets.flatMap((target,index) => {
     const bot = target.platformKey==='telegram' && accountFor(target)?.telegramBot;
-    const plan = bot && telegramPlan(pictures.map(file=>({...telegramFile(file),...sizes[file.path]})),infos[index].text);
+    const plan = bot && telegramPlan(pictures.map(file=>({...telegramFile(file),...sizes[file.path]})),infos[index].text,target.settings);
     const issue = plan && (telegramSettingsIssue(target.settings, {
       firstComment:version.firstComment,location:version.location,...version.attachments,
       wordpressArticle:version.article?.length,
@@ -235,6 +237,7 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
       : documents.length && (target.platformKey!=='telegram' || formatKey!=='post')
       ? [{tone:'danger' as const,message:'Аккаунт «'+(accountFor(target)?.name||target.platformKey)+'» не поддерживает документы в этом формате.'}]
       : target.platformKey==='telegram' && formatKey==='post' && pictures.length>telegramLimits.album ? [{tone:'danger' as const,message:telegramIssues.MEDIA_COUNT}]
+      : plan && plan.fallback && !issue ? [{tone:'warning' as const,message:telegramIssues[plan.fallback]}]
       : target.platformKey==='telegram' && formatKey==='post' && pictures.length && !issue &&
           infos[index].count>telegramLimits.caption && infos[index].count<=telegramLimits.message
         ? [{tone:'warning' as const,message:'Медиафайлы будут публиковаться отдельно от текста, т.к. текст более 1024 символов при размещении в Telegram.'}]
@@ -253,7 +256,8 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   return {accountFor,counter,range,textWarnings,mediaWarnings,formatWarnings,caption:body};
 }
 
-function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady,uploadPdf,uploadDocuments}: {
+function SocialVersionEditor({version, number, accounts, sizes, disabled, readOnly, update, selectAccounts, duplicate, remove, flushers, snapshots, quickCommands, showAccountNotice,onReady,uploadPdf,uploadDocuments,changeCover}: {
+  changeCover:(id:string,cover?:File)=>void;
   uploadPdf:(file:File)=>Promise<Media>;
   uploadDocuments:(files:File[],visual?:Media[])=>void;
   onReady?:()=>void;
@@ -367,7 +371,13 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     replaceBody(typographPost(current));
   };
   const changeSettings = (matches: (target: Destination)=>boolean, patch: Record<string,any>) => {
-    update(v=>({...v,targets:v.targets.map(t=>matches(t)?{...t,settings:{...t.settings,...patch}}:t)}));
+    update(v=>({...v,targets:v.targets.map(t=>{
+      if (!matches(t)) return t;
+      const next = {...t.settings,...patch};
+      if (t.platformKey==='telegram' && patch.send_in_circle) delete next.telegramMode;
+      if (next.telegramMode===undefined) delete next.telegramMode;
+      return {...t,settings:next};
+    })}));
   };
   const chosenIds = new Set(targets.map(t=>t.integrationId));
   const allSelected = accounts.length > 0 && accounts.every(a=>chosenIds.has(a.integrationId));
@@ -481,7 +491,14 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
           compact thumbnailRatios={thumbnailRatios} uploadProgress={uppy=><MediaProgress uppy={uppy} cropTarget={cropTarget} articleUpload={articleUpload}/>}
           uploadDocuments={formatKey==='post' && !isArticle ? uploadDocuments : undefined}
           renderAttachment={file=>{
-            const doc=pictures.find(p=>p.id===file.id)?.document;
+            const media=pictures.find(p=>p.id===file.id);
+            if (!media) return;
+            if (telegramOnly && media.mime?.startsWith('audio/') && media.fileInfo && formatKey==='post')
+              return <TelegramAudioMenu file={media} files={pictures} disabled={disabled} mode={settings.telegramMode}
+                change={telegramMode=>changeSettings(t=>t.platformKey==='telegram',{telegramMode,send_in_circle:false})}/>;
+            if (telegramOnly && media.mime?.startsWith('video/') && formatKey==='post')
+              return <TelegramVideoCover file={media} disabled={disabled} onChange={cover=>changeCover(media.id,cover)}/>;
+            const doc=media.document || (media.mime?.startsWith('audio/') && media.fileInfo);
             return doc && <DocumentTile file={doc}/>;
           }}
           mediaActions={controls=>story ? <StoryUploadBar {...controls} disabled={disabled}/> :
@@ -511,8 +528,21 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     {settingsOpen && hasSettings && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
       onAccountChange={(clientId,key,value)=>changeSettings(t=>t.clientId===clientId,{[key]:value})}
       onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) &&
-        !(value===true && accountFor(t)?.telegramBot && ['pin','send_in_circle'].includes(key)) &&
+        !(value===true && accountFor(t)?.telegramBot && key==='pin') &&
         showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
+      {telegramOnly && pictures.length>0 && !pictures.some(p=>p.document || p.mime?.startsWith('audio/')) && <>
+        <label className="b-social-setting-row">
+          <input type="checkbox" checked={settings.telegramMode==='file'} onChange={event=>
+            changeSettings(t=>t.platformKey==='telegram',{telegramMode:event.target.checked?'file':undefined,send_in_circle:false})}/>
+          <span>Отправить файлом</span>
+        </label>
+        {pictures.length===1 && pictures[0].mime==='video/mp4' && !pictures[0].inspection?.audioCodec &&
+          <label className="b-social-setting-row">
+            <input type="checkbox" checked={settings.telegramMode==='animation'} onChange={event=>
+              changeSettings(t=>t.platformKey==='telegram',{telegramMode:event.target.checked?'animation':undefined,send_in_circle:false})}/>
+            <span>Отправить как анимацию</span>
+          </label>}
+      </>}
       {nativeTargets.map(t=><div key={t.clientId}>
         <strong>{accountFor(t)?.name || t.platformKey}</strong>
         <ProviderFields platform={t.platformKey} readOnly={disabled} settings={t.settings} onChange={changes=>{
@@ -569,7 +599,7 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
 }) {
   const {content, pictures, formatKey} = version;
   const {platformKey: platform} = target;
-  const media=platform==='telegram' && formatKey==='post' ? pictures : pictures.filter(file=>!file.document);
+  const media=platform==='telegram' && formatKey==='post' ? pictures : pictures.filter(file=>!file.document && !file.mime?.startsWith('audio/'));
   const settings = formatKey!=='story' && version.attachments?.link
     ? {...target.settings,bttyAttachedLink:version.attachments.link} : target.settings;
   const {format} = content;
@@ -724,7 +754,7 @@ export function SocialEditor({
     '/download?filename=' +
     asset +
     (pdf || assetMime.current[asset]==='application/pdf'?'.pdf':assetMime.current[asset]==='video/mp4'?'.mp4':'.image');
-  async function uploadPrivate(files:File[],article:boolean):Promise<Media[]>{
+  async function uploadPrivate(files:File[],article:boolean,cover=false):Promise<Media[]>{
     if(uploading||busy||!writable)throw new Error('Загрузка недоступна');
     setPrivatePending(true);
     try {
@@ -738,18 +768,20 @@ export function SocialEditor({
       for (const file of files) {
         const body=new FormData();
         body.append('file',file,encodeURIComponent(file.name));
-        const response=await fetch(backendUrl+'/btty/v1/content/'+owner+(article?'/article-pdf':'/post-document'),{
+        const response=await fetch(backendUrl+'/btty/v1/content/'+owner+(cover?'/video-cover':article?'/article-pdf':'/post-document'),{
           method:'POST',credentials:'include',headers:{'x-btty-csrf':session.csrfToken},body,
         });
         if(!response.ok) {
           const error=await response.json().catch(()=>({}));
           throw new Error(error.code ? errorText(response.status,error.code) :
-            'Проверьте формат и размер документа. Поддерживаются PDF, Word и Excel до 50 МБ.');
+            'Проверьте формат и размер файла.');
         }
         const asset=await response.json();
-        if (article) assetMime.current[asset.id]='application/pdf';
-        uploaded.push({id:asset.id,path:url(asset.id,owner),frozen:true,
-          ...(!article?{document:{name:file.name,byteSize:file.size}}:{})});
+        const mime=asset.mime || 'application/pdf';
+        assetMime.current[asset.id]=mime;
+        const info={name:file.name,byteSize:file.size};
+        uploaded.push({id:asset.id,path:url(asset.id,owner),frozen:true,mime,inspection:asset.inspection,
+          ...(!article ? telegramDocuments.includes(mime) ? {document:info} : {fileInfo:info} : {})});
       }
       // Registering an immutable asset advances the item's version. Adopt
       // that version only if nobody changed the actual publications.
@@ -765,9 +797,27 @@ export function SocialEditor({
   async function uploadPdf(file:File) {
     return (await uploadPrivate([file],true))[0];
   }
+  async function changeCover(key:string,videoId:string,file?:File) {
+    try {
+      const cover=file ? (await uploadPrivate([file],false,true))[0] : undefined;
+      updateVersion(key,version=>({
+        ...version,
+        pictures:version.pictures.map(p=>p.id===videoId?{...p,poster:cover?.path}:p),
+        targets:version.targets.map(t=>{
+          if(t.platformKey!=='telegram')return t;
+          const covers={...t.settings.bttyVideoCovers};
+          if(cover)covers[videoId]=cover.id;
+          else delete covers[videoId];
+          return {...t,settings:{...t.settings,bttyVideoCovers:covers}};
+        }),
+      }));
+    } catch (e) {
+      setDeliveryNotice((e as Error).message);
+    }
+  }
   async function uploadDocuments(key:string,files:File[],visual:Media[]=[]) {
     try {
-      const documents=files.filter(file=>/\.(pdf|docx?|xlsx?)$/i.test(file.name));
+      const documents=files.filter(file=>telegramPrivateFiles.test(file.name));
       const uploaded=await uploadPrivate(documents,false);
       const ordered=files.map(file=>documents.includes(file) ? uploaded.shift()! : visual.shift()!);
       updateVersion(key,version=>{
@@ -1037,6 +1087,12 @@ export function SocialEditor({
       const article=remapArticle(draft.article||[],draft.pictures,media.map(m=>({id:m.assetVersionId,path:''})),true);
       for (const t of draft.targets) {
         const targetSettings = {...t.settings};
+        if (targetSettings.bttyVideoCovers) {
+          targetSettings.bttyVideoCovers=Object.fromEntries(draft.pictures.flatMap((p,index)=>{
+            const cover=targetSettings.bttyVideoCovers[p.id];
+            return cover ? [[media[index].assetVersionId,cover]] : [];
+          }));
+        }
         const wordpress=t.platformKey==='wordpress'&&draft.formatKey==='post';
         if(wordpress){
           const details=wordpressPhotoDetails(article,media);
@@ -1118,9 +1174,13 @@ export function SocialEditor({
       ...v,
       draftId:draftIds.get(v.key),
       article:remapArticle(drafts.find(d=>d.key===v.key)?.article||[],v.pictures,(frozen.get(v.key)||[]).map(m=>({id:m.assetVersionId,path:''})),true),
-      targets:v.targets.map(t=>({...t,id:fresh.publications.find((p:any)=>p.clientId===t.clientId)?.id})),
+      targets:v.targets.map(t=>{
+        const saved=fresh.publications.find((p:any)=>p.clientId===t.clientId);
+        return {...t,id:saved?.id,settings:t.settings.bttyVideoCovers
+          ? {...t.settings,bttyVideoCovers:saved?.content?.settings?.bttyVideoCovers || {}} : t.settings};
+      }),
       pictures:(frozen.get(v.key)||[]).map((m,index)=>({id:m.assetVersionId,path:url(m.assetVersionId,owner),frozen:true,
-        mime:assetMime.current[m.assetVersionId] || v.pictures[index]?.mime,inspection:v.pictures[index]?.inspection,
+        mime:assetMime.current[m.assetVersionId] || v.pictures[index]?.mime,inspection:v.pictures[index]?.inspection,poster:v.pictures[index]?.poster,
         ...(v.pictures[index]?.document ? {document:v.pictures[index].document} : {}),
         ...(v.pictures[index]?.fileInfo ? {fileInfo:v.pictures[index].fileInfo} : {})})),
     })));
@@ -1342,6 +1402,7 @@ export function SocialEditor({
                     onReady={opened ? undefined : ()=>setReadyVersions(keys=>[...keys,version.key])}
                     showAccountNotice={deliveryNotice!==noRecipientsMessage}
                     uploadPdf={uploadPdf}
+                    changeCover={(id,file)=>void changeCover(version.key,id,file)}
                     uploadDocuments={(files,visual)=>void uploadDocuments(version.key,files,visual)}
                     version={version} number={index+1} accounts={accounts.data||[]} sizes={mediaSizes} quickCommands={quickCommands}
                     readOnly={!writable||busy} disabled={!writable||busy||uploading} flushers={flushers} snapshots={snapshots}

@@ -603,6 +603,9 @@ importers:
       yargs:
         specifier: ^17.7.2
         version: 17.7.2
+      yauzl:
+        specifier: 3.4.0
+        version: 3.4.0
       yup:
         specifier: ^1.4.0
         version: 1.7.1

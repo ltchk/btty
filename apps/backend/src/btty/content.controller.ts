@@ -36,6 +36,11 @@ export class BttyContentController {
  uploadDocument(@Req() r:any,@Param('id') id:string,@UploadedFile() file:Express.Multer.File){
    return this.assets.registerPostDocument(r.org.id,r.user.id,uuid(id),file?.buffer,file?.originalname);
  }
+ @Post('/:id/video-cover')
+ @UseInterceptors(FileInterceptor('file',{storage:memoryStorage(),limits:{fileSize:10*1024*1024,files:1,fields:0,parts:2}}))
+ uploadCover(@Req() r:any,@Param('id') id:string,@UploadedFile() file:Express.Multer.File){
+   return this.assets.registerVideoCover(r.org.id,r.user.id,uuid(id),file?.buffer);
+ }
  @Get('/:id/asset-versions/:version/download') async download(@Req() r:any,@Param('id') id:string,@Param('version') v:string,@Res({passthrough:true}) res:any){
   const file=await this.assets.downloadContent(r.org.id,r.user.id,uuid(id),uuid(v));
   const name=file.originalName ? "; filename*=UTF-8''"+encodeURIComponent(file.originalName)

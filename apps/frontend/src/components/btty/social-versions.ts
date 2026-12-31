@@ -3,7 +3,7 @@ import {readArticleFields,sharedArticleText,type ArticlePart} from './wordpress-
 import type {TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
 import type {PostDocument} from './post-document';
 
-export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument; mime?:string; inspection?:TelegramMedia };
+export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument; mime?:string; inspection?:TelegramMedia; poster?:string };
 export type Content = {
   title?: string;
   body: string;
@@ -128,7 +128,9 @@ export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) =>
   const files=Number.isInteger(bttyArticleFiles)&&bttyArticleFiles>0&&bttyArticleFiles<=common.media?.length
     ? common.media.slice(-bttyArticleFiles).map((m:any)=>m.assetVersionId) : [];
   const pictures = (content: Content) => (content.media || []).filter(m=>!files.includes(m.assetVersionId)).map(({assetVersionId}) => {
-    return {id: assetVersionId, path: path(assetVersionId), frozen: true, ...filesById?.get(assetVersionId)};
+    const cover=content.settings?.bttyVideoCovers?.[assetVersionId];
+    return {id: assetVersionId, path: path(assetVersionId), frozen: true, ...filesById?.get(assetVersionId),
+      ...(typeof cover==='string' && /^[a-f0-9-]{36}$/i.test(cover) ? {poster:path(cover)} : {})};
   });
   const unassigned: SocialVersion = {
     key: 'common', formatKey: item.formatKey || 'post', content: {...common, settings,media:common.media?.filter((m:any)=>!files.includes(m.assetVersionId))},

@@ -39,6 +39,7 @@ export type Post = {
   body:string;format:string;formatKey:string;channelName:string|null;integrationId:string|null;
   platformKey:string|null;author:string;rubric:string|null;remoteUrl:string|null;errorCode:string|null;
   media:{id:string;mime:string;document?:PostDocument;fileInfo?:PostDocument}[];
+  telegramSettings?:{send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
 };
 type Account = {integrationId:string;name:string;picture?:string;platformKey:string;telegramBot?:boolean};
 type Filters = Record<'account'|'format'|'status'|'rubric'|'author',string[]>;
@@ -89,7 +90,8 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
   else if (post.individualSchedule) query.set('publication',post.publicationId);
   if (view==='board' && ['READY','DRAFT'].includes(post.status)) query.set('view','board');
   const href = query.size ? path+'?'+query : path;
-  const media = post.media.filter(m=>m.mime.startsWith('image/') || m.mime==='video/mp4' || m.document && view!=='instagram');
+  const media = post.media.filter(m=>m.mime.startsWith('image/') || m.mime.startsWith('video/') ||
+    (m.document || m.mime.startsWith('audio/')) && view!=='instagram');
   const src = (id:string) => backendUrl+'/btty/v1/content/'+post.contentItemId+'/asset-versions/'+id+'/download';
   const text = articleExcerpt(post.body,post.format) || post.title;
   const tooltip = post.errorCode ? status+' · '+errorText(422,post.errorCode) : status;
@@ -113,8 +115,10 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
       {post.partialCount && <strong>{status}</strong>}
       {text && <span>{text}</span>}
       {media.length>0 && <div className="b-feed-attachments">
-        {media.map(file=>file.document ? <DocumentTile key={file.id} file={file.document}/> : file.mime==='video/mp4'
-          ? <video key={file.id} src={src(file.id)} muted playsInline preload="metadata" draggable={false}/>
+        {media.map(file=>file.document || file.mime.startsWith('audio/') && file.fileInfo ?
+          <DocumentTile key={file.id} file={(file.document || file.fileInfo)!}/> : file.mime.startsWith('video/')
+          ? <video key={file.id} src={src(file.id)} muted playsInline preload="metadata" draggable={false}
+            poster={post.telegramSettings?.bttyVideoCovers?.[file.id] && src(post.telegramSettings.bttyVideoCovers[file.id])}/>
           : <img key={file.id} alt="" src={src(file.id)} loading="lazy" draggable={false}/>)}
       </div>}
     </Link>
@@ -602,7 +606,7 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
       </div>
       {all && <Calendar month={month} today={today} range={range} posts={calendarPosts.filter(p=>hold||filtered(p)).map(p=>({...p,date:local(p)}))}
         changeMonth={setMonth} openMonth={()=>choose(month,'month')}
-        choose={d=>choose(d,view==='board'||view==='instagram' ? 'day' : view)}
+        choose={d=>choose(d,'day')}
         selectStatus={group=>{
           setFilters({...filters,status:[group]});
           setHold(true);

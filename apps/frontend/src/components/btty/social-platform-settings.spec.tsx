@@ -9,13 +9,14 @@ test('a Telegram bot offers silent delivery and lets the user clear unsupported 
    targets={[{platformKey:'telegram',telegramBot:true,settings}]} onChange={onChange} onClose={()=>{}}/>;
  const {rerender}=render(panel({}));
  expect(screen.getByRole('checkbox',{name:/Отправить без звука/})).toBeTruthy();
- expect(screen.queryByRole('checkbox',{name:/Закрепить|Отправить в круге/})).toBeNull();
+ expect(screen.queryByRole('checkbox',{name:/Закрепить/})).toBeNull();
+ expect(screen.getByRole('checkbox',{name:/Отправить в круге/})).toBeTruthy();
  const saved={pin:true,send_in_circle:true};
  rerender(panel(saved));
  for(const [name,key] of [[/Закрепить/,'pin'],[/Отправить в круге/,'send_in_circle']] as const){
    const input=screen.getByRole('checkbox',{name}) as HTMLInputElement;
    expect(input.checked).toBe(true);
-   expect(input.parentElement?.textContent).toContain('Снимите отметку');
+   if(key==='pin')expect(input.parentElement?.textContent).toContain('Снимите отметку');
    fireEvent.click(input);
    expect(onChange).toHaveBeenLastCalledWith(key,expect.arrayContaining(['telegram']),false);
  }

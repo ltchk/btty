@@ -52,7 +52,12 @@ test.each([1023,1024,1025,4095,4096,4097,5000])('L and M lengths %i use visible 
     expect(plan.steps.find(s=>s.text)?.method==='sendMessage').toBe(!files.length || length>1024);
     expect(plan.messages).toBe(files.length+Number(!files.length || length>1024));
   }
-  expect(telegramPlan([{mime:'audio/mpeg'}],post.text).issue).toBe(length>4096?'TEXT':'MEDIA');
+  for (const telegramMode of ['audio','voice','file']) {
+    const audio=telegramPlan([{mime:'audio/mpeg'}],post.text,{telegramMode});
+    expect(audio.issue).toBe(length>4096?'TEXT':undefined);
+    expect(audio.steps.filter(step=>step.text)).toHaveLength(1);
+    expect(audio.steps.at(-1)?.method==='sendMessage').toBe(length>1024);
+  }
 });
 
 test('T08, T10 and T13 preserve nonbreaking spaces, nested items, links and emoji',()=>{
@@ -90,8 +95,49 @@ test('E07, E20, E21 and file limits distinguish corruption, compatibility and si
 
 test('do not silently discard settings or additional actions',()=>{
   expect(telegramSettingsIssue({disable_sound:true,pin:false})).toBeUndefined();
-  expect(telegramSettingsIssue({send_in_circle:true})).toBe('CIRCLE');
+  expect(telegramSettingsIssue({send_in_circle:true})).toBeUndefined();
+  expect(telegramPlan([photo],'тест',{send_in_circle:true}).issue).toBe('CIRCLE');
   expect(telegramSettingsIssue({pin:true})).toBe('PIN');
   for(const field of ['button','location','firstComment','poll','repost','link'])
     expect(telegramSettingsIssue({}, {[field]:'saved'})).toBeDefined();
+});
+
+test.each([59,60,61])('video note at %i seconds with independent text',duration=>{
+  const media={...video,width:320,height:320,duration,codec:'avc',audioCodec:'aac'};
+  const plan=telegramPlan([media],'Кружок',{send_in_circle:true});
+  expect(plan.steps.map(step=>step.method)).toEqual(duration<=60?['sendVideoNote','sendMessage']:['sendVideo']);
+  expect(plan.steps.filter(step=>step.text)).toHaveLength(1);
+  expect(plan.fallback).toBe(duration>60?'NOTE_DURATION':undefined);
+  expect(telegramPlan([{...media,width:640}],'',{send_in_circle:true}).fallback).toBe('NOTE_SHAPE');
+  expect(telegramPlan([{...media,duration:60,byteSize:10485761}],'',{send_in_circle:true}).fallback).toBe('NOTE_SIZE');
+});
+
+test('file mode preserves order and supports formats outside the native player',()=>{
+  const files=[photo,{mime:'image/gif'},pdf,{mime:'audio/ogg',codec:'opus'},{mime:'video/mp4',codec:'hevc'}];
+  const plan=telegramPlan(files,'Файлы');
+  expect(plan).toMatchObject({documents:true,messages:5,steps:[{method:'sendMediaGroup',start:0,count:5,text:true}]});
+  expect(telegramPlan([files[4]],'').issue).toBe('VIDEO_CODEC');
+  expect(telegramPlan([files[4]],'',{telegramMode:'file'}).steps[0].method).toBe('sendDocument');
+  expect(telegramPlan([{mime:'application/zip'}],'').steps[0].method).toBe('sendDocument');
+  expect(telegramPlan([{mime:'text/plain'}],'').steps[0].method).toBe('sendDocument');
+  const gif={mime:'image/gif'};
+  expect(telegramPlan([gif],'').steps[0].method).toBe('sendAnimation');
+  for (const other of [photo,video,gif]) {
+    expect(telegramPlan([gif,other],'').issue).toBe('GIF_GROUP');
+    expect(telegramPlan([other,gif],'',{telegramMode:'file'})).toMatchObject({
+      documents:true,steps:[{method:'sendMediaGroup',count:2}],
+    });
+  }
+  expect(telegramPlan([{...video,audioCodec:'aac'}],'',{telegramMode:'animation'}).issue).toBe('ANIMATION_VIDEO');
+  expect(telegramPlan([{...video,audioCodec:null}],'',{telegramMode:'animation'}).steps[0].method).toBe('sendAnimation');
+});
+
+test('audio, voice and file are explicit and type checked',()=>{
+  const tracks=[{mime:'audio/mpeg'},{mime:'audio/mp4',codec:'aac'}];
+  expect(telegramPlan(tracks,'',{telegramMode:'audio'}).steps[0].method).toBe('sendMediaGroup');
+  expect(telegramPlan([tracks[0]],'',{telegramMode:'audio'}).steps[0].method).toBe('sendAudio');
+  expect(telegramPlan([{mime:'audio/ogg',codec:'opus'}],'',{telegramMode:'voice'}).steps[0].method).toBe('sendVoice');
+  expect(telegramPlan(tracks,'',{telegramMode:'voice'}).issue).toBe('VOICE');
+  expect(telegramPlan([{mime:'audio/ogg',codec:'vorbis'}],'',{telegramMode:'voice'}).issue).toBe('AUDIO_CODEC');
+  expect(telegramPlan([{mime:'audio/flac'}],'',{telegramMode:'audio'}).issue).toBe('MUSIC');
 });

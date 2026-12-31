@@ -77,8 +77,9 @@ function Stats({post}:{post:Post}) {
 function Preview({post}:{post:Post}) {
   const {backendUrl}=useVariables();
   const [device,setDevice]=useState<'mobile'|'desktop'>('mobile');
-  const media=post.media.map(m=>({id:m.id,document:m.document,fileInfo:m.fileInfo,mime:m.mime,path:backendUrl+'/btty/v1/content/'+post.contentItemId+
-    '/asset-versions/'+m.id+'/download?filename='+m.id+(m.mime==='video/mp4'?'.mp4':'.image')}));
+  const assetUrl=(id:string)=>backendUrl+'/btty/v1/content/'+post.contentItemId+'/asset-versions/'+id+'/download';
+  const media=post.media.map(m=>({...m,path:assetUrl(m.id)+'?filename='+m.id+(m.mime==='video/mp4'?'.mp4':'.image'),
+    poster:post.telegramSettings?.bttyVideoCovers?.[m.id] && assetUrl(post.telegramSettings.bttyVideoCovers[m.id])}));
   return <div className="b-post-preview" data-preview-mode={device}>
     {post.platformKey==='telegram' ? <>
       <div className="b-post-device">
@@ -86,7 +87,7 @@ function Preview({post}:{post:Post}) {
         <button aria-pressed={device==='desktop'} onClick={()=>setDevice('desktop')}>Компьютер</button>
       </div>
       <TelegramPreview name={post.channelName || 'Telegram'} body={post.body} format={post.format}
-        timestamp={post.date} media={media} device={device} views={null}/>
+        timestamp={post.date} media={media} device={device} views={null} settings={post.telegramSettings}/>
     </> : <><RichPreview body={post.body} format={post.format}/>
       {media.map((file,i)=>file.document ? null : post.media[i].mime==='video/mp4'
         ? <video key={file.id} src={file.path} controls/> : <img key={file.id} src={file.path} alt=""/>)}

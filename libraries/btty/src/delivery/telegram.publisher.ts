@@ -1,9 +1,10 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { readFileSync } from 'node:fs';
-import { telegramPlan, telegramSettingsIssue, TelegramStep, TelegramMedia } from '@gitroom/helpers/utils/telegram-plan';
+import { telegramPlan, telegramSettingsIssue, telegramPreviewOptions, telegramButtons, telegramUrl, TelegramStep, TelegramMedia, TelegramExtras } from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
+import { fingerprint } from '../cases/contracts';
 import { revisionContent } from '../content/revision-writer';
 
 const reject = (code: string) => new UnprocessableEntityException({ code: 'BTTY_TELEGRAM_' + code });
@@ -40,6 +41,26 @@ export class BttyTelegramPublisher {
     return {account, chatId:id[1], botId:credential.botId, botToken:credential.botToken};
   }
 
+  // Only a single, confirmed message of the same account may be forwarded.
+  private async forwardId(tx:Prisma.TransactionClient,org:string,integrationId:string,username:string,url:string) {
+    const match=/^https:\/\/t\.me\/([a-z0-9_]+)\/([1-9]\d*)\/?$/i.exec(url);
+    if (!match || match[1].toLowerCase()!==username.toLowerCase()) throw reject('REPOST');
+    const id=Number(match[2]);
+    if (!Number.isSafeInteger(id)) throw reject('REPOST');
+    const sent=await tx.bttyDispatchCommand.findFirst({
+      where:{organizationId:org,status:'SENT',mode:'TELEGRAM',recipientKey:'telegram:'+integrationId,
+        attempts:{some:{status:'SENT',externalId:String(id)}}},
+      select:{id:true,publicationId:true,snapshotHash:true,approval:{select:{snapshot:true}}},
+    });
+    const telegram=(sent?.approval.snapshot as any)?.telegram;
+    if (!sent || fingerprint(sent.approval.snapshot)!==sent.snapshotHash || telegram?.plan?.length!==1 || telegram.plan[0].method==='sendMediaGroup' ||
+        telegram.username!==username) throw reject('REPOST');
+    const removed=await tx.bttyActionEvent.findFirst({where:{organizationId:org,publicationId:sent.publicationId,
+      action:{in:['TELEGRAM_DELETE_REQUEST','TELEGRAM_DELETED']},details:{path:['cardId'],equals:sent.id}}});
+    if (removed) throw reject('REPOST');
+    return id;
+  }
+
   async prepare(tx: Prisma.TransactionClient, org: string, publication: any, revision: any, media: Attachment[] = []) {
     const { integrationId, contentItemId } = publication;
     if (publication.platformKey !== 'telegram' || publication.kind !== 'STANDALONE' ||
@@ -70,18 +91,41 @@ export class BttyTelegramPublisher {
     }
     if (media.some(file=>file.poster) && (asFiles || content.settings.send_in_circle || content.settings.telegramMode))
       throw reject('COVER');
+    const extra=content.settings.bttyTelegram as TelegramExtras|undefined;
+    const linkPreview=plan.steps.some(step=>step.method==='sendMessage') && telegramPreviewOptions(content.settings);
+    const pin=content.settings.pin===true;
+    let discussionId:string|undefined;
+    if (pin || extra?.firstComment || extra?.poll) {
+      const current=await this.relay('verify',{botToken,chat:chatId,...(extra?.firstComment?{checkDiscussion:true}:{})},19000);
+      if (current.code==='BTTY_TELEGRAM_RIGHTS') throw reject('RIGHTS');
+      if (current.code==='BTTY_TELEGRAM_DISCUSSION') throw reject('DISCUSSION');
+      if (current.id!==chatId || current.botId!==botId || current.name!==account.name ||
+          current.username!==(account.profile || '')) throw reject('ACCESS');
+      if (pin && !current.canPin) throw reject('PIN');
+      if (extra?.poll && !extra.poll.anonymous && current.type==='channel') throw reject('POLL_ANONYMOUS');
+      if (extra?.poll && !current.canPoll) throw reject('RIGHTS');
+      if (extra?.firstComment) {
+        if (current.type!=='channel' || !/^-[1-9]\d{0,15}$/.test(current.discussionId) ||
+            current.discussionId===chatId) throw reject('DISCUSSION');
+        discussionId=current.discussionId;
+      }
+    }
+    const forwardId=extra?.repost ? await this.forwardId(tx,org,integrationId,account.profile || '',extra.repost) : undefined;
     // Step positions reference the immutable, ordered attachments in the same snapshot.
     return {
       botToken, media,
       payload: {
         plan: plan.steps,
+        ...(extra && Object.keys(extra).length ? {extras:extra} : {}),
+        ...(linkPreview ? {linkPreview} : {}),...(pin ? {pin:true as const} : {}),
+        ...(discussionId ? {discussionId} : {}),...(forwardId ? {forwardId} : {}),
         chatId, botId, title: account.name, username: account.profile || '',
         text: post.text.trim() ? post.message : '', parseMode: post.format, silent: content.settings.disable_sound === true,
       },
     };
   }
 
-  private async relay(method: 'send'|'delete'|'metrics', data: object, timeout: number) {
+  private async relay(method: 'send'|'delete'|'metrics'|'verify'|'effect', data: object, timeout: number) {
     const key = readFileSync('/run/secrets/telegram-relay', 'utf8').trim();
     const response = await fetch('http://telegram:3100/'+method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
@@ -113,21 +157,44 @@ export class BttyTelegramPublisher {
     return {deleted:false,code:'BTTY_TELEGRAM_DELETE_UNKNOWN'};
   }
 
+  async effect(botToken:string,payload:any,action:'pin'|'comment',messageId:number) {
+    try {
+      const result=await this.relay('effect',{botToken,chat:payload.chatId,botId:payload.botId,action,messageId,
+        ...(action==='comment' ? {discussionId:payload.discussionId,comment:payload.extras.firstComment,style:payload.extras.commentStyle} : {})},35000);
+      if (result.done===true) return {outcome:'SENT',...(result.messageId ? {messageId:result.messageId} : {})};
+      if (['BTTY_TELEGRAM_RIGHTS','BTTY_TELEGRAM_ACCESS','BTTY_TELEGRAM_DISCUSSION','BTTY_TELEGRAM_REJECTED',
+        'BTTY_TELEGRAM_BUSY','BTTY_TELEGRAM_CHAT'].includes(result.code)) return {outcome:'FAILED',errorCode:result.code};
+    } catch {
+      // The reply or pin may already have reached Telegram. Never repeat it.
+    }
+    return {outcome:'UNKNOWN',errorCode:'BTTY_UNKNOWN_EXTERNAL_RESULT'};
+  }
+
   async send(botToken: string, payload: any, organizationId: string, media: Attachment[], step?: TelegramStep) {
     if (step) {
       media = media.slice(step.start, step.start + step.count);
       if (media.length !== step.count) throw reject('MEDIA');
-      const {plan, ...common} = payload;
-      payload = {...common, text:step.text ? payload.text : ''};
+      const {plan,extras,linkPreview,pin,discussionId,forwardId,...common} = payload;
+      const keyboardStep=plan.find((item:TelegramStep)=>item.method==='sendMessage') || plan[0];
+      const buttons=step===keyboardStep && telegramButtons(extras?.button);
+      payload = {...common,text:step.text ? payload.text : '',
+        ...(buttons && buttons.length ? {keyboard:buttons.map(row=>row.map(btn=>({text:btn.label.trim(),url:telegramUrl(btn.url)})))} : {}),
+        ...(step.method==='sendMessage' && linkPreview ? {linkPreview} : {}),
+        ...(step.method==='sendPoll' ? {poll:extras.poll} : {}),
+        ...(step.method==='sendLocation' || step.method==='sendVenue' ? {location:{name:extras.location,...extras.locationPoint}} : {}),
+        ...(step.method==='forwardMessage' ? {forwardId} : {}),
+        ...(pin ? {pin:true} : {}),...(discussionId ? {discussionId} : {}),
+      };
     }
     try {
       const result = await this.relay('send',{botToken,chat:payload.chatId,payload,
-        ...(media.length ? { organizationId, method:step?.method,
+        ...(step && step.method!=='sendMessage' ? {method:step.method} : {}),
+        ...(media.length ? { organizationId,
           media: media.map(({sha256,mime,byteSize,filename,poster,width,height,duration,codec,audioCodec,title,performer}) =>
             ({sha256,mime,byteSize,filename,poster,width,height,duration,codec,audioCodec,title,performer})) } : {}),
       },media.length ? 130000 : 19000);
       if (['BTTY_TELEGRAM_TOKEN','BTTY_TELEGRAM_ACCESS','BTTY_TELEGRAM_RIGHTS','BTTY_TELEGRAM_BUSY',
-        'BTTY_TELEGRAM_REJECTED','BTTY_TELEGRAM_UNAVAILABLE','BTTY_TELEGRAM_CHAT','BTTY_TELEGRAM_MEDIA'].includes(result.code)) {
+        'BTTY_TELEGRAM_REJECTED','BTTY_TELEGRAM_UNAVAILABLE','BTTY_TELEGRAM_CHAT','BTTY_TELEGRAM_MEDIA','BTTY_TELEGRAM_DISCUSSION','BTTY_TELEGRAM_POLL_ANONYMOUS'].includes(result.code)) {
         return { outcome: 'FAILED_SAFE' as const, errorCode: result.code, retryStatus: 'SAFE_TO_RETRY',
           ...(Number.isSafeInteger(result.retryAfter) && result.retryAfter > 0 ? {retryAfter:result.retryAfter} : {}) };
       }

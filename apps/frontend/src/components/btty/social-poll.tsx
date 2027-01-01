@@ -26,7 +26,8 @@ function PollCheck({label,hint,checked,disabled,change}: {
   </label>;
 }
 
-export function SocialPollEditor({poll,disabled,change}: {
+export function SocialPollEditor({poll,disabled,change,telegram}: {
+  telegram?:boolean;
   poll:SocialPoll; disabled:boolean; change:(poll:SocialPoll)=>void;
 }) {
   const rows=useRef<HTMLDivElement>(null);
@@ -41,7 +42,7 @@ export function SocialPollEditor({poll,disabled,change}: {
   };
   const chooseCorrect=(index:number,checked:boolean)=>{
     const correct=poll.correct || [];
-    change({...poll,correct:checked ? (poll.multiple?[...correct,index]:[index]) : correct.filter(i=>i!==index)});
+    change({...poll,correct:checked ? (poll.multiple && !telegram?[...correct,index]:[index]) : correct.filter(i=>i!==index)});
   };
   return <div className="b-social-poll-editor">
     <input aria-label="Вопрос" placeholder="Впишите вопрос" value={poll.question} maxLength={300} disabled={disabled}
@@ -76,7 +77,7 @@ export function SocialPollEditor({poll,disabled,change}: {
           onLostPointerCapture={()=>setDrag(undefined)}>
           <SocialToolIcon name="drag"/>
         </button>
-        {poll.quiz && <input type="checkbox" className="b-social-quiz-answer" disabled={disabled}
+        {poll.quiz && <input type={telegram?'radio':'checkbox'} className="b-social-quiz-answer" disabled={disabled}
           aria-label={'Правильный ответ '+(index+1)} title="Правильный ответ" checked={poll.correct?.includes(index) || false}
           onChange={event=>chooseCorrect(index,event.target.checked)}/>}
         <input aria-label={'Вариант '+(index+1)} placeholder="Вариант ответа" value={option} disabled={disabled}
@@ -86,19 +87,24 @@ export function SocialPollEditor({poll,disabled,change}: {
           onClick={()=>change(reorderPoll(poll,index))}><SocialToolIcon name="trash"/></button>
       </div>)}
     </div>
-    {poll.options.length<10 && <button className="b-social-poll-add" type="button" disabled={disabled}
+    {poll.quiz && telegram && <>
+      <input aria-label="Объяснение" placeholder="Объяснение" disabled={disabled} maxLength={200}
+        value={poll.explanation || ''} onChange={event=>change({...poll,explanation:event.target.value})}/>
+      <small>Текст, который отображается, когда пользователь выбирает неправильный ответ. Необязательное поле.</small>
+    </>}
+    {poll.options.length<(telegram?12:10) && <button className="b-social-poll-add" type="button" disabled={disabled}
       onClick={()=>change({...poll,options:[...poll.options,'']})}>Добавить вариант ответа</button>}
     {poll.options.length<2 && <small>Для опроса нужны хотя бы два варианта ответа.</small>}
     {poll.quiz && !poll.correct?.length && <small>Отметьте правильный ответ для викторины.</small>}
     <div className="b-social-poll-settings">
       <PollCheck label="Анонимное голосование" checked={!!poll.anonymous} disabled={disabled}
         change={anonymous=>change({...poll,anonymous})}/>
-      <PollCheck label="Опрос позволяет несколько ответов" checked={!!poll.multiple} disabled={disabled}
+      <PollCheck label="Опрос позволяет несколько ответов" checked={!!poll.multiple} disabled={disabled || !!telegram && !!poll.quiz}
         change={multiple=>change({...poll,multiple,correct:multiple?poll.correct:poll.correct?.slice(0,1)})}/>
       <PollCheck label="Викторина" hint="Telegram" checked={!!poll.quiz} disabled={disabled}
-        change={quiz=>change({...poll,quiz,correct:[]})}/>
-      <PollCheck label="Результаты будут видны только после голосования" hint="Odnoklassniki"
-        checked={!!poll.hideResults} disabled={disabled} change={hideResults=>change({...poll,hideResults})}/>
+        change={quiz=>change({...poll,quiz,correct:[],...(telegram && quiz ? {multiple:false} : {}),...(quiz ? {} : {explanation:undefined})})}/>
+      {!telegram && <PollCheck label="Результаты будут видны только после голосования" hint="Odnoklassniki"
+        checked={!!poll.hideResults} disabled={disabled} change={hideResults=>change({...poll,hideResults})}/>}
     </div>
   </div>;
 }
@@ -108,10 +114,10 @@ export function SocialPollPreview({poll,platform}: {poll:SocialPoll;platform:str
   const hidden = ['ok','odnoklassniki'].includes(platform) && poll.hideResults;
   return <section className="b-social-poll-preview" aria-label="Предпросмотр опроса">
     <strong>{poll.question || 'Впишите вопрос'}</strong>
-    <small>{[quiz?'Викторина':'Опрос',poll.anonymous?'Анонимное голосование':'',poll.multiple?'Несколько ответов':''].filter(Boolean).join(' · ')}</small>
+    <small>{platform==='telegram' ? (poll.anonymous?(quiz?'Анонимная викторина':'Анонимный опрос'):(quiz?'Викторина':'Опрос')) : [quiz?'Викторина':'Опрос',poll.anonymous?'Анонимное голосование':'',poll.multiple?'Несколько ответов':''].filter(Boolean).join(' · ')}</small>
     <ol data-multiple={!!poll.multiple}>
       {poll.options.map((option,index)=><li key={index}>{option || 'Вариант ответа'}</li>)}
     </ol>
-    <small>{hidden?'Результаты будут видны только после голосования':'Нет голосов'}</small>
+    <small>{quiz?'Ответов пока нет':hidden?'Результаты будут видны только после голосования':'Нет голосов'}</small>
   </section>;
 }

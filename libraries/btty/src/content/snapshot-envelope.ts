@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { telegramExtraIssue } from '@gitroom/helpers/utils/telegram-plan';
 import { targetSchema } from '../delivery/contracts';
 
 const identity = z.string().min(1);
@@ -23,17 +24,23 @@ const telegram = z.object({
   chatId: z.string().regex(/^-[1-9]\d{0,15}$/), botId: z.string().regex(/^[1-9]\d{0,15}$/),
   title: identity, username:z.string(), text: z.string(), parseMode:z.enum(['html','text']),
   silent:z.boolean(),
+  extras:z.custom(value=>!!value && !telegramExtraIssue(value as any)).optional(),
+  linkPreview:z.object({is_disabled:z.boolean().optional(),url:z.string().max(2048).optional(),show_above_text:z.boolean().optional(),
+    prefer_small_media:z.boolean().optional(),prefer_large_media:z.boolean().optional()}).strict().optional(),
+  pin:z.literal(true).optional(),
+  discussionId:z.string().regex(/^-[1-9]\d{0,15}$/).optional(),
+  forwardId:z.number().int().positive().safe().optional(),
   plan: z.array(z.object({
-    method:z.enum(['sendPhoto','sendVideo','sendDocument','sendMediaGroup','sendMessage','sendAnimation','sendAudio','sendVoice','sendVideoNote']),
+    method:z.enum(['sendPhoto','sendVideo','sendDocument','sendMediaGroup','sendMessage','sendAnimation','sendAudio','sendVoice','sendVideoNote','sendPoll','sendLocation','sendVenue','forwardMessage']),
     start:z.number().int().min(0).max(100), count:z.number().int().min(0).max(10), text:z.boolean(),
-  }).strict()).min(1).max(11).optional(),
+  }).strict()).min(1).max(14).optional(),
 }).strict();
 const v2 = z.object({ ...fields, snapshotVersion: z.literal(2), contentItemId: identity,
   telegram:telegram.optional(),
   integrationId: identity.optional(), contentItemType: z.enum(['ARTICLE', 'SOCIAL']) }).strict().refine(value =>
     (value.contentItemType === 'SOCIAL' ? value.caseId === null : value.caseId !== null) &&
     (value.target?.mode === 'TELEGRAM'
-      ? value.platform === 'telegram' && !!value.telegram && (!!value.telegram.text.trim() || value.media.length > 0)
+      ? value.platform === 'telegram' && !!value.telegram && (!!value.telegram.text.trim() || value.media.length > 0 || !!value.telegram.plan?.some(step=>['sendPoll','sendVenue','sendLocation','forwardMessage'].includes(step.method)))
       : !value.telegram));
 
 // V1 is deliberately untagged. Never normalize/rewrite a stored approval:

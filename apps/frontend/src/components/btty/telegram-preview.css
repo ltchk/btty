@@ -51,6 +51,23 @@ body.dark .b-telegram-stage::before { background-image:url('/btty-preview/telegr
 .b-vk-post .b-social-post-extras { margin:14px var(--vk-inset) 0; }
 .b-ok-post .b-social-post-extras { margin-top:14px; }
 .b-social-preview-frame > .b-social-post-extras { padding:14px; background:var(--b-surface); color:var(--b-ink); }
+.b-telegram-inline-keyboard { display:grid; gap:1.75px; margin-top:1.75px; }
+.b-telegram-inline-keyboard > div { display:flex; gap:1.75px; }
+.b-telegram-inline-keyboard .b-telegram-inline-button {
+  flex:1;
+  background:rgb(105 112 121 / .42);
+  color:white;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  padding:7px 17px;
+  border-radius:3.5px;
+}
+.b-telegram-inline-keyboard > div:last-child span:first-child { border-bottom-left-radius:14px; }
+.b-telegram-inline-keyboard > div:last-child span:last-child { border-bottom-right-radius:14px; }
+.b-telegram-post[data-buttons=true] { border-bottom-right-radius:3.5px; }
+.b-telegram-pin svg { width:12px; height:12px; }
 .b-telegram-inline-button { position:relative; text-align:center; font:500 var(--tg-font)/var(--tg-line) var(--b-font);
   background:rgba(0,0,0,.4); color:white; padding:10.5px 25px; border-radius:8px; }
 .b-telegram-inline-button svg { position:absolute; top:5px; right:5px; width:14px; height:14px; }

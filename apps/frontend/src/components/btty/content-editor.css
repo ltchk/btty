@@ -1068,6 +1068,14 @@ body:has(.btty.b-pmp .b-social-workspace) .cursor-pointer:not(:is(button,summary
 .b-social-compose .tiptap a { color:var(--b-accent); text-decoration:underline; }
 
 .b-social-link-control { display:flex; flex-direction:column; gap:14px; margin-top:14px; min-width:0; }
+.b-social-link-options { display:flex; flex-wrap:wrap; gap:7px; }
+.b-social-link-options select { flex:1; }
+.btty.b-pmp .b-telegram-post .b-social-link-card[data-size=small] .b-social-link-image {
+  width:64px;
+  height:64px;
+  object-fit:cover;
+  margin-left:auto;
+}
 .b-social-link-control header { display:flex; justify-content:space-between; align-items:center; }
 .b-social-link-control strong { font-size:16px; font-weight:600; }
 .btty.b-pmp .b-social-link-control header button { display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:0; padding:5px; background:transparent; color:var(--b-muted); border-radius:6px; }

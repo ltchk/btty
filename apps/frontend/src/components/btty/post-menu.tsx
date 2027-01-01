@@ -11,6 +11,7 @@ import { SocialToolIcon } from './social-tool-icons';
 import { Dialog } from './dialog';
 import { LoadState, dateText } from './ui';
 import { localInput } from './time';
+import {telegramActionLabel} from './telegram-action-label';
 import { TelegramPreview } from './telegram-preview';
 import { RichPreview } from './content';
 import { PostPlanning, readLibrary, readPostSchedule, rubricColors, type Rubric, type PostSchedule } from './social-post-actions';
@@ -31,7 +32,7 @@ const removal:Record<Removal,string> = {
 const labels:Record<string,string> = {
   SUBMIT:'На согласовании', APPROVE:'Согласовано', REVOKE:'Черновик',
   DISPATCH_REQUESTED:'Ожидает публикации', DISPATCH_SENT:'Опубликовано', DISPATCH_UNKNOWN:'Результат неизвестен',
-  TELEGRAM_PART_SENT:'Опубликована часть', DISPATCH_FAILED_SAFE:'Ошибка отправки', DISPATCH_BLOCKED:'Отправка остановлена', CANCEL:'Планирование отменено',
+  TELEGRAM_ACTION:'Действие Telegram', TELEGRAM_PART_SENT:'Опубликована часть', DISPATCH_FAILED_SAFE:'Ошибка отправки', DISPATCH_BLOCKED:'Отправка остановлена', CANCEL:'Планирование отменено',
   PUBLISH_NOW:'Опубликовать сейчас', CARD_RUBRIC:'Обновлена рубрика', TELEGRAM_DELETED:'Удалено в Telegram',
   CARD_MOVED:'Изменена дата публикации', RESCHEDULE:'Изменена дата публикации',
   CARD_SHARE:'Изменён доступ по ссылке', CARD_REMOVED:'Удалено в Бэтти', CARD_RESTORED:'Восстановлено в Бэтти',
@@ -45,7 +46,7 @@ function History({post,zone}:{post:Post;zone:string}) {
     (!e.details.cardId || e.details.cardId===post.id)) || [];
   const rows=[
     ...revisions.map((r:any)=>({id:r.id,at:r.createdAt,label:r.number===1?'Создан черновик':'Редакция '+r.number,color:'draft'})),
-    ...events.map((e:any)=>({id:e.id,at:e.createdAt,label:e.action==='DISPATCH_UNKNOWN' && e.details.messageIds?.length ? 'Опубликовано частично' : labels[e.action],color:e.action==='DISPATCH_SENT'?'published':'scheduled',
+    ...events.map((e:any)=>({id:e.id,at:e.createdAt,label:e.action==='TELEGRAM_ACTION' ? telegramActionLabel(e.details) : e.action==='DISPATCH_UNKNOWN' && e.details.messageIds?.length ? 'Опубликовано частично' : labels[e.action],color:e.action==='DISPATCH_SENT'?'published':'scheduled',
       detail:e.details.messageIds?.length && ['DISPATCH_UNKNOWN','TELEGRAM_PART_SENT'].includes(e.action)
         ? 'Сообщений — '+e.details.messageIds.length+' · № '+e.details.messageIds.join(', ')
         : e.action==='RESCHEDULE' ? dateText(e.details.command.scheduledAt,zone) :

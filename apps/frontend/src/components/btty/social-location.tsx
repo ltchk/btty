@@ -100,8 +100,9 @@ export function LocationMap({name,point,preview=false}: {name:string;point:Locat
   </div>;
 }
 
-export function LocationDialog({value,point,disabled,close,save}: {
+export function LocationDialog({requirePoint,value,point,disabled,close,save}: {
   value:string;
+  requirePoint?:boolean;
   point?:LocationPoint;
   disabled:boolean;
   close:()=>void;
@@ -116,7 +117,7 @@ export function LocationDialog({value,point,disabled,close,save}: {
   const [active,setActive] = useState(-1);
   const query = place.trim();
   const searching = !!placeSearchUrl && !disabled && !selected && query.length>=2;
-  const canSave = !disabled && !!query && (!!selected || !placeSearchUrl || (query===value && !point));
+  const canSave = !disabled && !!query && (!!selected || !requirePoint && (!placeSearchUrl || (query===value && !point)));
 
   useEffect(()=>{
     if (!searching || !placeSearchUrl) return;

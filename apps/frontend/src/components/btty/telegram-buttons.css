@@ -1,0 +1,59 @@
+.btty.b-pmp .b-telegram-buttons {
+  border:2px solid var(--b-border);
+  border-radius:8.75px;
+  padding:14px;
+  display:grid;
+  justify-items:start;
+  gap:5.25px;
+  min-width:0;
+}
+.b-telegram-button-row {
+  display:flex;
+  align-items:center;
+  gap:5.25px;
+  max-width:100%;
+  flex-wrap:wrap;
+}
+.btty.b-pmp .b-telegram-buttons button {
+  height:31.5px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:12.25px;
+  padding:0 10.5px;
+}
+.btty.b-pmp .b-telegram-buttons button:disabled { opacity:.5; }
+.btty.b-pmp .b-telegram-buttons button svg { width:16px; height:16px; }
+.b-telegram-button { display:flex; max-width:100%; min-width:0; cursor:grab; }
+.btty.b-pmp .b-telegram-button button:first-child {
+  min-width:0;
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  border-radius:7px 0 0 7px;
+  cursor:grab;
+}
+.btty.b-pmp .b-telegram-button button + button {
+  border-radius:0 7px 7px 0;
+  border-left:1px solid var(--b-border);
+}
+.b-telegram-button-form {
+  display:grid;
+  gap:17.5px;
+  width:min(280px,100%);
+  padding:10.5px;
+  border-radius:10.5px;
+  box-shadow:var(--b-menu-shadow);
+  background:var(--b-menu-bg);
+}
+.btty.b-pmp .b-telegram-button-form input { height:49px; }
+.b-telegram-button-form footer { display:flex; justify-content:space-between; }
+.btty.b-pmp .b-telegram-button-form button[type=submit] {
+  margin-left:auto;
+  color:white;
+  background:var(--b-accent);
+  height:36.75px;
+  font-size:14px;
+}
+.btty.b-pmp .b-telegram-button-form button[type=button] { color:#fb5050; background:none; }

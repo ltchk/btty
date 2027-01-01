@@ -8,7 +8,7 @@ jest.mock('../src/delivery/write-lock',()=>({lockContent:async()=>undefined}));
 
 // The same journal survives a simulated worker restart. Only the transport
 // and the database boundary are substituted; the state transitions are real.
-function scheduled(failure?:string) {
+function scheduled(failure?:string,additional=false) {
   let now = new Date('2026-01-01T10:00:00Z');
   const media=Array.from({length:10},(_,i)=>({mime:'image/jpeg',position:i}));
   const plan=telegramPlan(media,'Т'.repeat(3000)).steps;
@@ -47,14 +47,42 @@ function scheduled(failure?:string) {
     const messageIds=Array.from({length:Math.max(step.count,1)},(_,i)=>100+step.start+i);
     return {outcome:'SENT',messageIds,externalId:String(messageIds[0]),remoteUrl:'https://t.me/test/'+messageIds[0]};
   });
+  const effect=jest.fn(async(_token,_payload,action,id)=>action==='pin'
+    ? {outcome:'FAILED',errorCode:'BTTY_TELEGRAM_RIGHTS'} : {outcome:'SENT',messageId:99});
   const snapshots={
-    telegram:{send},human:async()=>{},publication:async()=>({id:'p'}),
-    gate:async()=>({telegram:{payload:{plan},media},snapshot:{platform:'telegram',target:command}}),
+    telegram:{send,effect},human:async()=>{},publication:async()=>({id:'p'}),
+    gate:async()=>({telegram:{payload:{plan,...(additional?{pin:true,discussionId:'-1005'}:{})},media},snapshot:{platform:'telegram',target:command}}),
     event:async(_tx:any,_org:string,_actor:string,action:string,details:any)=>events.push({action,details}),
   };
   const worker=()=>new BttyDeliveryService(db as any,{} as any,snapshots as any,{now:()=>now},{} as any);
-  return {worker,claim,command,attempt,events,send,advance:(ms=181000)=>{now=new Date(+now+ms);}};
+  return {worker,claim,command,attempt,events,send,effect,advance:(ms=181000)=>{now=new Date(+now+ms);}};
 }
+
+test('failed pin and successful discussion reply never repeat the main post',async()=>{
+  const {worker,claim,command,events,send,effect}=scheduled(undefined,true);
+  await worker().execute(claim);
+  await worker().execute(claim);
+  expect(command.status).toBe('SENT');
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(effect.mock.calls.map(call=>call.slice(2))).toEqual([['pin',100],['comment',100]]);
+  expect(events.filter(e=>e.action==='TELEGRAM_ACTION').map(e=>e.details.outcome)).toEqual(['FAILED','SENT']);
+  expect(events.at(-1).details.messageIds).toEqual(Array.from({length:11},(_,i)=>100+i));
+  expect(events.at(-1).details.telegramActions).toEqual([
+    {action:'pin',outcome:'FAILED',errorCode:'BTTY_TELEGRAM_RIGHTS'},
+    {action:'comment',outcome:'SENT',messageId:99},
+  ]);
+});
+
+test('a worker crash after delivery leaves the publication sent and the actions uncertain',async()=>{
+  const {worker,claim,command,events,send,effect}=scheduled(undefined,true);
+  effect.mockRejectedValueOnce(Error('timeout'));
+  await worker().execute(claim);
+  await worker().execute(claim);
+  expect(command.status).toBe('SENT');
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(effect).toHaveBeenCalledTimes(1);
+  expect(events.at(-1).details.telegramActions.map((a:any)=>a.outcome)).toEqual(['UNKNOWN','UNKNOWN']);
+});
 
 test('compound dispatch commits each part, preserves every ID and rejects replay',async()=>{
   const {worker,claim,command,events,send}=scheduled();

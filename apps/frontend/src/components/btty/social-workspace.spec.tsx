@@ -1211,6 +1211,43 @@ test('poll options, quiz answers and settings survive reordering, deletion and r
  expect(poll().getByLabelText('Правильный ответ 1')).toHaveProperty('checked',false);
 });
 
+test('Telegram bot · create, edit, reorder and duplicate a keyboard, then recover the draft',()=>{
+ const bot={...mockAccounts[0],integrationId:'test-bot',name:'Тестовый бот',telegramBot:true};
+ mockAccounts.push(bot);
+ try {
+   const first=render(<SocialEditor/>);
+   pick(bot.name);
+   body('Пост');
+   fireEvent.click(version().getByTitle('Дополнительные инструменты'));
+   fireEvent.click(version().getByRole('menuitem',{name:/Прикрепить кнопку/}));
+   const fill=(name:string,url:string)=>{
+     fireEvent.change(version().getByLabelText('Название'),{target:{value:name}});
+     fireEvent.change(version().getByLabelText('Ссылка'),{target:{value:url}});
+     fireEvent.click(version().getByRole('button',{name:'Сохранить',exact:true}));
+   };
+   fireEvent.click(version().getByRole('button',{name:'Добавить ряд кнопок'}));
+   fill('Первая','https://telegram.org/');
+   fireEvent.click(version().getByRole('button',{name:'Добавить кнопку в ряд 1'}));
+   fill('Вторая','https://telegram.org/faq');
+   fireEvent.keyDown(version().getByRole('button',{name:'Вторая',exact:true}),{key:'ArrowLeft',altKey:true});
+   const names=()=>[...document.querySelectorAll('.b-telegram-inline-button')].map(e=>e.textContent);
+   expect(names()).toEqual(['Вторая','Первая']);
+   fireEvent.click(version().getByRole('button',{name:'Добавить ряд кнопок'}));
+   fill('Третья','https://telegram.org/blog');
+   fireEvent.click(version().getByRole('button',{name:'Изменить кнопку «Третья»'}));
+   fill('Блог','https://telegram.org/blog');
+   first.unmount();
+   render(<SocialEditor/>);
+   expect(names()).toEqual(['Вторая','Первая','Блог']);
+   add();
+   fireEvent.click(version().getByRole('button',{name:'Дублировать версию 1'}));
+   fireEvent.click(version().getByRole('button',{name:'Изменить кнопку «Блог»'}));
+   fireEvent.click(version().getByRole('button',{name:'Удалить кнопку'}));
+   expect(names()).toEqual(['Вторая','Первая']);
+   expect(version(2).getByText('Блог')).toBeTruthy();
+ } finally { mockAccounts.pop(); }
+});
+
 test('poll, button and repost previews follow the selected account and disappear in Story',()=>{
  mockLoaded={id:'loaded-social',type:'SOCIAL',version:1,formatKey:'post',title:'Опрос',
    common:{content:{body:'Текст',format:'html',settings:{bttyPostVersions:[[]],bttyEditorFields:[{
@@ -1220,7 +1257,7 @@ test('poll, button and repost previews follow the selected account and disappear
  render(<SocialEditor contentId="loaded-social"/>);pick('Редакция');
  const preview=within(screen.getByRole('region',{name:'Предпросмотр Telegram'}));
  expect(preview.getByText('Читать')).toBeTruthy();
- expect(preview.getByText('https://example.org/post')).toBeTruthy();
+ expect(preview.getByTitle('https://example.org/post')).toBeTruthy();
  expect(preview.getByText('Нет голосов')).toBeTruthy();
  expect(preview.getByRole('article',{name:'Опрос Telegram'}).textContent).toContain('Выбор');
  fireEvent.click(version().getByLabelText('Story',{selector:'button'}));

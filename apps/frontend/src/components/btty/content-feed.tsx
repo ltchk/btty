@@ -13,6 +13,7 @@ import { ContentBoard } from './content-board';
 import { articleExcerpt } from './case-overview';
 import { CreateControl, PlatformBadge } from './home';
 import { CardWorkflow, PostMenu } from './post-menu';
+import {telegramActionLabel} from './telegram-action-label';
 import { PostMediaViewer } from './post-media-viewer';
 import { DocumentTile, type PostDocument } from './post-document';
 import { BttyIcon } from './icons';
@@ -40,6 +41,7 @@ export type Post = {
   body:string;format:string;formatKey:string;channelName:string|null;integrationId:string|null;
   platformKey:string|null;author:string;rubric:string|null;remoteUrl:string|null;errorCode:string|null;
   media:{id:string;mime:string;document?:PostDocument;fileInfo?:PostDocument}[];
+  telegramActions?:{action:'pin'|'comment';outcome:string;errorCode?:string}[];
   telegramSettings?:{send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
 };
 type Account = {integrationId:string;name:string;picture?:string;platformKey:string;telegramBot?:boolean};
@@ -96,7 +98,8 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
     (m.document || m.mime.startsWith('audio/')) && view!=='instagram');
   const src = (id:string) => backendUrl+'/btty/v1/content/'+post.contentItemId+'/asset-versions/'+id+'/download';
   const text = articleExcerpt(post.body,post.format) || post.title;
-  const tooltip = post.errorCode ? status+' · '+errorText(422,post.errorCode) : status;
+  const actions=post.telegramActions?.map(a=>telegramActionLabel(a)) || [];
+  const tooltip = [status,post.errorCode && errorText(422,post.errorCode),...actions].filter(Boolean).join(' · ');
   const author = post.author.split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase();
   return <article className="b-feed-card" data-trash={!!post.removalId} data-status={column} aria-label={post.removalId?'Корзина':status}>
     <header>
@@ -115,6 +118,7 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
     </header>
     <Link href={href} className="b-feed-post" draggable={view==='day' || view==='instagram'} aria-label={text || channel || 'Открыть публикацию'}>
       {post.partialCount && <strong>{status}</strong>}
+      {post.telegramActions?.some(action=>action.outcome!=='SENT') && <strong>{actions.join(' · ')}</strong>}
       {text && <span>{text}</span>}
     </Link>
     {media.length>0 && <div className="b-feed-attachments">

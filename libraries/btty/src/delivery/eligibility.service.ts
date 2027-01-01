@@ -32,7 +32,8 @@ export class BttyPublishingEligibility {
   const media=joins.map(j=>j.assetVersion);
   const social=p.kind==='STANDALONE' && supportsSocialPostLayout(platform);
   const body=social ? formatSocialPost(content.body,content.format,platform).text : content.body;
-  if(!body.trim()&&!media.length&&!(platform==='wordpress'&&content.title.trim()))return {...meta,reason:'EMPTY_CONTENT'};
+  const extras=platform==='telegram' && p.deliveryConfig?.mode==='TELEGRAM' && content.settings.bttyTelegram;
+  if(!body.trim()&&!media.length&&!(extras?.locationPoint || extras?.poll || extras?.repost)&&!(platform==='wordpress'&&content.title.trim()))return {...meta,reason:'EMPTY_CONTENT'};
   if(social && platform==='telegram' && telegramLength(body)>telegramLimits.message)return {...meta,reason:'TELEGRAM_TEXT'};
   const images=media.filter(m=>m.mime.startsWith('image/')).length,videos=media.filter(m=>m.mime.startsWith('video/')).length;
   if(['video','short_video'].includes(format)&&(media.length!==1||videos!==1)||format==='carousel'&&(media.length<2||media.length>35)||format==='story'&&media.length!==1)return {...meta,reason:'FORMAT_MEDIA_MISMATCH'};

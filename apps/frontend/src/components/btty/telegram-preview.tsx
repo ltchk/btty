@@ -8,7 +8,7 @@ import { RichPreview } from './content';
 import { SocialLinkCard } from './social-link-preview';
 import { BttyIcon } from './icons';
 import { linkifiedPreviewBody as linkified } from './social-preview-body';
-import {telegramPlan, telegramIssues, type TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramPlan,telegramButtons,telegramIssues,type TelegramMedia,type TelegramExtras} from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import {SocialPollPreview} from './social-poll';
 import type {SocialPoll} from './social-versions';
@@ -155,7 +155,12 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
   useEffect(()=>setCreated(new Date()),[]);
   const [ratio,setRatio]=useState(1);
   const post=useMemo(()=>formatSocialPost(body,format,'telegram'),[body,format]);
+  const extras=settings?.bttyTelegram as TelegramExtras|undefined;
+  const buttons=telegramButtons(extras?.button);
+  poll=poll || extras?.poll;
+  location=location || (extras?.location && extras.locationPoint ? {name:extras.location,point:{zoom:14,...extras.locationPoint}} : undefined);
   const plan=telegramPlan(media.map(telegramFile),post.text,settings);
+  const keyboardStep=plan.steps.find(step=>step.method==='sendMessage') || plan.steps[0];
   const asFiles=plan.documents;
   const photoWidth=Math.min(device==='mobile'?341.875:376.25,(device==='mobile'?332.5:376.25)*ratio);
   const now=timestamp&&Number.isFinite(Date.parse(timestamp))?new Date(timestamp):created;
@@ -169,6 +174,7 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
       <span className="b-telegram-eye b-telegram-eye-mobile"><BttyIcon name="telegramViewMobile"/></span>
       {views??1}
     </span>}
+    {settings?.pin && <span aria-label="Закрепить" className="b-telegram-pin"><SocialToolIcon name="vkPin"/></span>}
     <time dateTime={now?.toISOString()}>{now?.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time>
   </footer>;
   const caption=!!body&&<div className="b-telegram-body"><RichPreview body={html} format={created?'html':format} telegramSpoilers/></div>;
@@ -179,8 +185,8 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
   return <section className="b-telegram-stage" aria-label="Предпросмотр Telegram">
     <div className="b-telegram-label">Telegram</div>
     <div className="b-telegram-message-row">
-      {plan.issue && (media.length || body) && <div role="alert" className="b-telegram-label">{telegramIssues[plan.issue]}</div>}
-      {((!poll && !location) || body || media.length>0 || settings?.bttyAttachedLink) && plan.steps.map(step=>{
+      {plan.issue && (media.length || body || extras) && <div role="alert" className="b-telegram-label">{telegramIssues[plan.issue]}</div>}
+      {plan.steps.filter(step=>step.count || step.method==='sendMessage').map(step=>{
         const files=media.slice(step.start,step.start+step.count);
         const visual=asFiles ? [] : files;
         const photo=step.method==='sendPhoto' ? visual[0] : undefined;
@@ -190,7 +196,10 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
           step.method==='sendAnimation' && telegramFile(files[0]).mime==='video/mp4';
         const gif=step.method==='sendAnimation' && !video;
         const text=step.text ? caption : null;
-        return <article key={step.start} className="b-telegram-post" data-photo={!!photo || undefined} data-media={!!visual.length || undefined}
+        const showButtons=buttons.length>0 && step===keyboardStep && step.method!=='sendMediaGroup' && step.method!=='sendVideoNote';
+        const showLink=step.method==='sendMessage' && !media.length;
+        const link=showLink && <SocialLinkCard body={body} settings={settings}/>;
+        return <article key={step.start} data-buttons={showButtons || undefined} className="b-telegram-post" data-photo={!!photo || undefined} data-media={!!visual.length || undefined}
           data-files={asFiles && !!files.length || undefined} data-method={step.method}
           style={photo?{width:photoWidth+(device==='mobile'?2:0)}:visual.length>1?{width:device==='mobile'?343.875:376.25}:undefined}
           aria-label="Публикация Telegram">
@@ -202,24 +211,33 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
             : gif ? <img className="b-telegram-gif" src={files[0].path} alt="Анимация"/>
             : photo ? <div className="b-telegram-single-photo"><PreviewPhoto src={photo.path} ratio={ratio} onRatio={setRatio}/></div>
             : !!visual.length && <TelegramAlbum media={visual}/>}
+          {settings?.bttyLinkPreview?.above && link}
           {asFiles && files.length ? <DocumentList media={files} caption={text}/> : !audio && text}
-          {step.method==='sendMessage'&&<SocialLinkCard body={body} settings={settings}/>}
+          {!settings?.bttyLinkPreview?.above && link}
           {meta}
+          {showButtons && <div className="b-telegram-inline-keyboard" aria-label="Кнопки публикации">
+            {buttons.map((row,i)=><div key={i}>{row.map((button,j)=>
+              <span key={j} className="b-telegram-inline-button">{button.label || 'Название'}<BttyIcon name="external"/></span>)}</div>)}
+          </div>}
         </article>;
       })}
       {children}
+      {extras?.repost && <article className="b-telegram-post" aria-label="Репост">
+        {tail}<header className="b-telegram-channel">{name}</header>
+        <div className="b-telegram-body">В этом месте будет репост <span title={extras.repost}>поста</span>.</div>{meta}
+      </article>}
+      {poll && <article className="b-telegram-post b-telegram-poll" aria-label="Опрос Telegram">
+        {tail}
+        <header className="b-telegram-channel">{name}</header>
+        <SocialPollPreview poll={poll} platform="telegram"/>
+        {meta}
+      </article>}
       {location && <article className="b-telegram-post b-telegram-location" aria-label={'Геопозиция · '+location.name}>
         {tail}
         <header className="b-telegram-channel">{name}</header>
         {location.point
           ? <LocationMap preview name={location.name} point={location.point}/>
           : <div className="b-telegram-place-name"><SocialToolIcon name="location"/>{location.name}</div>}
-        {meta}
-      </article>}
-      {poll && <article className="b-telegram-post b-telegram-poll" aria-label="Опрос Telegram">
-        {tail}
-        <header className="b-telegram-channel">{name}</header>
-        <SocialPollPreview poll={poll} platform="telegram"/>
         {meta}
       </article>}
     </div>

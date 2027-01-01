@@ -1,6 +1,6 @@
 import {readArticleFields,sharedArticleText,type ArticlePart} from './wordpress-article';
 
-import {validFileDetails,type FileDetails,type TelegramMedia} from '@gitroom/helpers/utils/telegram-plan';
+import {validFileDetails,telegramUrl,type FileDetails,type TelegramMedia,type TelegramPoll,type TelegramExtras,type TelegramCommentStyle} from '@gitroom/helpers/utils/telegram-plan';
 import type {PostDocument} from './post-document';
 
 export type Media = { id: string; path: string; frozen?: boolean; document?:PostDocument; fileInfo?:PostDocument; mime?:string; inspection?:TelegramMedia; poster?:string; details?:FileDetails };
@@ -28,29 +28,24 @@ export type Destination = {
   title?: string;
   settings: Record<string, any>;
 };
-export type SocialPoll = {
-  question: string;
-  options: string[];
-  anonymous?: boolean;
-  multiple?: boolean;
-  quiz?: boolean;
-  correct?: number[];
-  hideResults?: boolean;
-};
-export type PostAttachments = {
-  poll?: SocialPoll;
-  link?: string;
-  button?: {label: string; url: string};
-  repost?: string;
-};
+export type SocialPoll = TelegramPoll;
+export type PostAttachments = Pick<TelegramExtras,'poll'|'link'|'button'|'repost'>;
+export const postUrl=telegramUrl;
 
-export function postUrl(input: string) {
-  try {
-    const url = new URL(input.trim());
-    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && url.href.length<=2048) return url.href;
-  } catch {
-    return undefined;
+export function telegramPostSettings(version:SocialVersion,settings:Record<string,any>) {
+  const extras:TelegramExtras={...version.attachments};
+  if (version.location?.trim()) {
+    extras.location=version.location;
+    if (version.locationPoint) extras.locationPoint=version.locationPoint;
   }
+  if (version.firstComment?.trim()) {
+    extras.firstComment=version.firstComment;
+    if (version.commentStyle) extras.commentStyle=version.commentStyle;
+  }
+  const result={...settings};
+  if (Object.keys(extras).length || settings.pin) result.bttyTelegram=extras;
+  else delete result.bttyTelegram;
+  return result;
 }
 
 export function readAttachments(value: any): PostAttachments {
@@ -58,16 +53,20 @@ export function readAttachments(value: any): PostAttachments {
   if (typeof value?.link==='string') result.link=value.link;
   if (typeof value?.repost==='string') result.repost=value.repost;
   if (typeof value?.button?.url==='string' && typeof value.button.label==='string') {
-    result.button={label:value.button.label,url:value.button.url};
+    const rows=value.button.rows;
+    result.button={label:value.button.label,url:value.button.url,
+      ...(Array.isArray(rows) && rows.length<=100 && rows.every(row=>Array.isArray(row) && row.length<=8 &&
+        row.every(btn=>typeof btn?.label==='string' && typeof btn.url==='string')) ? {rows} : {})};
   }
   const poll=value?.poll;
   if (typeof poll?.question==='string' && Array.isArray(poll.options) &&
-      poll.options.length<=10 && poll.options.every((option: unknown)=>typeof option==='string')) {
+      poll.options.length<=12 && poll.options.every((option: unknown)=>typeof option==='string')) {
     const correct = Array.isArray(poll.correct) ? poll.correct.filter((index: unknown)=>
       typeof index==='number' && Number.isInteger(index) && index>=0 && index<poll.options.length) : [];
     result.poll={question:poll.question,options:poll.options,anonymous:poll.anonymous===true,
       multiple:poll.multiple===true,quiz:poll.quiz===true,hideResults:poll.hideResults===true,
-      correct:poll.quiz===true ? correct.slice(0,poll.multiple===true?10:1) : []};
+      ...(typeof poll.explanation==='string' ? {explanation:poll.explanation} : {}),
+      correct:poll.quiz===true ? correct.slice(0,poll.multiple===true?12:1) : []};
   }
   return result;
 }
@@ -92,6 +91,7 @@ export type SocialVersion = {
   key: string;
   draftId?: string;
   firstComment?: string;
+  commentStyle?: TelegramCommentStyle;
   location?: string;
   locationPoint?: LocationPoint;
   attachments?: PostAttachments;
@@ -118,6 +118,7 @@ export function newSocialVersion(key: string, formatKey: string, source?: Social
     key,
     formatKey,
     firstComment: source?.firstComment,
+    commentStyle: source?.commentStyle,
     location: source?.location,
     locationPoint: source?.locationPoint,
     attachments: source?.attachments,
@@ -192,7 +193,10 @@ export function readSocialVersions(item: any, path: (id: string,pdf?:boolean) =>
       }
       const fields = bttyEditorFields?.[index];
       if (versions[start] && fields) {
-        if (typeof fields.firstComment==='string') versions[start].firstComment=fields.firstComment;
+        if (typeof fields.firstComment==='string') {
+          versions[start].firstComment=fields.firstComment;
+          versions[start].commentStyle=fields.commentStyle;
+        }
         if (typeof fields.location==='string' && fields.location.trim()) {
           versions[start].location=fields.location;
           versions[start].locationPoint=readLocationPoint(fields.locationPoint);

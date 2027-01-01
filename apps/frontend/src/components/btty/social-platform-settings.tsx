@@ -37,11 +37,9 @@ export function socialPlatformDefaults(platform:string):Record<string,any>{
 }
 function Preference({field,targets,onChange}:{field:Field;targets:Target[];onChange:SettingChange}){
  const input=useRef<HTMLInputElement>(null);
- const unsupported=(t:Target)=>t.telegramBot && field.key==='pin';
- const matching=targets.filter(t=>field.platforms.includes(t.platformKey) && (!unsupported(t) || t.settings?.[field.key]===true));
- const values=matching.map(t=>t.settings?.[field.key]===true);
+ const matching=targets.filter(t=>field.platforms.includes(t.platformKey)); const values=matching.map(t=>t.settings?.[field.key]===true);
  const platforms=field.platforms.filter(platform=>matching.some(t=>t.platformKey===platform));
- const description=matching.some(unsupported) ? 'Для бота пока недоступно. Снимите отметку для отправки.' : field.key==='made_with_ai'&&platforms.length===1
+ const description=field.key==='made_with_ai'&&platforms.length===1
    ? 'Работает только для '+(platforms[0]==='youtube'?'YouTube':'Threads') : field.description;
  const checked=values.length>0 && values.every(Boolean),mixed=values.some(Boolean)&&!checked;
  useEffect(()=>{if(input.current)input.current.indeterminate=mixed;},[mixed]);
@@ -63,9 +61,7 @@ export function SocialPlatformSettings({targets,disabled,onChange,onClose,onAcco
  onAccountChange?:(clientId:string,key:string,value:WordpressSettingValue)=>void;children?:React.ReactNode;
 }){
  const visible=targets.filter(showsSocialPlatformSettings);
- const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey) &&
-   (!target.telegramBot || field.key!=='pin' || target.settings?.[field.key])));
- const blogs=visible.filter(t=>t.platformKey==='wordpress');
+ const rows=fields.filter(field=>visible.some(target=>field.platforms.includes(target.platformKey))); const blogs=visible.filter(t=>t.platformKey==='wordpress');
  if(!rows.length&&!blogs.length&&!children)return null;
  return <section className="b-social-platform-settings" aria-label="Настройки публикации">
    <header><h5>Настройки</h5><button type="button" className="b-social-settings-close" aria-label="Закрыть настройки" onClick={onClose}><BttyIcon name="editorClose"/></button></header>

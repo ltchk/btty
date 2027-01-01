@@ -1,4 +1,4 @@
-import {telegramAttachmentName, telegramPlan, telegramLength, telegramMediaIssue, telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramPreviewOptions,telegramAttachmentName, telegramPlan, telegramLength, telegramMediaIssue, telegramSettingsIssue} from '@gitroom/helpers/utils/telegram-plan';
 import {formatSocialPost} from '@gitroom/helpers/utils/social-post-format';
 
 const photo = {mime:'image/jpeg'};
@@ -68,6 +68,39 @@ test('T08, T10 and T13 preserve nonbreaking spaces, nested items, links and emoj
   expect(telegramLength('👩🏽‍💻🇷🇺')).toBe(6);
   expect(telegramPlan([],'A'.repeat(4090)+'👩🏽‍💻🇷🇺').issue).toBeUndefined();
   expect(telegramPlan([photo],'A'.repeat(1018)+'👩🏽‍💻🇷🇺').steps).toHaveLength(1);
+});
+
+test('stage 3 · the keyboard goes on the text after an album and on a single photo itself',()=>{
+  const button={label:'Открыть',url:'https://telegram.org/'};
+  const settings={bttyTelegram:{button}};
+  expect(telegramPlan([photo,video],'Текст',settings).steps).toEqual([
+    {method:'sendMediaGroup',start:0,count:2,text:false},
+    {method:'sendMessage',start:2,count:0,text:true},
+  ]);
+  expect(telegramPlan([photo],'Текст',settings).steps).toEqual([{method:'sendPhoto',start:0,count:1,text:true}]);
+  expect(telegramPlan([photo,video],'',settings).issue).toBe('BUTTON');
+  expect(telegramSettingsIssue({bttyTelegram:{button:{...button,url:'javascript:alert(1)'}}})).toBe('BUTTON');
+  expect(telegramSettingsIssue({bttyTelegram:{button:{...button,rows:[[button],[button]]}}})).toBeUndefined();
+  expect(telegramSettingsIssue({bttyTelegram:{button:{...button,rows:[Array(9).fill(button)]}}})).toBe('BUTTON');
+});
+
+test('stage 3 · plan and preview keep the selected link, poll and place in order',()=>{
+  const link='https://telegram.org/';
+  expect(telegramPreviewOptions({bttyLinkPreview:{enabled:false,url:link}})).toEqual({is_disabled:true});
+  expect(telegramPreviewOptions({bttyLinkPreview:{enabled:true,url:link,above:true,size:'small'}}))
+    .toEqual({url:link,show_above_text:true,prefer_small_media:true});
+  const poll={question:'Вопрос',options:['Да','Нет'],anonymous:true,quiz:true,correct:[0],explanation:'Ответ'};
+  const locationPoint={lat:55.75,lon:37.62,zoom:12,address:'Москва'};
+  const settings={bttyTelegram:{poll,locationPoint,location:'Красная площадь'}};
+  const plan=telegramPlan([photo],'Подпись',settings);
+  expect(plan.issue).toBeUndefined();
+  expect(plan.steps.map(step=>step.method)).toEqual(['sendPhoto','sendPoll','sendVenue']);
+  expect(plan.messages).toBe(3);
+  expect(telegramPlan([], '', {bttyTelegram:{poll}}).steps[0].method).toBe('sendPoll');
+  expect(telegramPlan([], '', {bttyTelegram:{poll:{...poll,options:Array(13).fill('А')}}}).issue).toBe('POLL');
+  expect(telegramPlan([], '', {bttyTelegram:{poll:{...poll,correct:[2]}}}).issue).toBe('POLL');
+  expect(telegramPlan([], '', {bttyTelegram:{poll:{...poll,explanation:'a'.repeat(201)}}}).issue).toBe('POLL');
+  expect(telegramPlan([], '', {bttyTelegram:{location:'Москва',locationPoint:{lat:91,lon:0}}}).issue).toBe('LOCATION');
 });
 
 test('a titled photo, video and PDF share a file album with one caption',()=>{

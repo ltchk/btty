@@ -18,20 +18,33 @@ export function socialLinks(body:string):string[] {
   walk(doc.body);return links;
 }
 export function socialLinkState(body:string,settings:Record<string,any>|undefined){
-  const attached = typeof settings?.bttyAttachedLink==='string' && postUrl(settings.bttyAttachedLink);
+  const attached=postUrl(settings?.bttyTelegram?.link || '') || typeof settings?.bttyAttachedLink==='string' && postUrl(settings.bttyAttachedLink);
   if (attached) return {urls:[attached],url:attached,enabled:true};
   const urls=socialLinks(body), preference=settings?.bttyLinkPreview;
   const url=urls.includes(preference?.url)?preference.url:urls[0];
   return {urls,url,enabled:preference?.enabled!==false};
 }
-export function SocialLinkControl({body,settings,disabled,onChange}:{body:string;settings?:Record<string,any>;disabled:boolean;onChange:(settings:Record<string,any>)=>void}){
+export function SocialLinkControl({body,settings,disabled,onChange,telegram}:{telegram?:boolean;body:string;settings?:Record<string,any>;disabled:boolean;onChange:(settings:Record<string,any>)=>void}){
   const {urls,url,enabled}=socialLinkState(body,settings);
   if(!url)return null;
-  const change=(enabled:boolean,nextUrl=url)=>onChange({...settings,bttyLinkPreview:{enabled,url:nextUrl}});
+  const preference=settings?.bttyLinkPreview;
+  const change=(enabled:boolean,nextUrl=url,options:Record<string,unknown>={})=>
+    onChange({...settings,bttyLinkPreview:{...preference,enabled,url:nextUrl,...options}});
   if(!enabled)return <button className="b-social-link-restore" type="button" disabled={disabled} onClick={()=>change(true)}><BttyIcon name="link"/>Показать превью ссылки</button>;
   return <section className="b-social-link-control" aria-label="Превью ссылки">
     <header><strong>Ссылка</strong><button type="button" disabled={disabled} title="Убрать превью ссылки, сохранив ссылку в тексте" aria-label="Убрать превью ссылки" onClick={()=>change(false)}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></button></header>
     <div className="b-social-link-address">{urls.length>1?<select aria-label="Ссылка для предпросмотра" disabled={disabled} value={url} onChange={event=>change(true,event.target.value)}>{urls.map(value=><option key={value} value={value}>{value}</option>)}</select>:<span title={url}>{url}</span>}</div>
+    {telegram && <div className="b-social-link-options">
+      <select aria-label="Расположение карточки" disabled={disabled} value={preference?.above?'above':'below'}
+        onChange={event=>change(true,url,{above:event.target.value==='above'})}>
+        <option value="below">Под текстом</option><option value="above">Над текстом</option>
+      </select>
+      <select aria-label="Размер изображения" disabled={disabled} value={preference?.size || ''}
+        onChange={event=>change(true,url,{size:event.target.value||undefined})}>
+        <option value="">Автоматически</option><option value="small">Маленькое изображение</option>
+        <option value="large">Большое изображение</option>
+      </select>
+    </div>}
   </section>;
 }
 export function useSocialLinkPreviewData(body:string,settings?:Record<string,any>){
@@ -51,7 +64,7 @@ export function useSocialLinkPreviewData(body:string,settings?:Record<string,any
 export function SocialLinkCard({body,settings}:{body:string;settings?:Record<string,any>}){
   const {url,data,imageUrl,onImageError}=useSocialLinkPreviewData(body,settings);
   if(!url)return null;
-  return <div className="b-social-link-card" aria-label="Превью ссылки" aria-busy={!data}>
+  return <div className="b-social-link-card" data-size={settings?.bttyLinkPreview?.size} aria-label="Превью ссылки" aria-busy={!data}>
     <strong>{new URL(url).hostname}</strong>
     {data?.title&&<b className="b-social-link-title">{data.title}</b>}
     {data?.description&&<p className="b-social-link-description">{data.description}</p>}

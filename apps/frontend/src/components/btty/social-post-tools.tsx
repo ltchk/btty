@@ -7,6 +7,7 @@ import {SocialEmoji} from './social-emoji';
 import {LocationDialog, LocationMap} from './social-location';
 import {SocialActionMenu} from './social-workspace';
 import {SocialUrlUpload} from './social-url-upload';
+import {TelegramButtons} from './telegram-buttons';
 import {SocialPollEditor} from './social-poll';
 import {SocialQuickCommands, visibleQuickCommands, type useSocialQuickCommands} from './social-quick-commands';
 
@@ -40,14 +41,25 @@ export function typographPost(html: string) {
   return changed ? doc.body.innerHTML : html;
 }
 
-function FirstComment({value,disabled,remove,change}: {
+function FirstComment({value,disabled,remove,change,telegram,style}: {
+  telegram?:boolean;
+  style?:SocialVersion['commentStyle'];
   value: string;
   disabled: boolean;
   remove: ()=>void;
-  change: (value:string)=>void;
+  change: (value:string,style?:SocialVersion['commentStyle'])=>void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [spelling,setSpelling] = useState(false);
+  const format=(type:NonNullable<SocialVersion['commentStyle']>['type'])=>{
+    const input=field.current;
+    if (!input || !value) return;
+    const {selectionStart,selectionEnd}=input;
+    const offset=selectionStart===selectionEnd ? 0 : selectionStart;
+    const length=selectionStart===selectionEnd ? value.length : selectionEnd-offset;
+    change(value,style?.type===type && style.offset===offset && style.length===length ? undefined : {type,offset,length});
+    input.focus();
+  };
   const hashtags = hashtagCount(value);
 
   const insertEmoji = (emoji:string) => {
@@ -70,10 +82,16 @@ function FirstComment({value,disabled,remove,change}: {
       </button>
     </header>
     <div className="b-social-comment-frame">
-      <textarea ref={field} aria-label="Первый комментарий" disabled={disabled} maxLength={2200}
+      <textarea ref={field} aria-label="Первый комментарий" disabled={disabled} maxLength={telegram?4096:2200}
         rows={1} placeholder="Написать комментарий" value={value} lang="ru" spellCheck={spelling}
         onChange={event=>change(event.target.value)}/>
       <div className="b-social-comment-tools">
+        {telegram && (['bold','italic','underline','strikethrough'] as const).map((type,index)=>
+          <button type="button" key={type} disabled={disabled || !value} aria-pressed={style?.type===type}
+            aria-label={['Полужирный','Курсив','Подчёркнутый','Зачёркнутый'][index]+' · первый комментарий'}
+            onMouseDown={event=>event.preventDefault()} onClick={()=>format(type)}>
+            {[<b>Б</b>,<i>К</i>,<u>П</u>,<s>З</s>][index]}
+          </button>)}
         <button type="button" disabled={disabled} title="Типограф" aria-label="Типограф комментария"
           onClick={()=>change(typographText(value))}>
           <SocialToolIcon name="typograph"/>
@@ -95,19 +113,21 @@ function FirstComment({value,disabled,remove,change}: {
   </section>;
 }
 
-export function SocialDraftFields({commentOpen,removeComment,locationOpen,closeLocation,version,disabled,change}: {
+export function SocialDraftFields({telegramOnly,commentOpen,removeComment,locationOpen,closeLocation,version,disabled,change}: {
+  telegramOnly?:boolean;
   commentOpen: boolean;
   removeComment: ()=>void;
   locationOpen: boolean;
   closeLocation: ()=>void;
   version: SocialVersion;
   disabled: boolean;
-  change: (fields: Pick<SocialVersion,'firstComment'|'location'|'locationPoint'>)=>void;
+  change: (fields: Pick<SocialVersion,'firstComment'|'commentStyle'|'location'|'locationPoint'>)=>void;
 }) {
   return <>
     {commentOpen && <FirstComment value={version.firstComment||''} disabled={disabled}
-      remove={removeComment} change={firstComment=>change({firstComment})}/>}
-    {locationOpen && <LocationDialog value={version.location||''} point={version.locationPoint} disabled={disabled}
+      telegram={telegramOnly} style={version.commentStyle}
+      remove={removeComment} change={(firstComment,commentStyle)=>change({firstComment,commentStyle})}/>}
+    {locationOpen && <LocationDialog requirePoint={telegramOnly} value={version.location||''} point={version.locationPoint} disabled={disabled}
       close={closeLocation} save={(location,locationPoint)=>change({location,locationPoint})}/>}
     {version.location && <section className="b-social-location" aria-label="Геопозиция">
       <header>
@@ -201,14 +221,14 @@ type AttachmentProps = {
 
 function AttachmentMenu({attachments={},change,disabled,openUpload,telegramOnly}: AttachmentProps & {openUpload?:()=>void;telegramOnly?:boolean}) {
   const actions = {
-    poll:()=>change({...attachments,poll:attachments.poll ?? {question:'',options:['','']}}),
+    poll:()=>change({...attachments,poll:attachments.poll ?? {question:'',options:['',''],...(telegramOnly?{anonymous:true}:{})}}),
     download:openUpload,
     link:()=>change({...attachments,link:attachments.link ?? ''}),
     button:()=>change({...attachments,button:attachments.button ?? {label:'',url:''}}),
     repost:()=>change({...attachments,repost:attachments.repost ?? ''}),
   };
   return <SocialActionMenu label="Дополнительные инструменты" trigger={<SocialToolIcon name="more"/>} disabled={disabled}>
-    {(Object.keys(actions) as (keyof typeof actions)[]).filter(key=>actions[key] && (!telegramOnly || key==='download')).map(key=>
+    {(Object.keys(actions) as (keyof typeof actions)[]).filter(key=>actions[key]).map(key=>
       <button key={key} type="button" role="menuitem" disabled={disabled} onClick={actions[key]}>
         <SocialToolIcon name={key}/>
         <span>{attachmentLabels[key]}{(key==='button'||key==='repost') && <small>{attachmentHints[key]}</small>}</span>
@@ -222,7 +242,7 @@ function AttachmentPanel({title,disabled,remove,children}: {
   return <section className="b-social-draft-field b-social-attachment" aria-label={title}>
     <header><strong>{title}</strong>
       <button type="button" aria-label={'Удалить поле «'+title+'»'} title="Удалить" disabled={disabled} onClick={remove}>
-        {title==='Опрос' ? <SocialToolIcon name="trash"/> : <BttyIcon name="editorClose"/>}
+        {['Опрос','Кнопки','Ссылка','Репост'].includes(title) ? <SocialToolIcon name="trash"/> : <BttyIcon name="editorClose"/>}
       </button>
     </header>
     {children}
@@ -240,7 +260,8 @@ function AttachmentUrl({label,value,disabled,change}: {
   </>;
 }
 
-export function PostAttachmentFields({attachments={},change,disabled,urlUpload,closeUpload,uploadFile}: AttachmentProps & {
+export function PostAttachmentFields({telegramOnly,attachments={},change,disabled,urlUpload,closeUpload,uploadFile}: AttachmentProps & {
+  telegramOnly?:boolean;
   urlUpload:boolean; closeUpload:()=>void; uploadFile:(file:File)=>void;
 }) {
   const {poll,button,link,repost} = attachments;
@@ -249,10 +270,10 @@ export function PostAttachmentFields({attachments={},change,disabled,urlUpload,c
     delete next[key];
     change(next);
   };
-  const draftNote = <small>Сохраняется в черновике. Отправка пока недоступна.</small>;
+  const draftNote = !telegramOnly && <small>Сохраняется в черновике. Отправка пока недоступна.</small>;
   return <>
     {poll && <AttachmentPanel title="Опрос" disabled={disabled} remove={()=>remove('poll')}>
-      <SocialPollEditor poll={poll} disabled={disabled} change={next=>change({...attachments,poll:next})}/>
+      <SocialPollEditor telegram={telegramOnly} poll={poll} disabled={disabled} change={next=>change({...attachments,poll:next})}/>
       {draftNote}
     </AttachmentPanel>}
     {urlUpload && <AttachmentPanel title={attachmentLabels.download} disabled={disabled} remove={closeUpload}>
@@ -260,9 +281,12 @@ export function PostAttachmentFields({attachments={},change,disabled,urlUpload,c
     </AttachmentPanel>}
     {link!==undefined && <AttachmentPanel title="Ссылка" disabled={disabled} remove={()=>remove('link')}>
       <AttachmentUrl label="Адрес ссылки" value={link} disabled={disabled} change={value=>change({...attachments,link:value})}/>
-      <small>Превью ссылки сохраняется отдельно от текста.</small>
+      {!telegramOnly && <small>Превью ссылки сохраняется отдельно от текста.</small>}
     </AttachmentPanel>}
-    {button && <AttachmentPanel title="Кнопка" disabled={disabled} remove={()=>remove('button')}>
+    {button && (telegramOnly || button.rows) && <AttachmentPanel title="Кнопки" disabled={disabled} remove={()=>remove('button')}>
+      <TelegramButtons button={button} disabled={disabled} change={next=>change({...attachments,button:next})}/>
+    </AttachmentPanel>}
+    {button && !telegramOnly && !button.rows && <AttachmentPanel title="Кнопка" disabled={disabled} remove={()=>remove('button')}>
       <input aria-label="Текст кнопки" placeholder="Текст кнопки" value={button.label} maxLength={64} disabled={disabled}
         onChange={event=>change({...attachments,button:{...button,label:event.target.value}})}/>
       <AttachmentUrl label="Ссылка кнопки" value={button.url} disabled={disabled}
@@ -337,9 +361,9 @@ export function SocialPostTools({upload,pictures,disabled,commentOpen,toggleComm
         disabled={disabled} onClick={toggleQuickCommands}><SocialToolIcon name="ai"/></button>
       {!article && tool('Прикрепить файл',<SocialToolIcon name="attachment"/>,upload)}
       {tool('Выбрать формат',<SocialToolIcon name="photo"/>,()=>setFormatOpen(!formatOpen),formatOpen)}
-      {(!telegramOnly || commentOpen) && tool(commentOpen?'Удалить первый комментарий':'Написать первый комментарий',
+      {tool(commentOpen?'Удалить первый комментарий':'Написать первый комментарий',
         <SocialToolIcon name="comment"/>,toggleComment,commentOpen)}
-      {(!telegramOnly || hasLocation) && tool(hasLocation?'Изменить геопозицию':'Добавить геопозицию',
+      {tool(hasLocation?'Изменить геопозицию':'Добавить геопозицию',
         <SocialToolIcon name="location"/>,openLocation,hasLocation)}
       {tool('Типограф · кавычки, тире и пробелы',<SocialToolIcon name="typograph"/>,formatText)}
       {settingsOpen!==undefined && tool('Настройки публикации',<BttyIcon name="settings"/>,toggleSettings,settingsOpen)}

@@ -243,9 +243,15 @@ export class BttyWorkspaceService {
         )
         SELECT e.*, visibility.id AS "removalId", r.title, left(r.body, 64000) AS body, r.format,
           CASE WHEN e."platformKey"='telegram' THEN jsonb_strip_nulls(jsonb_build_object(
+            'pin',r.content->'settings'->'pin',
+            'bttyTelegram',r.content->'settings'->'bttyTelegram',
+            'bttyLinkPreview',r.content->'settings'->'bttyLinkPreview',
             'send_in_circle',r.content->'settings'->'send_in_circle',
             'telegramMode',r.content->'settings'->'telegramMode',
             'bttyVideoCovers',r.content->'settings'->'bttyVideoCovers')) END AS "telegramSettings",
+          CASE WHEN e.status='SENT' THEN (SELECT ev.details->'telegramActions' FROM btty_action_events ev
+            WHERE ev."organizationId"=e."organizationId" AND ev."publicationId"=e."publicationId"
+            AND ev.action='DISPATCH_SENT' AND ev.details->>'commandId'=e.id LIMIT 1) END AS "telegramActions",
           item.version AS "materialVersion",
           (common.content->'settings'->'bttyCardSchedules'->target."variantKey" IS NOT NULL) AS "individualSchedule",
           concat_ws(' ',u.name,u."lastName") AS author,

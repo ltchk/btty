@@ -38,6 +38,7 @@ import { SocialFormatPicker, SocialPreview, supportsSocialFormat, sameSocialMedi
 import { SocialHeaderControls } from './social-header';
 import { SocialLinkControl } from './social-link-preview';
 import {telegramIssues,telegramLimits,telegramPlan,telegramSettingsIssue,telegramPrivateFiles,telegramDocuments,telegramAudio} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramActionLabel} from './telegram-action-label';
 import { TelegramPreview, telegramFile } from './telegram-preview';
 import { PostAttachment } from './post-attachment';
 import { PostMediaViewer } from './post-media-viewer';
@@ -62,7 +63,7 @@ import { SocialPreviewColumns } from './social-preview-columns';
 import {socialTextLimit,socialTextInfo} from './social-text-limits';
 import {SocialTextBudgetContext,SocialTextCounter,SocialTextLimitMessages,SocialTextWarning} from './social-text-limit-preview';
 
-import {withFileDetails,newSocialVersion,readSocialVersions,postUrl,hasPublicationTitle,publicationTitle,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
+import {telegramPostSettings,withFileDetails,newSocialVersion,readSocialVersions,postUrl,hasPublicationTitle,publicationTitle,type Content,type Destination,type Media,type SocialVersion,type PostAttachments} from './social-versions';
 import {SocialPostTools,SocialDraftFields,typographPost,hashtagCount,PostAttachmentFields} from './social-post-tools';
 import {SocialToolIcon} from './social-tool-icons';
 import {SocialPollPreview} from './social-poll';
@@ -225,8 +226,9 @@ function versionChecks(version:SocialVersion,accounts:any[],sizes:ReturnType<typ
   const documents=pictures.filter(file=>file.document || file.mime && telegramAudio.includes(file.mime));
   const mediaWarnings = targets.flatMap((target,index) => {
     const bot = target.platformKey==='telegram' && accountFor(target)?.telegramBot;
-    const plan = bot && telegramPlan(pictures.map(file=>({...telegramFile(file),...sizes[file.path]})),infos[index].text,target.settings);
-    const issue = plan && (telegramSettingsIssue(target.settings, {
+    const settings=bot ? telegramPostSettings(version,target.settings) : target.settings;
+    const plan = bot && telegramPlan(pictures.map(file=>({...telegramFile(file),...sizes[file.path]})),infos[index].text,settings);
+    const issue = plan && (telegramSettingsIssue(settings, {
       firstComment:version.firstComment,location:version.location,...version.attachments,
       wordpressArticle:version.article?.length,
     }) || plan.issue);
@@ -357,7 +359,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     }
   };
   const toggleComment = () => {
-    if (commentOpen) update(v=>({...v,firstComment:undefined}));
+    if (commentOpen) update(v=>({...v,firstComment:undefined,commentStyle:undefined}));
     setCommentOpen(!commentOpen);
   };
   const replaceBody = (next: string) => {
@@ -524,14 +526,13 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
     {viewerId && <PostMediaViewer files={pictures.map(p=>({...p,mime:telegramFile(p).mime}))}
       initialId={viewerId} close={()=>setViewerId(undefined)}/>}
     {!story && <SocialDraftFields commentOpen={commentOpen} removeComment={toggleComment}
-      locationOpen={locationOpen} closeLocation={()=>setLocationOpen(false)} version={version} disabled={disabled}
+      telegramOnly={telegramOnly} locationOpen={locationOpen} closeLocation={()=>setLocationOpen(false)} version={version} disabled={disabled}
       change={fields=>update(v=>({...v,...fields}))}/>}
-    {!story && <PostAttachmentFields attachments={version.attachments} change={changeAttachments} disabled={disabled}
+    {!story && <PostAttachmentFields telegramOnly={telegramOnly} attachments={version.attachments} change={changeAttachments} disabled={disabled}
       urlUpload={urlUpload} closeUpload={()=>setUrlUpload(false)} uploadFile={file=>uploadFiles.current?.([file])}/>}
     {settingsOpen && hasSettings && <SocialPlatformSettings targets={settingsTargets} disabled={disabled} onClose={()=>setSettingsOpen(false)}
       onAccountChange={(clientId,key,value)=>changeSettings(t=>t.clientId===clientId,{[key]:value})}
       onChange={(key,platforms,value)=>changeSettings(t=>platforms.includes(t.platformKey) &&
-        !(value===true && accountFor(t)?.telegramBot && key==='pin') &&
         showsSocialPlatformSettings({...t,formatKey}),{[key]:value})}>
       {telegramOnly && pictures.length>0 && !pictures.some(p=>p.document || p.mime?.startsWith('audio/')) && <>
         <label className="b-social-setting-row">
@@ -554,7 +555,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
         }}>{null}</ProviderFields>
       </div>)}
     </SocialPlatformSettings>}
-    {!story && !version.attachments?.link && <SocialLinkControl body={body} settings={settings} disabled={disabled} onChange={next=>{
+    {!story && !version.attachments?.link && <SocialLinkControl telegram={telegramOnly} body={body} settings={settings} disabled={disabled} onChange={next=>{
       if (targets.length) changeSettings(()=>true,{bttyLinkPreview:next.bttyLinkPreview});
       else update(v=>({...v,content:{...v.content,settings:next}}));
     }}/>}
@@ -563,7 +564,7 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
       <SocialTextLimitMessages warnings={textWarnings.map(w=>({...w,noticeId:'b-social-editor-text-warning-'+w.clientId}))}/>
       {mediaWarnings.map(w=><SocialNotice key={w.clientId} id={w.noticeId} tone={w.tone}>{w.message}</SocialNotice>)}
       {!!targets.length && story && !pictures.length && <SocialNotice>Добавьте фото или видео для Story.</SocialNotice>}
-      {!!targets.length && !story && !counter.text.trim() && !pictures.length && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео. Пустой черновик можно сохранить.">
+      {!!targets.length && !story && !counter.text.trim() && !pictures.length && !version.attachments?.poll && !version.locationPoint && !version.attachments?.repost && <SocialNotice help="Введите текст в редакторе или добавьте фото/видео. Пустой черновик можно сохранить.">
         Добавьте текст или медиа перед согласованием.
       </SocialNotice>}
       {counter.count > 100000 && <SocialNotice>Текст превышает лимит редактора: {counter.count} / 100000.</SocialNotice>}
@@ -574,19 +575,16 @@ function SocialVersionEditor({version, number, accounts, sizes, disabled, readOn
 }
 
 function PostExtras({version,platform}: {version:SocialVersion;platform:string}) {
-  const {poll,button,link,repost}=version.attachments || {};
+  const {poll,link,repost}=version.attachments || {};
   const telegram=platform==='telegram';
   const vk=platform==='vk' || platform==='vkontakte';
   const ok=platform==='ok' || platform==='odnoklassniki';
   const url=link && postUrl(link);
-  const showLink=url && !(vk || ok || (telegram && !version.pictures.length));
+  const showLink=url && !(vk || ok || telegram);
   const showPoll=poll && (telegram || vk || ok);
-  const showRepost=repost && (telegram || vk || platform==='x' || platform==='twitter');
-  if (!showPoll && !showLink && !showRepost && !(telegram && button)) return null;
+  const showRepost=repost && (vk || platform==='x' || platform==='twitter');
+  if (!showPoll && !showLink && !showRepost) return null;
   return <div className="b-social-post-extras" aria-label="Дополнения к публикации">
-    {telegram && button && <div className="b-telegram-inline-button" aria-label="Кнопка публикации">
-      {button.label || 'Текст кнопки'}<BttyIcon name="external"/>
-    </div>}
     {showLink && <div className="b-social-preview-extra"><SocialToolIcon name="link"/><span>{url}</span></div>}
     {showRepost && <div className="b-social-preview-extra"><SocialToolIcon name="repost"/><span>Репост<br/><span>{repost}</span></span></div>}
     {showPoll && !telegram && <SocialPollPreview poll={poll} platform={platform}/>}
@@ -603,7 +601,8 @@ function AccountPreview({version, target, account, previewMode, timestamp}: {
   const {content, pictures, formatKey} = version;
   const {platformKey: platform} = target;
   const media=platform==='telegram' && formatKey==='post' ? pictures : pictures.filter(file=>!file.document && !file.mime?.startsWith('audio/'));
-  const settings = formatKey!=='story' && version.attachments?.link
+  const settings = platform==='telegram' && formatKey==='post' ? telegramPostSettings(version,target.settings)
+    : formatKey!=='story' && version.attachments?.link
     ? {...target.settings,bttyAttachedLink:version.attachments.link} : target.settings;
   const {format} = content;
   const body = platform==='wordpress'&&formatKey==='post'?content.body:socialCaption(version);
@@ -1089,7 +1088,8 @@ export function SocialEditor({
       const caption = socialCaption(draft);
       const article=remapArticle(draft.article||[],draft.pictures,media.map(m=>({id:m.assetVersionId,path:''})),true);
       for (const t of draft.targets) {
-        const targetSettings = withFileDetails(t.settings,draft.pictures);
+        const targetSettings = withFileDetails(t.platformKey==='telegram' && accounts.data?.some(a=>a.integrationId===t.integrationId && a.telegramBot)
+          ? telegramPostSettings(draft,t.settings) : t.settings,draft.pictures);
         if (targetSettings.bttyVideoCovers) {
           targetSettings.bttyVideoCovers=Object.fromEntries(draft.pictures.flatMap((p,index)=>{
             const cover=targetSettings.bttyVideoCovers[p.id];
@@ -1104,7 +1104,10 @@ export function SocialEditor({
         }
         const title = hasPublicationTitle(t) ? postTitle : t.title;
         if (hasPublicationTitle(t) && title!==undefined) targetSettings.title=title;
-        if (draft.formatKey==='story') delete targetSettings.bttyLinkPreview;
+        if (draft.formatKey==='story') {
+          delete targetSettings.bttyLinkPreview;
+          delete targetSettings.bttyTelegram;
+        }
         bound.push({
           clientId:t.clientId, platformKey:t.platformKey, formatKey:draft.formatKey, integrationId:t.integrationId||null,
           overrides:{...draft.content,body:wordpress
@@ -1130,8 +1133,8 @@ export function SocialEditor({
     const retained=bound.filter(t=>schedules[t.clientId]).map(t=>[t.clientId,schedules[t.clientId]]);
     if (retained.length && bound.length>1) settings.bttyCardSchedules=Object.fromEntries(retained);
     else delete settings.bttyCardSchedules;
-    const fields = drafts.map(({firstComment,location,locationPoint,attachments,article,pictures})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
-      ? {firstComment:firstComment||'',location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments,
+    const fields = drafts.map(({firstComment,commentStyle,location,locationPoint,attachments,article,pictures})=>firstComment || location || Object.keys(attachments||{}).length || article?.length
+      ? {firstComment:firstComment||'',...(firstComment && commentStyle?{commentStyle}:{}),location:location||'',...(location && locationPoint ? {locationPoint} : {}),...attachments,
         ...(article?.length?{wordpressArticle:articleFields(article,pictures,pdfs)}:{})} : null);
     if (fields.some(Boolean)) settings.bttyEditorFields=fields;
     else delete settings.bttyEditorFields;
@@ -1294,7 +1297,8 @@ export function SocialEditor({
       return 'Выберите дату и время публикации в будущем.';
     for (const version of chosen) {
       const checks = versionChecks(version,accounts.data||[],mediaSizes);
-      if (!version.pictures.length && !checks.counter.text.trim())
+      if (!version.pictures.length && !checks.counter.text.trim() && !(version.targets.every(t=>t.platformKey==='telegram') &&
+          (version.attachments?.poll || version.locationPoint || version.attachments?.repost)))
         return version.formatKey==='story' ? 'Добавьте фото или видео для Story.' : 'Добавьте текст или медиа перед согласованием.';
       const problem = checks.formatWarnings[0] || checks.textWarnings[0] || checks.mediaWarnings.find(w=>w.tone==='danger');
       if (problem) return problem.message;
@@ -1617,6 +1621,7 @@ export function SocialEditor({
                       ? 'TEST · тест выполнен'
                       : c.status}
                   </strong>
+                  {c.telegramActions?.map((a:any)=><p key={a.action}>{telegramActionLabel(a)}</p>)}
                   <p>
                     {dateText(c.scheduledAt)} · {c.timeZone} ·{' '}
                     {c.errorCode ? errorText(422,c.errorCode) : ''}
@@ -1700,7 +1705,13 @@ export function SocialEditor({
                     <p>{m.snapshot.telegram.username ? '@'+m.snapshot.telegram.username : m.snapshot.telegram.title}</p>
                     <RichPreview body={m.snapshot.telegram.text} format={m.snapshot.telegram.parseMode} telegramSpoilers />
                     {m.snapshot.telegram.plan?.length>1 && <p>Порядок отправки · {m.snapshot.telegram.plan.map((step:any)=>
-                      step.count===0 ? 'Текст' : step.count===1 ? 'Одно вложение' : 'Альбом из '+step.count).join(' → ')}</p>}
+                      step.method==='sendPoll' ? 'Опрос' : step.method==='sendVenue' || step.method==='sendLocation' ? 'Геопозиция' :
+                      step.method==='forwardMessage' ? 'Репост' : step.count===0 ? 'Текст' : step.count===1 ? 'Одно вложение' : 'Альбом из '+step.count).join(' → ')}</p>}
+                    {m.snapshot.telegram.extras?.button && <p>Кнопки публикации</p>}
+                    {m.snapshot.telegram.extras?.poll && <p>{m.snapshot.telegram.extras.poll.question}</p>}
+                    {m.snapshot.telegram.extras?.location && <p>{m.snapshot.telegram.extras.location}</p>}
+                    {m.snapshot.telegram.extras?.firstComment && <p>Первый комментарий · {m.snapshot.telegram.extras.firstComment}</p>}
+                    {m.snapshot.telegram.pin && <p>Закрепить после публикации</p>}
                     {m.snapshot.telegram.silent && <p>Без звука</p>}
                   </>
                 ) : m.content?.body && (

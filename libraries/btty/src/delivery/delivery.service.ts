@@ -88,6 +88,8 @@ export class BttyDeliveryService {
       return {contentItemId:id,approvals,commands:commands.map(({approval,...c})=>({
         ...c,channelName:c.mode==='TELEGRAM' ? (approval.snapshot as any)?.telegram?.title : undefined,
         effect:pending.find(e=>e.commandId===c.id),
+        telegramActions:c.mode==='TELEGRAM' ? (events.find(e=>e.action==='DISPATCH_SENT' &&
+          (e.details as any).commandId===c.id)?.details as any)?.telegramActions : undefined,
         ...(c.mode==='TELEGRAM' && c.status==='UNKNOWN' && c.attempts[0]?.externalId ? {
           partialCount: (events.find(e=>e.action==='DISPATCH_UNKNOWN' && (e.details as any).commandId===c.id)?.details as any)?.messageIds?.length || 1,
         } : {}),
@@ -160,19 +162,25 @@ export class BttyDeliveryService {
         action:'TELEGRAM_PART_SENT',details:{path:['attemptId'],equals:attemptId}},
       select:{details:true},
     });
-    const parts = rows.map(row=>row.details as {index:number;messageIds:number[];remoteUrl:string;leaseUntil?:string})
+    const parts = rows.map(row=>row.details as {index:number;messageIds:number[];remoteUrl:string;leaseUntil?:string;actions?:('pin'|'comment')[]})
       .sort((a,b)=>a.index-b.index);
     const messageIds = parts.flatMap(part=>part.messageIds);
     // The database forbids EXECUTING -> EXECUTING. A confirmed part
     // extends the lease through the same append-only record as its IDs.
     const renewal=Date.parse(parts[parts.length-1]?.leaseUntil || '');
     const leaseUntil=Math.max(c.leaseUntil?.getTime() || 0,Number.isFinite(renewal) ? renewal : 0);
-    return {parts, messageIds, remoteUrl:parts[0]?.remoteUrl,leaseUntil};
+    return {parts, messageIds, remoteUrl:parts[0]?.remoteUrl,leaseUntil,actions:parts[parts.length-1]?.actions};
   }
 
   private async finish(tx:Tx,c:any,attemptId:string,result:any) {
     if(c.mode==='TELEGRAM') {
       const prefix = await this.telegramProgress(tx,c,attemptId);
+      // The final send is durable before a pin or comment is attempted.
+      // Even if the worker dies, an auxiliary failure must never replay it.
+      if (prefix.actions?.length && result.outcome!=='SENT') {
+        result={outcome:'SENT',telegramActions:prefix.actions.map(action=>({action,outcome:'UNKNOWN',
+          errorCode:result.errorCode || 'BTTY_UNKNOWN_EXTERNAL_RESULT'}))};
+      }
       const messageIds = [...prefix.messageIds,...(result.messageIds || [])];
       if(messageIds.length) {
         const recorded = [...new Set(messageIds)];
@@ -188,6 +196,7 @@ export class BttyDeliveryService {
     await tx.bttyDispatchCommand.update({where:{id:c.id},data:{status:result.outcome,errorCode:result.errorCode||null,leaseUntil:null,version:{increment:1}}});
     await this.snapshots.event(tx,c.organizationId,'system:worker','DISPATCH_'+result.outcome,
       {commandId:c.id,attemptId,errorCode:result.errorCode||null,...(c.mode==='TELEGRAM' && result.messageIds ? {messageIds:result.messageIds} : {}),
+        ...(result.telegramActions ? {telegramActions:result.telegramActions} : {}),
         ...(result.retryAfter ? {retryAfter:result.retryAfter, retryAt:new Date(this.clock.now().getTime()+result.retryAfter*1000).toISOString()} : {})},
       {id:c.publicationId,caseId:c.caseId,contentItemId:c.contentItemId});
   }
@@ -218,8 +227,21 @@ export class BttyDeliveryService {
             if (!s.telegram || !this.snapshots.telegram || c.platformKey!=='telegram' || a.resultSource!=='TELEGRAM_API') throw conflict('BTTY_DELIVERY_MODE_MISMATCH');
             const plan: TelegramStep[] = s.telegram.payload.plan;
             const step = plan[index];
-            if(!step || prefix!.parts.some((part,i)=>part.index!==i || part.messageIds.length!==Math.max(1,plan[i].count)))
+            if(prefix!.parts.some((part,i)=>part.index!==i || !plan[i] || part.messageIds.length!==Math.max(1,plan[i].count)))
               throw conflict('BTTY_ATTEMPT_CONFLICT');
+            if (!step) {
+              if (index!==plan.length || !prefix!.actions?.length) throw conflict('BTTY_ATTEMPT_CONFLICT');
+              const results=[];
+              for (const action of prefix!.actions) {
+                const outcome=await this.snapshots.telegram.effect(s.telegram.botToken,s.telegram.payload,action,prefix!.messageIds[0]);
+                results.push({action,...outcome});
+                await this.snapshots.event(tx,c.organizationId,'system:worker','TELEGRAM_ACTION',{
+                  attemptId:a.id,commandId:c.id,action,postMessageId:prefix!.messageIds[0],...outcome,
+                },p);
+              }
+              await this.finish(tx,c,a.id,{outcome:'SENT',telegramActions:results});
+              return;
+            }
             const cooldown = await tx.$queryRaw<{until:string}[]>`
               SELECT max(e.details->>'retryAt') AS until FROM btty_action_events e
               JOIN btty_dispatch_commands d ON d.id=e.details->>'commandId' AND d."organizationId"=e."organizationId"
@@ -233,12 +255,16 @@ export class BttyDeliveryService {
             }
             began=true;
             const result=await this.snapshots.telegram.send(s.telegram.botToken,s.telegram.payload,c.organizationId,s.telegram.media,step);
-            if(result.outcome!=='SENT' || index===plan.length-1 || result.messageIds.some(id=>prefix!.messageIds.includes(id))) {
+            const actions=index===plan.length-1 ? [
+              ...(s.telegram.payload.pin ? ['pin'] : []),...(s.telegram.payload.discussionId ? ['comment'] : []),
+            ] : [];
+            if(result.outcome!=='SENT' || index===plan.length-1 && !actions.length || result.messageIds.some(id=>prefix!.messageIds.includes(id))) {
               await this.finish(tx,c,a.id,result);
               return;
             }
             await this.snapshots.event(tx,c.organizationId,'system:worker','TELEGRAM_PART_SENT',{
               attemptId:a.id,commandId:c.id,index,method:step.method,messageIds:result.messageIds,remoteUrl:result.remoteUrl,
+              ...(actions.length?{actions}:{}),
               leaseUntil:new Date(this.clock.now().getTime()+180000).toISOString(),
             },p);
             return true;

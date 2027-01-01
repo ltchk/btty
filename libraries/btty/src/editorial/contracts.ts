@@ -10,12 +10,21 @@ const url = z.string().url().max(2048).refine(v => {
 // JSON only: no prototype keys, non-finite numbers, excessive nesting or payload.
 export const providerSettingsSchema=z.preprocess(v=>v&&typeof v==='object'&&Object.keys(v).some(k=>['__proto__','constructor','prototype'].includes(k))?undefined:v,z.record(z.any()).superRefine((value,ctx)=>{
   let nodes=0;
+  // Treat validated keyboard rows as a bounded value in both version and destination settings.
+  const keyboards=new Set<unknown>();
+  const fields=Array.isArray(value.bttyEditorFields) && value.bttyEditorFields.length<=100 ? value.bttyEditorFields : [];
+  for(const entry of [value.bttyTelegram,...fields]){
+    const rows=entry?.button?.rows;
+    if(Array.isArray(rows) && rows.length<=100 && rows.every(row=>Array.isArray(row) && row.length<=8 &&
+      row.every(button=>button && typeof button.label==='string' && typeof button.url==='string' && Object.keys(button).length===2)))
+      keyboards.add(rows);
+  }
   const valid=(v:any,depth=0):boolean=>{
     if(++nodes>500||depth>5)return false;
     if(v===null||typeof v==='boolean')return true;
     if(typeof v==='number')return Number.isFinite(v);
     if(typeof v==='string')return v.length<=4000;
-    if(Array.isArray(v))return v.length<=100&&v.every(x=>valid(x,depth+1));
+    if(Array.isArray(v))return v.length<=100&&v.every(x=>valid(x,keyboards.has(v)?3:depth+1));
     if(typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype)return Object.entries(v).length<=50&&Object.entries(v).every(([k,x])=>!['__proto__','constructor','prototype'].includes(k)&&valid(x,depth+1));
     return false;
   };

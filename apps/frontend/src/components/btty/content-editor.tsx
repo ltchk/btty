@@ -19,6 +19,7 @@ import {
   Action,
   Field,
   LoadState,
+  PageLoading,
   WriteOnly,
   dateText,
   reviewLabels,
@@ -1387,7 +1388,7 @@ export function SocialEditor({
       {!opening && topActions && createPortal(<SocialHeaderControls mode={sideMode} collapsed={sideCollapsed}
         onMode={mode=>{setSideMode(mode);setSideCollapsed(false);setMobilePane('preview');setTab('edit');}}
         onCollapse={()=>{setSideCollapsed(!sideCollapsed);setMobilePane(sideCollapsed?'preview':'editor');}} />, topActions)}
-      {opening && <div className="b-social-opening" role="status"><span className="sr-only">Загрузка редактора…</span></div>}
+      {opening && <PageLoading label="Загрузка редактора"/>}
       {(tab!=='edit' || loadFailed) && <><LoadState {...loaded} /><LoadState {...mediaState} /><LoadState {...accounts} /></>}
       {item?.type === 'ARTICLE' ? (
         <Link href={'/btty/cases/' + item.caseId + '?tab=article'}>

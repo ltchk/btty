@@ -1,0 +1,204 @@
+.btty.b-pmp .b-notification-toggle {
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.btty.b-pmp .b-notification-toggle:hover { color: var(--b-ink); }
+.btty.b-pmp .b-notification-toggle > svg { width: 21px; height: 21px; }
+.b-notification-count {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #fb5050;
+  color: white;
+  font: 500 9.625px/14.4375px var(--b-font);
+  min-width: 14.4375px;
+  padding: 0 2.7px;
+  border-radius: 12px;
+}
+.b-notifications-user {
+  display: grid;
+  place-items: center;
+  height: 36.75px;
+  width: 36.75px;
+  background: #acb3bc;
+  color: white;
+  font: 500 14px/1.4 var(--b-font);
+  border-radius: 50%;
+}
+@media (max-width: 720px) {
+  .b-notifications-user { display: none; }
+}
+.btty.b-pmp.b-dialog-backdrop:has(.b-notifications) {
+  justify-content: flex-end;
+  padding: 0;
+}
+.btty.b-pmp .b-dialog.b-post-dialog.b-notifications {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-height: none;
+  width: min(393.75px, 100%);
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  animation: b-notifications-in .22s ease-out;
+}
+@keyframes b-notifications-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btty.b-pmp .b-dialog.b-notifications { animation: none; }
+}
+.btty.b-pmp .b-post-dialog.b-notifications .b-dialog-header {
+  background: var(--b-bar);
+  padding: 14px;
+  gap: 7px;
+  margin: 0;
+  min-height: 64.75px;
+  flex-wrap: nowrap;
+}
+.btty.b-pmp .b-post-dialog.b-notifications .b-dialog-header h2 {
+  margin: 0 auto 0 0;
+  font: 500 14px/1.4 var(--b-font) !important;
+}
+.b-notifications button,
+.b-notification-settings form button,
+.b-notification-actions button {
+  font: inherit;
+  color: var(--b-nav);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 8.75px;
+}
+.b-notifications button:hover { color: var(--b-ink); }
+.b-notifications button:disabled { opacity: .5; cursor: default; }
+.b-notifications-gear {
+  display: grid;
+  place-items: center;
+  width: 36.75px;
+  height: 36.75px;
+}
+.b-notifications-gear svg,
+.b-notifications-filter svg { width: 21px; height: 21px; }
+.b-notifications-body {
+  padding: 14px 28px 14px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.b-notifications-filter {
+  position: relative;
+  margin-bottom: 14px;
+}
+.b-notifications-filter > button {
+  height: 36.75px;
+  padding: 0 14px;
+  background: var(--b-soft);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.b-notifications-filter > div {
+  position: absolute;
+  z-index: 1;
+  background: var(--b-surface);
+  border-radius: 8.75px;
+  box-shadow: var(--b-menu-shadow);
+  padding: 5.25px;
+  width: 185px;
+}
+.b-notifications-filter > div button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px;
+}
+.b-notifications-filter > div button:hover { background: var(--b-control); }
+.b-notification {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font: 400 14px/1.4 var(--b-font);
+  color: var(--b-ink);
+  text-decoration: none;
+  background: var(--b-surface);
+  padding: 10.5px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+  border-radius: 8.75px;
+}
+a.b-notification:hover { background: var(--b-control); }
+.b-notification-project,
+.b-notification-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.b-notification-project > span {
+  width: 18.375px;
+  height: 18.375px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #909ca9;
+  border-radius: 50%;
+  font-size: 8px;
+}
+.b-notification-project i {
+  margin-left: auto;
+  background: #fb5050;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.b-notification-title time {
+  white-space: nowrap;
+  color: var(--b-muted);
+  font-size: 12.25px;
+  margin-left: auto;
+}
+.b-notification-text {
+  color: var(--b-nav);
+  font-size: 12.25px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.b-notifications-empty {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin: 80px 0;
+}
+.b-notifications-empty button { color: var(--b-accent); }
+.b-notification-settings form {
+  padding: 14px;
+  display: grid;
+  gap: 14px;
+}
+.b-notification-settings label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.b-notification-settings input { accent-color: var(--b-accent); }
+.b-notification-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.b-notification-settings form button,
+.b-notification-actions button {
+  padding: 0 14px;
+  height: 36.75px;
+  background: var(--b-control);
+}
+.b-notification-settings form button { background: var(--b-accent); color: white; }
+.b-notification-actions button:last-child { background: #fb5050; color: white; }

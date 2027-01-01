@@ -9,6 +9,7 @@ import {
   Empty,
   Field,
   LoadState,
+  PageLoading,
   Panel,
   platforms,
   Status,
@@ -17,7 +18,7 @@ import { defaultZone, localInput, timeZones, zonedISO } from './time';
 import './review-delivery.css';
 const NativeCalendar = dynamic(
   () => import('./protected-calendar').then((v) => v.ProtectedBttyCalendar),
-  { ssr: false, loading: () => <p role="status">Загрузка календаря Postiz…</p> }
+  { ssr: false, loading: () => <PageLoading label="Загрузка календаря"/> }
 );
 export function EditorialCalendar() {
   const [native, setNative] = useState(true),

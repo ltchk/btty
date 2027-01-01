@@ -266,8 +266,34 @@ body.dark .btty.b-pmp {
   padding: 16px;
 }
 .btty.b-pmp .b-shell-content {
+  position: relative;
   padding: 16px;
   max-width: none;
+}
+.b-page-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: b-page-appear .14s ease-out .15s both;
+}
+.b-page-loading::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--b-border);
+  border-top-color: var(--b-accent);
+  border-radius: 50%;
+  animation: b-page-spin .75s linear infinite;
+}
+.b-shell-content > .b-page-loading { min-height: calc(100dvh - 65.75px); }
+.b-dialog { position: relative; }
+.b-page-loading ~ .b-page-loading { display: none; }
+@keyframes b-page-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes b-page-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .b-page-loading, .b-page-loading::before { animation: none; }
 }
 .btty.b-pmp .b-shell-nav {
   gap: 0;

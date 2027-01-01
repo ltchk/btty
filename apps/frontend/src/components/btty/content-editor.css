@@ -25,15 +25,6 @@ body:has(.b-social-columns[data-resizing="true"]),body:has(.b-social-columns[dat
 .b-social-page .b-social-columns { height:calc(100dvh - 64.75px); }
 .b-social-page[data-opening="true"] { position:relative; }
 .b-social-page[data-opening="true"] .b-social-columns { visibility:hidden; opacity:0; pointer-events:none; }
-.b-social-opening {
-  position:absolute; inset:0; min-height:calc(100dvh - 64.75px); display:grid; place-items:center;
-  pointer-events:none;
-}
-.b-social-opening::before {
-  content:''; width:24px; height:24px; border:2px solid var(--b-border); border-top-color:var(--b-accent);
-  border-radius:50%; animation:b-social-quick-spin .75s linear infinite;
-}
-@media (prefers-reduced-motion:reduce) { .b-social-opening::before { animation:none; } }
 .b-social-compose-stack { width:100%; max-width:672px; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
 .btty.b-pmp .b-social-page .b-social-compose {
   --compose-padding:14px;

@@ -175,6 +175,7 @@ export class BttyWorkspaceService {
   async posts(org: string, input: unknown) {
     const q = parse(z.object({
       trash: z.enum(['true','false']).optional(),
+      results: z.enum(['true']).optional(),
       from: z.string().datetime().optional(),
       to: z.string().datetime().optional(),
       offset: z.coerce.number().int().min(0).max(10000).default(0),
@@ -193,10 +194,11 @@ export class BttyWorkspaceService {
       const rows = await tx.$queryRaw<{
         id:string; contentItemId:string; caseId:string|null; revisionId:string; date:Date;
         status:string; title:string; body:string; format:string; formatKey:string; channelName:string|null;
+        completedAt:Date|null;
         integrationId:string|null; platformKey:string|null; author:string; rubric:string|null;
         remoteUrl:string|null; errorCode:string|null;publicationId:string;version:number;removalId:string|null;
         materialVersion:number;individualSchedule:boolean;partialCount:number|null;
-        telegramSettings?:{send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
+        telegramSettings?:{disable_sound?:boolean;send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
       }[]>(Prisma.sql`
         WITH entries AS (
           SELECT c.id, c."publicationId", c.version, c."contentItemId", c."caseId", c."revisionId", c."scheduledAt" AS date,
@@ -207,12 +209,14 @@ export class BttyWorkspaceService {
               (SELECT jsonb_array_length(ev.details->'messageIds') FROM btty_action_events ev
                 WHERE ev."organizationId"=c."organizationId" AND ev."publicationId"=c."publicationId"
                 AND ev.action='DISPATCH_UNKNOWN' AND ev.details->>'attemptId'=a.id LIMIT 1)
-            END AS "partialCount"
+            END AS "partialCount", a."completedAt"
           FROM btty_dispatch_commands c
           JOIN btty_publications p ON p."organizationId"=c."organizationId" AND p.id=c."publicationId"
           JOIN btty_approvals b ON b."organizationId"=c."organizationId" AND b.id=c."approvalId"
           LEFT JOIN btty_dispatch_attempts a ON a."organizationId"=c."organizationId" AND a."commandId"=c.id
-            AND a."resultSource"='TELEGRAM_API' AND a.status IN ('SENT','UNKNOWN')
+            AND a."resultSource"='TELEGRAM_API' AND a.status IN ('SENT','UNKNOWN','FAILED_SAFE','BLOCKED')
+            AND a.number=(SELECT max(latest.number) FROM btty_dispatch_attempts latest
+              WHERE latest."organizationId"=c."organizationId" AND latest."commandId"=c.id)
           WHERE c."organizationId"=${org} AND c.mode='TELEGRAM' AND c.status<>'CANCELLED'
           UNION ALL
           SELECT p.id, p.id, p.version, p."contentItemId", p."caseId", r.id,
@@ -221,7 +225,7 @@ export class BttyWorkspaceService {
               AND pg_input_is_valid(plan.value->>'at','timestamp with time zone')
               THEN (plan.value->>'at')::timestamptz END,i."updatedAt"),
             p."editorialStatus"::text, p."platformKey", p."formatKey", channel.id, channel.name,
-            NULL, NULL, i."createdById", NULL
+            NULL, NULL, i."createdById", NULL, NULL
           FROM btty_publications p
           JOIN btty_content_items i ON i."organizationId"=p."organizationId" AND i.id=p."contentItemId"
           JOIN btty_revisions r ON r."organizationId"=p."organizationId" AND r."publicationId"=p.id AND r.number=p.version
@@ -241,16 +245,17 @@ export class BttyWorkspaceService {
             AND NOT EXISTS (SELECT 1 FROM btty_dispatch_commands c WHERE c."organizationId"=p."organizationId"
               AND c."revisionId"=r.id AND c.mode='TELEGRAM' AND c.status<>'CANCELLED')
         )
-        SELECT e.*, visibility.id AS "removalId", r.title, left(r.body, 64000) AS body, r.format,
+        SELECT e.*, visibility.id AS "removalId", r.title, left(r.body, ${q.results ? 1000 : 64000}::int) AS body, r.format,
           CASE WHEN e."platformKey"='telegram' THEN jsonb_strip_nulls(jsonb_build_object(
             'pin',r.content->'settings'->'pin',
+            'disable_sound',r.content->'settings'->'disable_sound',
             'bttyTelegram',r.content->'settings'->'bttyTelegram',
             'bttyLinkPreview',r.content->'settings'->'bttyLinkPreview',
             'send_in_circle',r.content->'settings'->'send_in_circle',
             'telegramMode',r.content->'settings'->'telegramMode',
             'bttyVideoCovers',r.content->'settings'->'bttyVideoCovers')) END AS "telegramSettings",
           CASE WHEN e.status='SENT' THEN (SELECT ev.details->'telegramActions' FROM btty_action_events ev
-            WHERE ev."organizationId"=e."organizationId" AND ev."publicationId"=e."publicationId"
+            WHERE ev."organizationId"=${org} AND ev."publicationId"=e."publicationId"
             AND ev.action='DISPATCH_SENT' AND ev.details->>'commandId'=e.id LIMIT 1) END AS "telegramActions",
           item.version AS "materialVersion",
           (common.content->'settings'->'bttyCardSchedules'->target."variantKey" IS NOT NULL) AS "individualSchedule",
@@ -271,8 +276,10 @@ export class BttyWorkspaceService {
           ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1
         ) visibility ON visibility.action='CARD_REMOVED'
         WHERE ${q.trash==='true' ? Prisma.sql`visibility.id IS NOT NULL` : Prisma.sql`visibility.id IS NULL`}
-        ${range} ORDER BY e.date DESC,e.id LIMIT 200 OFFSET ${q.offset}`);
-      const assets = await tx.bttyRevisionAsset.findMany({
+        ${range}
+        ${q.results ? Prisma.sql`AND e.status IN ('SENT','FAILED_SAFE','UNKNOWN','BLOCKED')` : Prisma.empty}
+        ORDER BY ${q.results ? Prisma.sql`coalesce(e."completedAt",e.date)` : Prisma.sql`e.date`} DESC,e.id LIMIT 200 OFFSET ${q.offset}`);
+      const assets = q.results ? [] : await tx.bttyRevisionAsset.findMany({
         where:{organizationId:org,revisionId:{in:rows.map(r=>r.revisionId)}},
         orderBy:{position:'asc'},select:{revisionId:true, assetVersionId:true,assetVersion:{select:{
           mime:true,byteSize:true,media:{select:{originalName:true,type:true}},

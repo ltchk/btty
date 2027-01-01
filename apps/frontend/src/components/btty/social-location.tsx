@@ -84,7 +84,7 @@ export function LocationMap({name,point,preview=false}: {name:string;point:Locat
   const tiles = mapTiles(tileUrl,point,preview ? point.zoom : zoom,size.width,size.height);
   return <div ref={frame} className="b-social-location-map" data-preview={preview||undefined} role="group" aria-label={'Карта · '+name}>
     {tiles.map(({src,left,top})=><img key={src} src={src} alt="" draggable={false}
-      referrerPolicy="origin" crossOrigin="anonymous" style={{left,top}} onError={()=>setFailed(true)}/>)}
+      referrerPolicy="origin" crossOrigin="anonymous" style={{left,top}} onError={preview?undefined:()=>setFailed(true)}/>)}
     <span className="b-social-map-pin" role="img" aria-label={'Метка · '+name}>
       <svg viewBox="0 0 32 44" aria-hidden="true">
         <path d="M16 43C14 37 1 25 1 16a15 15 0 1 1 30 0c0 9-13 21-15 27Z" fill="#e94235" stroke="#fff"/>
@@ -95,7 +95,7 @@ export function LocationMap({name,point,preview=false}: {name:string;point:Locat
       <button type="button" aria-label="Приблизить" disabled={zoom===18} onClick={()=>{setFailed(false);setZoom(zoom+1);}}>+</button>
       <button type="button" aria-label="Отдалить" disabled={zoom===2} onClick={()=>{setFailed(false);setZoom(zoom-1);}}>−</button>
     </div>}
-    {failed && <span className="b-social-map-error" role="status">Не удалось загрузить часть карты</span>}
+    {!preview && failed && <span className="b-social-map-error" role="status">Не удалось загрузить часть карты</span>}
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
   </div>;
 }

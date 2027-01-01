@@ -1,6 +1,6 @@
 'use client';
 import './content-feed.css';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -11,11 +11,14 @@ import { errorText, useBtty, useBttyData } from './api';
 import { Catalog } from './catalog';
 import { ContentBoard } from './content-board';
 import { articleExcerpt } from './case-overview';
+import { socialTextContent } from './social-text-limits';
 import { CreateControl, PlatformBadge } from './home';
 import { CardWorkflow, PostMenu } from './post-menu';
 import {telegramActionLabel} from './telegram-action-label';
 import { PostMediaViewer } from './post-media-viewer';
-import { DocumentTile, type PostDocument } from './post-document';
+import { DocumentTile, documentSize, type PostDocument } from './post-document';
+import { publicationResult } from './publication-result';
+import { Dialog } from './dialog';
 import { BttyIcon } from './icons';
 import { SocialToolIcon } from './social-tool-icons';
 import { defaultZone, localInput, zonedISO } from './time';
@@ -36,13 +39,13 @@ const statuses:Record<string,[Column,string]> = {
 };
 export type Post = {
   id:string;contentItemId:string;caseId:string|null;date:string;status:string;title:string;
-  materialVersion:number;individualSchedule:boolean;partialCount?:number|null;
+  materialVersion:number;individualSchedule:boolean;partialCount?:number|null;completedAt?:string|null;
   publicationId:string; revisionId:string; removalId:string|null; version:number; shareId:string|null; removalPending:boolean;
   body:string;format:string;formatKey:string;channelName:string|null;integrationId:string|null;
   platformKey:string|null;author:string;rubric:string|null;remoteUrl:string|null;errorCode:string|null;
   media:{id:string;mime:string;document?:PostDocument;fileInfo?:PostDocument}[];
   telegramActions?:{action:'pin'|'comment';outcome:string;errorCode?:string}[];
-  telegramSettings?:{send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
+  telegramSettings?:{disable_sound?:boolean;send_in_circle?:boolean;telegramMode?:string;bttyVideoCovers?:Record<string,string>};
 };
 type Account = {integrationId:string;name:string;picture?:string;platformKey:string;telegramBot?:boolean};
 type Filters = Record<'account'|'format'|'status'|'rubric'|'author',string[]>;
@@ -54,6 +57,10 @@ const statusOptions:Record<string,string> = {
 const statusFilter = (post:Post) => ['DELETED','CHANGES_REQUESTED'].includes(post.status) ? post.status : statuses[post.status][0];
 const formats:Record<string,string> = {post:'Посты',story:'Истории',short_video:'Reels/Shorts/Clips',video:'Видео',carousel:'Карусель'};
 const weekDays = ['пн','вт','ср','чт','пт','сб','вс'];
+// Federal holidays under Article 112 of the Russian Labour Code, in local calendar dates.
+const holidays = new Set(['01-01','01-02','01-03','01-04','01-05','01-06','01-07','01-08',
+  '02-23','03-08','05-01','05-09','06-12','11-04']);
+const isHoliday = (day:string) => holidays.has(day.slice(5));
 const asDate = (day:string) => new Date(day+'T00:00:00Z');
 const iso = (date:Date) => date.toISOString().slice(0,10);
 const shift = (day:string,delta:number) => iso(new Date(asDate(day).getTime()+delta*86400000));
@@ -80,12 +87,43 @@ function PeriodButtons({label,move}:{label:string;move:(delta:number)=>void}) {
   </div>;
 }
 
+function CardText({text,href,view,channel}:{
+  text:string;href:string;view:View;channel?:string|null;
+}) {
+  const preview=useRef<HTMLSpanElement>(null);
+  const [expanded,setExpanded]=useState(false);
+  const [overflow,setOverflow]=useState(false);
+  useEffect(()=>{
+    const element=preview.current;
+    if (!element || expanded || view!=='day') return;
+    const measure=()=>setOverflow(element.scrollHeight>element.clientHeight);
+    measure();
+    if (typeof ResizeObserver==='undefined') return;
+    const observer=new ResizeObserver(measure);
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[text,expanded,view]);
+  return <>
+    <Link href={href} className="b-feed-post" draggable={view==='day' || view==='instagram'}
+      aria-label={text || channel || 'Открыть публикацию'}>
+      {text && <span ref={preview} data-collapsed={!expanded}>{text}</span>}
+    </Link>
+    {view==='day' && overflow && !expanded && <button type="button" className="b-feed-show-full"
+      onClick={()=>setExpanded(true)}>Показать полностью</button>}
+  </>;
+}
+
 const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{post:Post;account?:Account;view:View;zone:string;reload:()=>Promise<void>;showDate:boolean}) {
   const {backendUrl} = useVariables();
   const [viewerId,setViewerId]=useState<string>();
+  const [showStatus,setShowStatus]=useState(false);
   const [failedPicture,setFailedPicture] = useState(false);
   const [column,label] = statuses[post.status];
-  const status=post.partialCount ? 'Опубликовано частично · '+post.partialCount+' сообщений' : label;
+  const result=publicationResult(post);
+  const hasError=column==='errors' || post.status==='SENT' && result.failed;
+  const status=post.partialCount ? 'Опубликовано частично' : label;
+  const errorMessage=hasError && ((post.platformKey==='telegram'?'Telegram: ':'')+
+    (result.message || result.title)+' ID поста: '+post.contentItemId+'.');
   const wall = localInput(post.date,zone);
   const channel = post.channelName || account?.name;
   const path = post.caseId ? '/btty/cases/'+post.caseId : '/btty/content/'+post.contentItemId;
@@ -97,30 +135,43 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
   const media = post.media.filter(m=>m.mime.startsWith('image/') || m.mime.startsWith('video/') ||
     (m.document || m.mime.startsWith('audio/')) && view!=='instagram');
   const src = (id:string) => backendUrl+'/btty/v1/content/'+post.contentItemId+'/asset-versions/'+id+'/download';
-  const text = articleExcerpt(post.body,post.format) || post.title;
+  const text = (view==='day' ? socialTextContent(post.body,post.format,post.platformKey || '') :
+    articleExcerpt(post.body,post.format)) || post.title;
   const actions=post.telegramActions?.map(a=>telegramActionLabel(a)) || [];
   const tooltip = [status,post.errorCode && errorText(422,post.errorCode),...actions].filter(Boolean).join(' · ');
   const author = post.author.split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase();
-  return <article className="b-feed-card" data-trash={!!post.removalId} data-status={column} aria-label={post.removalId?'Корзина':status}>
+  return <article className="b-feed-card" data-trash={!!post.removalId} data-status={column}
+    data-error={hasError||undefined} aria-label={post.removalId?'Корзина':status}>
     <header>
       {view==='day' && channel && <span className="b-home-avatar" title={channel}>
         {account?.picture && !failedPicture
           ? <img src={account.picture} onError={()=>setFailedPicture(true)} alt={channel}/>
           : channel.slice(0,2).toUpperCase()}
         {post.platformKey && <span className="b-home-avatar-badge"><PlatformBadge platform={post.platformKey}/></span>}
+        {hasError && <span className="b-feed-avatar-error" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7 2.4a1.15 1.15 0 0 1 2 0L14.2 12a1.15 1.15 0 0 1-1 1.7H2.8a1.15 1.15 0 0 1-1-1.7Z M8 5.2v4 M8 11.4v.1"/>
+          </svg>
+        </span>}
       </span>}
-      <time dateTime={post.date}>{wall.slice(11)}
-        {showDate && <small>{dateLabel(wall.slice(0,10),{day:'numeric',month:'long'})}</small>}
+      {view==='day' && post.telegramSettings?.disable_sound && <svg className="b-feed-silent" role="img"
+        aria-label="Без звука" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 9a1 1 0 0 1 1-1h3l5-4a1 1 0 0 1 1.6.8v14.4a1 1 0 0 1-1.6.8l-5-4H3a1 1 0 0 1-1-1Z M17 9l5 6m0-6-5 6"/>
+      </svg>}
+      <time dateTime={post.date}>{view==='day' ? wall.slice(11).replace(/^0/,'') : wall.slice(11)}
+        {(showDate || hasError && view==='day') && <small>{dateLabel(wall.slice(0,10),{day:'numeric',month:'long'})}</small>}
       </time>
-      {view!=='board' && !post.removalId && <span role="img" aria-label={status} title={tooltip} tabIndex={0} className="b-feed-dot"/>}
+      {view!=='board' && !post.removalId && (hasError ?
+        <button type="button" className="b-feed-error-status" aria-label={status} title={tooltip} onClick={()=>setShowStatus(true)}/> :
+        <span role="img" aria-label={status} title={tooltip} tabIndex={0} className="b-feed-dot"/>)}
       <PostMenu post={post} href={href} telegram={!!account?.telegramBot} zone={zone} reload={reload}
         compact={view==='week'||view==='month'}/>
     </header>
-    <Link href={href} className="b-feed-post" draggable={view==='day' || view==='instagram'} aria-label={text || channel || 'Открыть публикацию'}>
-      {post.partialCount && <strong>{status}</strong>}
-      {post.telegramActions?.some(action=>action.outcome!=='SENT') && <strong>{actions.join(' · ')}</strong>}
-      {text && <span>{text}</span>}
-    </Link>
+    {hasError && view!=='instagram' && <div className="b-feed-error">{errorMessage}</div>}
+    {showStatus && <Dialog title="Статус публикации" className="b-post-dialog" close={()=>setShowStatus(false)}>
+      <div className="b-feed-error">{errorMessage}</div>
+    </Dialog>}
+    <CardText key={post.revisionId} text={text} href={href} view={view} channel={channel}/>
     {media.length>0 && <div className="b-feed-attachments">
       {media.map((file,index)=>file.document || file.mime.startsWith('audio/') && file.fileInfo ?
         <DocumentTile key={file.id} file={(file.document || file.fileInfo)!}/> :
@@ -131,6 +182,9 @@ const Card=React.memo(function Card({post,account,view,zone,reload,showDate}:{po
             <video src={src(file.id)} muted playsInline preload="metadata" draggable={false}
               poster={post.telegramSettings?.bttyVideoCovers?.[file.id] && src(post.telegramSettings.bttyVideoCovers[file.id])}/> :
             <img alt="" src={src(file.id)} loading="lazy" draggable={false}/>}
+          {view==='day' && file.mime==='image/gif' && <small className="b-feed-gif-size">
+            Gif{file.fileInfo && ' '+documentSize(file.fileInfo.byteSize).replace('B','b')}
+          </small>}
         </button>)}
     </div>}
     {viewerId && <PostMediaViewer files={media.map(file=>({...file,path:src(file.id),
@@ -197,39 +251,46 @@ function FilterBar({posts,accounts,values,change,hold,setHold,all,view,byHour,se
   </div>;
 }
 
-function Calendar({month,today,range,posts,changeMonth,openMonth,choose,selectStatus}:{
+function Calendar({month,today,range,posts,loading,changeMonth,openMonth,choose,selectStatus}:{
   month:string;today:string;range:string[];posts:Post[];changeMonth:(m:string)=>void;
+  loading:boolean;
   openMonth:()=>void;choose:(d:string)=>void;selectStatus:(group:Column)=>void;
 }) {
   const [collapsed,setCollapsed] = useState(false);
-  const days = daysFrom(monday(month),42);
+  // Keep the last complete month visible while its replacement is being fetched.
+  const previous = useRef<{month:string;posts:Post[];range:string[]} | null>(null);
+  useLayoutEffect(()=>{
+    if (!loading) previous.current = {month,posts,range};
+  },[loading,month,posts,range]);
+  const shown = loading && previous.current ? previous.current : {month,posts,range};
+  const days = daysFrom(monday(shown.month),42);
   const totals:Partial<Record<Column,number>> = {};
   const counts = new Map<string,Partial<Record<Column,number>>>();
-  for (const post of posts) {
+  for (const post of shown.posts) {
     const key = post.date.slice(0,10);
     const group = statuses[post.status][0];
-    if (key.slice(0,7)===month.slice(0,7)) totals[group]=(totals[group]||0)+1;
+    if (key.slice(0,7)===shown.month.slice(0,7)) totals[group]=(totals[group]||0)+1;
     if (!days.includes(key)) continue;
     const current = counts.get(key) || {};
     current[group] = (current[group] || 0) + 1;
     counts.set(key,current);
   }
-  return <aside className="b-feed-calendar">
+  return <aside className="b-feed-calendar" aria-busy={loading}>
     <button className="b-feed-calendar-title" aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>
       <BttyIcon name="calendar"/>Календарь<BttyIcon name="down"/>
     </button>
     {!collapsed && <>
       <div className="b-feed-period">
         <button aria-label="Предыдущий месяц" onClick={()=>changeMonth(monthStart(month,-1))}><SocialToolIcon name="arrowLeft"/></button>
-        <button onClick={openMonth}>{dateLabel(month,{month:'long',year:'numeric'})}</button>
+        <button onClick={openMonth}>{dateLabel(shown.month,{month:'long',year:'numeric'})}</button>
         <button aria-label="Следующий месяц" onClick={()=>changeMonth(monthStart(month,1))}><SocialToolIcon name="arrowRight"/></button>
       </div>
-      <div className="b-feed-days" data-week={range.length===7} data-month={range.length===days.length && range[0]===days[0]}>
+      <div className="b-feed-days" data-week={shown.range.length===7} data-month={shown.range.length===days.length && shown.range[0]===days[0]}>
         {weekDays.map(d=><span key={d}>{d}</span>)}
-        {days.map(d=><button key={d} data-outside={d.slice(0,7)!==month.slice(0,7)}
+        {days.map(d=><button key={d} data-outside={d.slice(0,7)!==shown.month.slice(0,7)}
           aria-label={dateLabel(d,{day:'numeric',month:'long',year:'numeric'})}
-          data-weekend={asDate(d).getUTCDay()%6===0} aria-pressed={range.includes(d)} onClick={()=>choose(d)}>
-          <span data-selected={today===d}>{Number(d.slice(8))}</span>
+          data-weekend={asDate(d).getUTCDay()%6===0} aria-pressed={shown.range.includes(d)} onClick={()=>choose(d)}>
+          <span data-selected={today===d} data-holiday={isHoliday(d)}>{Number(d.slice(8))}</span>
           <div>{Object.entries(counts.get(d)||{}).map(([key,n])=>
             <small key={key} data-status={key} title={columns[key as Column]}>{n}</small>)}</div>
         </button>)}
@@ -435,7 +496,7 @@ function CalendarGrid({range,day,today,zone,view,byHour,posts,card,choose,reload
     return <section key={date} data-date={date} data-hour={hour}
       data-outside={view==='month'&&date.slice(0,7)!==day.slice(0,7)}
       data-end={over && target.index===others.length}>
-      {view==='month' && <button onClick={()=>choose(date)} data-today={date===today}>
+      {view==='month' && <button onClick={()=>choose(date)} data-today={date===today} data-holiday={isHoliday(date)}>
         {date.endsWith('-01') ? dateLabel(date,{day:'numeric',month:'short'}) : Number(date.slice(8))}
       </button>}
       {rows.map(post=>{
@@ -470,7 +531,8 @@ function CalendarGrid({range,day,today,zone,view,byHour,posts,card,choose,reload
       }
     }}>
     {error && <p role="alert">{error}</p>}
-    {weekDays.map((name,i)=><button key={name} onClick={()=>choose(range[i])} disabled={view==='month'}>
+    {weekDays.map((name,i)=><button key={name} onClick={()=>choose(range[i])} disabled={view==='month'}
+      data-holiday={view==='week' && isHoliday(range[i])}>
       {view==='week' ? dateLabel(range[i],{weekday:'short',day:'numeric',...(range[i].endsWith('-01')?{month:'short'}:{})}) : name}
     </button>)}
     {byHour ? <div className="b-feed-hours">
@@ -503,6 +565,7 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
   const [focus,setFocus] = useState(params.get('dispatch'));
   const [offset,setOffset] = useState(0);
   const focusRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const accounts = useBttyData<Account[]>('/content/capabilities');
   const calendarStart = view==='week' && monday(day)>shift(monday(monthStart(day)),35) ? monday(day) : monday(monthStart(day));
   const monthlyList = view==='day' && wholeMonth;
@@ -529,6 +592,9 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
   const calendar = useBttyData<{rows:Post[]}>(all && separateCalendar ? '/catalog/posts?'+calendarQuery : null);
   const selected = posts.find(p=>p.id===focus);
   const pending = posts.some(p=>p.status==='EXECUTING' || p.status==='READY' && Date.parse(p.date)<=Date.now());
+  useLayoutEffect(()=>{
+    mainRef.current?.scrollTo?.(0,0);
+  },[day,view,wholeMonth,offset]);
   useEffect(()=>{
     if (state.loading) return;
     const timer = setTimeout(()=>void state.reload(),pending ? 1000 : 30000);
@@ -557,6 +623,7 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
     matches(filters.rubric,p.rubric) && matches(filters.author,p.author);
   const visible = posts.filter(filtered);
   const active = Object.values(filters).some(values=>values.length);
+  const calendarState = separateCalendar ? calendar : state;
   const calendarPosts = separateCalendar ? calendar.data?.rows || [] : posts;
   const local = (p:Post) => localInput(p.date,zone).slice(0,10);
   const byDay = (d:string) => visible.filter(p=>local(p)===d);
@@ -591,8 +658,8 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
     {toolbar ? createPortal(controls,toolbar) : controls}
     {showFilters && view!=='instagram' && <FilterBar posts={posts} accounts={accounts.data||[]} values={filters} change={setFilters} hold={hold} setHold={setHold} all={all} view={view} byHour={byHour} setByHour={setByHour}/>}
     <div className="b-feed-layout" data-list={!all}>
-      <div className="b-feed-main">
-        <LoadState {...state} loading={state.loading&&!state.data}/>
+      <div className="b-feed-main" ref={mainRef} aria-busy={state.loading && !state.data}>
+        <LoadState {...state}/>
         {view==='day' && <div className="b-feed-day">{cards(dayRows)}</div>}
         {view==='day' && !state.loading && !state.error && !dayRows.length && <div className="b-feed-empty">
           <BttyIcon name="cases"/><strong>{active ? 'Нет постов по вашему фильтру' : 'Нет постов'}</strong>
@@ -618,7 +685,8 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
           {posts.length===200 && <button onClick={()=>setOffset(offset+200)}>Далее</button>}
         </div>}
       </div>
-      {all && <Calendar month={month} today={today} range={range} posts={calendarPosts.filter(p=>hold||filtered(p)).map(p=>({...p,date:local(p)}))}
+      {all && <Calendar month={month} today={today} range={range} loading={calendarState.loading && !calendarState.data}
+        posts={calendarPosts.filter(p=>hold||filtered(p)).map(p=>({...p,date:local(p)}))}
         changeMonth={setMonth} openMonth={()=>choose(month,'month')}
         choose={d=>choose(d,'day')}
         selectStatus={group=>{
@@ -634,7 +702,7 @@ function Feed({params,toolbar}:{params:URLSearchParams;toolbar:HTMLElement|null}
 function FeedLocation() {
   const search = useSearchParams();
   const [toolbar,setToolbar] = useState<HTMLElement|null>(null);
-  useEffect(()=>setToolbar(document.getElementById('btty-feed-tools')),[]);
+  useLayoutEffect(()=>setToolbar(document.getElementById('btty-feed-tools')),[]);
   const params = new URLSearchParams(search?.toString());
   if (params.has('filter') || params.has('new')) return <Catalog/>;
   const zone = params.get('zone');
@@ -645,7 +713,7 @@ function FeedLocation() {
   const section = params.get('section');
   if (!section || !Object.prototype.hasOwnProperty.call(contentSections,section)) params.delete('section');
   if (params.has('section') && section!=='all') params.delete('view');
-  return <Feed key={params.get('section') || 'all'} params={params} toolbar={toolbar}/>;
+  return <Feed key={(params.get('section') || 'all')+':'+(params.get('dispatch') || '')} params={params} toolbar={toolbar}/>;
 }
 
 export function ContentFeed() {

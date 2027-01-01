@@ -8,7 +8,7 @@ import { RichPreview } from './content';
 import { SocialLinkCard } from './social-link-preview';
 import { BttyIcon } from './icons';
 import { linkifiedPreviewBody as linkified } from './social-preview-body';
-import {telegramPlan,telegramButtons,telegramIssues,type TelegramMedia,type TelegramExtras} from '@gitroom/helpers/utils/telegram-plan';
+import {telegramPlan,telegramButtons,type TelegramMedia,type TelegramExtras} from '@gitroom/helpers/utils/telegram-plan';
 import { formatSocialPost } from '@gitroom/helpers/utils/social-post-format';
 import {SocialPollPreview} from './social-poll';
 import type {SocialPoll} from './social-versions';
@@ -63,7 +63,7 @@ function AudioPlayer({file,voice=false,asFile=false}:{file:PreviewMedia;voice?:b
     }}
       onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onError={()=>setFailed(true)}
       onTimeUpdate={e=>setElapsed(e.currentTarget.currentTime)}/>
-    <button type="button" aria-label={playing?'Пауза':'Прослушать '+title} disabled={failed}
+    <button type="button" aria-label={failed?'Воспроизведение недоступно':playing?'Пауза':'Прослушать '+title} disabled={failed}
       onClick={()=>{if(playing)audio.current?.pause();else void audio.current?.play().catch(()=>setFailed(true));}}>
       {!voice && file.inspection?.artwork && <img alt="" src={file.inspection.artwork}/>}
       <span>{playing?'Ⅱ':'▶'}</span>
@@ -74,7 +74,7 @@ function AudioPlayer({file,voice=false,asFile=false}:{file:PreviewMedia;voice?:b
         value={elapsed} aria-label="Позиция воспроизведения" onChange={e=>{
           if (audio.current) audio.current.currentTime=Number(e.target.value);
         }}/>}
-      <small>{failed?'Формат недоступен для воспроизведения':playing || duration>0 ? durationLabel(playing?elapsed:duration) : '—'}
+      <small>{playing || duration>0 ? durationLabel(playing?elapsed:duration) : '—'}
         {file.fileInfo && ' · '+documentSize(file.fileInfo.byteSize)}</small>
     </div>
     <a download={file.fileInfo?.name} href={file.path} aria-label="Скачать аудио"><SocialToolIcon name="download"/></a>
@@ -185,7 +185,6 @@ export function TelegramPreview({name,body,format='html',media,settings,timestam
   return <section className="b-telegram-stage" aria-label="Предпросмотр Telegram">
     <div className="b-telegram-label">Telegram</div>
     <div className="b-telegram-message-row">
-      {plan.issue && (media.length || body || extras) && <div role="alert" className="b-telegram-label">{telegramIssues[plan.issue]}</div>}
       {plan.steps.filter(step=>step.count || step.method==='sendMessage').map(step=>{
         const files=media.slice(step.start,step.start+step.count);
         const visual=asFiles ? [] : files;

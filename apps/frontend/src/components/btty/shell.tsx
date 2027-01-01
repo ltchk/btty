@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useOrganizationSelection } from '@gitroom/frontend/components/layout/organization.selector';
 import ModeComponent from '@gitroom/frontend/components/layout/mode.component';
-import NotificationComponent from '@gitroom/frontend/components/notifications/notification.component';
+import { PublicationNotifications } from './publication-notifications';
 import { useMenuItem } from '@gitroom/frontend/components/layout/top.menu';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { BttyProvider, useBtty } from './api';
@@ -367,10 +367,12 @@ function ShellBody({ children }: { children: React.ReactNode }) {
                 <BttyIcon name="moon" />
               </span>
             </span>
-            <span className="b-pmp-bell">
-              <NotificationComponent />
-              <BttyIcon name="bell" />
-            </span>
+            {hasProject && user?.id && user.orgId && <PublicationNotifications
+              key={user.id+':'+user.orgId} userId={user.id} orgId={user.orgId}
+              name={orgs.current?.name || 'Проект'}/>}
+            {user?.name && <span className="b-notifications-user" title={user.name}>
+              {initials([user.name,user.lastName].filter(Boolean).join(' '))}
+            </span>}
           </div>
         </header>
         <main

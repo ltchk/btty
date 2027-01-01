@@ -51,9 +51,18 @@ test.each(['mobile','desktop'] as const)('10 photos and a 3000 character message
   expect(screen.queryByText(/Альбомов|Сообщений/)).toBeNull();
 });
 
-test.each([11,20,21])('a post with %i photos shows the limit without offering multiple albums',count=>{
+test.each(['mobile','desktop'] as const)('a GIF and a photo show only the post below the channel label, %s',device=>{
+  const {container}=render(<TelegramPreview name="Редакция" media={[{path:'/test.gif'},photos[0]]} body="Подпись" device={device}/>);
+  expect(container.querySelectorAll('.b-telegram-label')).toHaveLength(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('article').textContent).toContain('Подпись');
+  expect(container.querySelectorAll('.b-telegram-media-item')).toHaveLength(2);
+});
+
+test.each([11,20,21])('a post with %i photos shows neither warnings nor multiple albums',count=>{
   render(<TelegramPreview name="Редакция" media={photos.slice(0,count)} body="Текст"/>);
-  expect(screen.getByRole('alert').textContent).toBe('Вы можете добавить до 10 медиа для одного поста в Telegram.');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText(/Вы можете добавить до 10 медиа/)).toBeNull();
   expect(screen.queryByLabelText('План отправки')).toBeNull();
   expect(screen.queryAllByRole('article')).toHaveLength(0);
 });
@@ -83,7 +92,7 @@ test('the preview keeps nested items and starts the overflow after the last comp
   expect(container.querySelector('.b-telegram-body')?.textContent).toBe(text+'\n\n'+list);
   const excess=[...container.querySelectorAll('.b-social-text-overflow')].map(e=>e.textContent).join('');
   expect(excess).toBe('\n\n'+list);
-  expect(screen.getByRole('alert').textContent).toContain('4096');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('mixed files are shown as documents, with a single message after a long caption',()=>{

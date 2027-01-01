@@ -99,13 +99,18 @@ export function Field({
 export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="b-empty">{children}</div>;
 }
+export function PageLoading({label = 'Загрузка'}: {label?: string}) {
+  return <div className="b-page-loading" role="status" aria-label={label} />;
+}
 export function LoadState({
   error,
   loading,
+  data,
   reload,
 }: {
   error: string;
   loading: boolean;
+  data?: unknown;
   reload: () => unknown;
 }) {
   return error ? (
@@ -115,11 +120,7 @@ export function LoadState({
         Повторить загрузку
       </Action>
     </div>
-  ) : loading ? (
-    <p role="status" className="b-muted">
-      Загрузка…
-    </p>
-  ) : null;
+  ) : loading && data === undefined ? <PageLoading /> : null;
 }
 export function Status({
   value,

@@ -230,33 +230,38 @@ export function BttyProvider({ children }: { children: React.ReactNode }) {
 export const useBtty = () => useContext(Context);
 export function useBttyData<T = any>(path: string | null) {
   const { request } = useBtty();
-  const [data, setData] = useState<T>(),
-    [error, setError] = useState(''),
-    [loading, setLoading] = useState(true);
+  const [state, setState] = useState<{
+    path: string | null;
+    data?: T;
+    error: string;
+    loading: boolean;
+  }>({ path, error: '', loading: !!path });
   const seq = useRef(0);
   const reload = useCallback(async () => {
     const n = ++seq.current;
     if (!path) {
-      setLoading(false);
+      setState({ path, error: '', loading: false });
       return;
     }
-    setLoading(true);
-    setError('');
+    setState(previous => ({
+      path, data: previous.path === path ? previous.data : undefined, error: '', loading: true,
+    }));
     try {
-      const v = await request(path);
-      if (n === seq.current) setData(v);
+      const data = await request(path);
+      if (n === seq.current) setState({ path, data, error: '', loading: false });
     } catch (e) {
-      if (n === seq.current) setError((e as Error).message);
-    } finally {
-      if (n === seq.current) setLoading(false);
+      if (n === seq.current) setState(previous => ({
+        ...previous, error: (e as Error).message, loading: false,
+      }));
     }
   }, [request, path]);
   useEffect(() => {
-    setData(undefined);
     void reload();
     return () => {
       seq.current++;
     };
   }, [reload]);
-  return { data, error, loading, reload };
+  // A new route must never render the previous material while its effect is pending.
+  if (state.path !== path) return { data: undefined, error: '', loading: !!path, reload };
+  return { data: state.data, error: state.error, loading: state.loading, reload };
 }

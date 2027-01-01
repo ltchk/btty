@@ -505,7 +505,7 @@ export function Channels() {
       <LoadState {...state} />
       {success && <p className="b-channel-success" role="status">Подключение прошло успешно</p>}
       {storageError && !action && <p role="alert">Браузер не смог сохранить изменения.</p>}
-      {!state.loading && !state.error && (
+      {state.data && !state.error && (
         <>
           <ChannelOrder
             items={channels}
